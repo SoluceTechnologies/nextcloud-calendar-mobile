@@ -212,7 +212,9 @@
     "status": "Statut",
     "statusConfirmed": "Confirmé",
     "statusTentative": "Provisoire",
-    "statusCancelled": "Annulé"
+    "statusCancelled": "Annulé",
+    "shareTalkLink": "Partager le lien Talk",
+    "sendLinkToAttendees": "Envoyer aux participants"
   },
   "import": {
     "title": "Importer un événement",
@@ -388,7 +390,9 @@
       "openWithHint": "Choisissez comment s'ouvrent par défaut les liens d'appel des événements. Faites un appui long sur Rejoindre la salle Talk pour inverser.",
       "openInApp": "Application Nextcloud Talk",
       "openInBrowser": "Navigateur",
-      "askEachTime": "Demander à chaque fois"
+      "askEachTime": "Demander à chaque fois",
+      "callReminder": "Rappel d'appel",
+      "callReminderHint": "Notifier 5 min avant un appel Talk"
     },
     "tasks": "Tâches"
   },
@@ -409,7 +413,8 @@
       "days": "dans {{value}} jours",
       "today": "Aujourd'hui",
       "tomorrow": "Demain"
-    }
+    },
+    "joinCall": "Rejoindre"
   },
   "certTrust": {
     "title": "Certificat non approuvé",

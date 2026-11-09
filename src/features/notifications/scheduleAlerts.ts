@@ -6,7 +6,10 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { useCalendarStore } from '@/stores/calendarStore';
 import i18n from '@/utils/i18n';
 
+import { eventDeepLink } from '@/features/widget/core/types';
+
 import { alertBody } from './alertContent';
+import { ALERT_TALK_CATEGORY, registerTalkAlertCategory } from './talkAlert';
 import { alertTimes } from './alerts';
 
 const CHANNEL_ID = 'event-alerts';
@@ -76,15 +79,33 @@ async function scheduleOnce(now: Date): Promise<void> {
         )
       : [];
 
-    const { timedAlerts, allDayAlerts } = useSettingsStore.getState();
+    const { timedAlerts, allDayAlerts, talkCallReminder } = useSettingsStore.getState();
     const due = events
       .flatMap((event) => alertTimes(event, timedAlerts, allDayAlerts).map((at) => ({ event, at })))
       .filter((x) => x.at.getTime() > now.getTime())
       .sort((a, b) => a.at.getTime() - b.at.getTime())
       .slice(0, MAX_SCHEDULED);
 
+    if (talkCallReminder) {
+      const CALL_REMINDER_MS = 5 * 60_000;
+      const DEDUPE_MS = 2 * 60_000;
+      const extras = events
+        .filter((event) => event.talkUrl && !event.allDay && !event.isTask)
+        .map((event) => ({ event, at: new Date(event.dtstart.getTime() - CALL_REMINDER_MS) }))
+        .filter(
+          (x) =>
+            x.at.getTime() > now.getTime() &&
+            !due.some(
+              (d) => d.event.uid === x.event.uid && Math.abs(d.at.getTime() - x.at.getTime()) <= DEDUPE_MS,
+            ),
+        );
+      due.push(...extras);
+      due.sort((a, b) => a.at.getTime() - b.at.getTime());
+      due.splice(MAX_SCHEDULED);
+    }
+
     const fingerprint = JSON.stringify(
-      due.map(({ event, at }) => [event.uid, at.getTime(), event.summary, alertBody(event, at)]),
+      due.map(({ event, at }) => [event.uid, at.getTime(), event.summary, alertBody(event, at), event.talkUrl]),
     );
     if (fingerprint === lastFingerprint) return;
 
@@ -95,13 +116,19 @@ async function scheduleOnce(now: Date): Promise<void> {
     }
 
     await ensureChannel();
+    await registerTalkAlertCategory();
 
     for (const { event, at } of due) {
       await Notifications.scheduleNotificationAsync({
         content: {
           title: event.summary,
           body: alertBody(event, at),
-          data: { uid: event.uid },
+          categoryIdentifier: event.talkUrl ? ALERT_TALK_CATEGORY : undefined,
+          data: {
+            uid: event.uid,
+            talkUrl: event.talkUrl,
+            url: eventDeepLink(event.uid),
+          },
         },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DATE,

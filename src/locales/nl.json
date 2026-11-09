@@ -212,7 +212,9 @@
     "status": "Status",
     "statusConfirmed": "Bevestigd",
     "statusTentative": "Voorlopig",
-    "statusCancelled": "Geannuleerd"
+    "statusCancelled": "Geannuleerd",
+    "shareTalkLink": "Talk-link delen",
+    "sendLinkToAttendees": "Naar deelnemers sturen"
   },
   "import": {
     "title": "Afspraak importeren",
@@ -388,7 +390,9 @@
       "openWithHint": "Choose how event call links open by default. Long-press the Join Talk Room button to override.",
       "openInApp": "Nextcloud Talk app",
       "openInBrowser": "Browser",
-      "askEachTime": "Ask each time"
+      "askEachTime": "Ask each time",
+      "callReminder": "Oproepherinnering",
+      "callReminderHint": "Melding 5 minuten voor een Talk-gesprek"
     },
     "tasks": "Taken"
   },
@@ -409,7 +413,8 @@
       "days": "over {{value}} dagen",
       "today": "Vandaag",
       "tomorrow": "Morgen"
-    }
+    },
+    "joinCall": "Deelnemen aan gesprek"
   },
   "certTrust": {
     "title": "Niet-vertrouwd certificaat",

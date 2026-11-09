@@ -212,7 +212,9 @@
     "attachments": "Unhäng",
     "attachmentUntitled": "Unhank",
     "attachmentOpenError": "Dësen Unhank konnt net opgemaach ginn",
-    "attachmentTooLarge": "Dësen Unhank ass ze grouss fir opgemaach ze ginn"
+    "attachmentTooLarge": "Dësen Unhank ass ze grouss fir opgemaach ze ginn",
+    "shareTalkLink": "Talk-Link deelen",
+    "sendLinkToAttendees": "Un d'Participanten schécken"
   },
   "import": {
     "title": "Evenement importéieren",
@@ -388,7 +390,9 @@
       "openWithHint": "Wiel aus, wéi Urufflinken an Terminer standardméisseg opgemaach ginn. Hal de Knäppchen „Talk-Raum bäitrieden“ gedréckt, fir dëst eemoleg z'änneren.",
       "openInApp": "Nextcloud Talk-App",
       "openInBrowser": "Browser",
-      "askEachTime": "All Kéier froen"
+      "askEachTime": "All Kéier froen",
+      "callReminder": "Uruff-Erënnerung",
+      "callReminderHint": "5 Minutte virun engem Talk-Uruff benoriichtegen"
     },
     "tasks": "Aufgaben"
   },
@@ -409,7 +413,8 @@
       "days": "a(n) {{value}} Deeg",
       "today": "Haut",
       "tomorrow": "Muer"
-    }
+    },
+    "joinCall": "Uruff bäitrieden"
   },
   "certTrust": {
     "title": "Net vertrauenswierdegt Zertifikat",

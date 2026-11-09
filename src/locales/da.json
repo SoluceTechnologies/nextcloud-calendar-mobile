@@ -212,7 +212,9 @@
     "attachments": "Vedhæftede filer",
     "attachmentUntitled": "Vedhæftet fil",
     "attachmentOpenError": "Kunne ikke åbne denne vedhæftede fil",
-    "attachmentTooLarge": "Denne vedhæftede fil er for stor til at blive åbnet"
+    "attachmentTooLarge": "Denne vedhæftede fil er for stor til at blive åbnet",
+    "shareTalkLink": "Del Talk-link",
+    "sendLinkToAttendees": "Send til deltagerne"
   },
   "import": {
     "title": "Importér begivenhed",
@@ -388,7 +390,9 @@
       "openWithHint": "Vælg, hvordan links til opkald i begivenheder åbnes som standard. Tryk længe på knappen Deltag i Talk-rum for at vælge noget andet.",
       "openInApp": "Nextcloud Talk-appen",
       "openInBrowser": "Browser",
-      "askEachTime": "Spørg hver gang"
+      "askEachTime": "Spørg hver gang",
+      "callReminder": "Opkaldspåmindelse",
+      "callReminderHint": "Giv besked 5 minutter før et Talk-opkald"
     },
     "tasks": "Opgaver"
   },
@@ -409,7 +413,8 @@
       "days": "om {{value}} dage",
       "today": "I dag",
       "tomorrow": "I morgen"
-    }
+    },
+    "joinCall": "Deltag i opkald"
   },
   "certTrust": {
     "title": "Ikke-betroet certifikat",

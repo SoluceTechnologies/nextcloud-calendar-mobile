@@ -36,7 +36,7 @@ export function useEventLocation(
             };
         }
 
-        if (isVirtualLocation(location, talkUrl)) {
+        if (isVirtualLocation(location)) {
             setState({coordinates: null, isVirtual: true, loading: false});
             return () => {
                 active.current = false;

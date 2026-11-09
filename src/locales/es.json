@@ -212,7 +212,9 @@
     "status": "Estado",
     "statusConfirmed": "Confirmado",
     "statusTentative": "Tentativo",
-    "statusCancelled": "Cancelado"
+    "statusCancelled": "Cancelado",
+    "shareTalkLink": "Compartir enlace de Talk",
+    "sendLinkToAttendees": "Enviar a los asistentes"
   },
   "import": {
     "title": "Import Event",
@@ -388,7 +390,9 @@
       "openWithHint": "Choose how event call links open by default. Long-press the Join Talk Room button to override.",
       "openInApp": "Nextcloud Talk app",
       "openInBrowser": "Browser",
-      "askEachTime": "Ask each time"
+      "askEachTime": "Ask each time",
+      "callReminder": "Recordatorio de llamada",
+      "callReminderHint": "Notificar 5 minutos antes de una llamada de Talk"
     },
     "tasks": "Tareas"
   },
@@ -409,7 +413,8 @@
       "days": "en {{value}} días",
       "today": "Hoy",
       "tomorrow": "Mañana"
-    }
+    },
+    "joinCall": "Unirse a la llamada"
   },
   "certTrust": {
     "title": "Certificado no confiable",

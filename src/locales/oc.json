@@ -207,7 +207,9 @@
     "status": "Estat",
     "statusConfirmed": "Confirmat",
     "statusTentative": "Provisional",
-    "statusCancelled": "Anullat"
+    "statusCancelled": "Anullat",
+    "shareTalkLink": "Partejatz lo ligam Talk",
+    "sendLinkToAttendees": "Mandar als participants"
   },
   "import": {
     "title": "Importar un eveniment",
@@ -377,7 +379,11 @@
       "defaultCalendarAuto": "Automatic"
     },
     "accountActive": "Actiu",
-    "tasks": "Tasques"
+    "tasks": "Tasques",
+    "talk": {
+      "callReminder": "Rapèl de sonada",
+      "callReminderHint": "Avisar 5 min abans una sonada Talk"
+    }
   },
   "widget": {
     "liveRemaining": "Demòra {{duration}}",
@@ -396,7 +402,8 @@
       "days": "d’aquí {{value}} jorns",
       "today": "Uèi",
       "tomorrow": "Deman"
-    }
+    },
+    "joinCall": "Rejónher la sonada"
   },
   "certTrust": {
     "title": "Certificat pas de fisança",

@@ -212,7 +212,9 @@
     "status": "Статус",
     "statusConfirmed": "Подтверждено",
     "statusTentative": "Предварительно",
-    "statusCancelled": "Отменено"
+    "statusCancelled": "Отменено",
+    "shareTalkLink": "Поделиться ссылкой Talk",
+    "sendLinkToAttendees": "Отправить участникам"
   },
   "import": {
     "title": "Import Event",
@@ -388,7 +390,9 @@
       "openWithHint": "Choose how event call links open by default. Long-press the Join Talk Room button to override.",
       "openInApp": "Nextcloud Talk app",
       "openInBrowser": "Browser",
-      "askEachTime": "Ask each time"
+      "askEachTime": "Ask each time",
+      "callReminder": "Напоминание о звонке",
+      "callReminderHint": "Уведомлять за 5 минут до звонка Talk"
     },
     "tasks": "Задачи"
   },
@@ -409,7 +413,8 @@
       "days": "через {{value}} дн.",
       "today": "Сегодня",
       "tomorrow": "Завтра"
-    }
+    },
+    "joinCall": "Присоединиться"
   },
   "certTrust": {
     "title": "Недоверенный сертификат",
