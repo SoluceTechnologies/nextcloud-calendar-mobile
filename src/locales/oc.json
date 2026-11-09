@@ -207,7 +207,9 @@
     "status": "Estat",
     "statusConfirmed": "Confirmat",
     "statusTentative": "Provisional",
-    "statusCancelled": "Anullat"
+    "statusCancelled": "Anullat",
+    "invitationBadge": "Convit",
+    "invitationFrom": "Convit de {{name}}"
   },
   "import": {
     "title": "Importar un eveniment",

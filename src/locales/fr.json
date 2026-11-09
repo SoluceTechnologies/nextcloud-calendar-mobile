@@ -217,7 +217,9 @@
     "participationAccepted": "Vous participez",
     "participationTentative": "Vous participerez peut-être",
     "participationDeclined": "Vous avez refusé",
-    "participationNeedsAction": "Réponse en attente"
+    "participationNeedsAction": "Réponse en attente",
+    "invitationBadge": "Invitation",
+    "invitationFrom": "Invitation de {{name}}"
   },
   "import": {
     "title": "Importer un événement",

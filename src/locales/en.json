@@ -217,7 +217,9 @@
     "participationAccepted": "You are going",
     "participationTentative": "You might go",
     "participationDeclined": "You declined",
-    "participationNeedsAction": "No response yet"
+    "participationNeedsAction": "No response yet",
+    "invitationBadge": "Invitation",
+    "invitationFrom": "Invitation from {{name}}"
   },
   "import": {
     "title": "Import Event",
