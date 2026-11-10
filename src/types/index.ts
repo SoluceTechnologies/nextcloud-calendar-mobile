@@ -106,6 +106,14 @@ export type CalendarEvent = {
     attachments?: EventAttachment[];
 };
 
+export type DeletedCalendarObject = {
+    trashHref: string;
+    etag?: string;
+    deletedAt?: Date;
+    ics: string;
+    event: CalendarEvent;
+};
+
 export type CreateEventInput = {
     summary: string;
     calendarId: string;

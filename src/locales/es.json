@@ -85,7 +85,8 @@
     "calendarNotifications": "Notificaciones de {{name}}",
     "calendarVisibility": "Mostrar {{name}}",
     "importIcs": "Importar archivo .ics",
-    "showCompletedTasks": "Mostrar tareas completadas"
+    "showCompletedTasks": "Mostrar tareas completadas",
+    "drawerTrash": "Eliminados recientemente"
   },
   "task": {
     "pending": "Tarea",
@@ -479,5 +480,22 @@
     "offlineNote": "Sin conexión — mostrando solo resultados locales",
     "serverFailed": "No se pudo contactar con el servidor — mostrando solo resultados locales",
     "openFailed": "No se pudo abrir este evento"
+  },
+  "trashbin": {
+    "title": "Eliminados recientemente",
+    "sectionTitle": "Eventos y tareas eliminados",
+    "empty": "La papelera está vacía",
+    "unavailable": "La papelera no está disponible en este servidor",
+    "errorLoad": "No se pudo cargar la papelera",
+    "errorRestore": "No se pudo restaurar este elemento",
+    "errorDelete": "No se pudo eliminar este elemento",
+    "restore": "Restaurar",
+    "deletePermanently": "Eliminar definitivamente",
+    "confirmDeleteTitle": "¿Eliminar definitivamente?",
+    "confirmDeleteMsg": "«{{title}}» se eliminará definitivamente.",
+    "untitled": "Sin título",
+    "deletedAtLabel": "Eliminado el {{date}}",
+    "refresh": "Actualizar",
+    "hint": "Los elementos se restauran en su calendario original."
   }
 }

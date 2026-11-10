@@ -85,7 +85,8 @@
     "calendarNotifications": "Benachrichtigungen für {{name}}",
     "calendarVisibility": "{{name}} anzeigen",
     "importIcs": ".ics-Datei importieren",
-    "showCompletedTasks": "Erledigte Aufgaben anzeigen"
+    "showCompletedTasks": "Erledigte Aufgaben anzeigen",
+    "drawerTrash": "Zuletzt gelöscht"
   },
   "task": {
     "pending": "Aufgabe",
@@ -479,5 +480,22 @@
     "offlineNote": "Offline — es werden nur lokale Ergebnisse angezeigt",
     "serverFailed": "Der Server konnte nicht erreicht werden — es werden nur lokale Ergebnisse angezeigt",
     "openFailed": "Dieses Ereignis konnte nicht geöffnet werden"
+  },
+  "trashbin": {
+    "title": "Zuletzt gelöscht",
+    "sectionTitle": "Gelöschte Termine & Aufgaben",
+    "empty": "Papierkorb ist leer",
+    "unavailable": "Papierkorb ist auf diesem Server nicht verfügbar",
+    "errorLoad": "Papierkorb konnte nicht geladen werden",
+    "errorRestore": "Element konnte nicht wiederhergestellt werden",
+    "errorDelete": "Element konnte nicht gelöscht werden",
+    "restore": "Wiederherstellen",
+    "deletePermanently": "Endgültig löschen",
+    "confirmDeleteTitle": "Endgültig löschen?",
+    "confirmDeleteMsg": "„{{title}}“ wird endgültig gelöscht.",
+    "untitled": "Ohne Titel",
+    "deletedAtLabel": "Gelöscht am {{date}}",
+    "refresh": "Aktualisieren",
+    "hint": "Elemente werden in ihren ursprünglichen Kalender wiederhergestellt."
   }
 }

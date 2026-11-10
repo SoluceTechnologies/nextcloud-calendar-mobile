@@ -85,7 +85,8 @@
     "calendarNotifications": "Notificações de {{name}}",
     "calendarVisibility": "Mostrar {{name}}",
     "importIcs": "Importar ficheiro .ics",
-    "showCompletedTasks": "Mostrar tarefas concluídas"
+    "showCompletedTasks": "Mostrar tarefas concluídas",
+    "drawerTrash": "Eliminados recentemente"
   },
   "task": {
     "pending": "Tarefa",
@@ -479,5 +480,22 @@
     "offlineNote": "Offline — apenas resultados locais",
     "serverFailed": "Não foi possível contactar o servidor — apenas resultados locais",
     "openFailed": "Não foi possível abrir este evento"
+  },
+  "trashbin": {
+    "title": "Eliminados recentemente",
+    "sectionTitle": "Eventos e tarefas eliminados",
+    "empty": "O lixo está vazio",
+    "unavailable": "O lixo não está disponível neste servidor",
+    "errorLoad": "Não foi possível carregar o lixo",
+    "errorRestore": "Não foi possível restaurar este item",
+    "errorDelete": "Não foi possível eliminar este item",
+    "restore": "Restaurar",
+    "deletePermanently": "Eliminar permanentemente",
+    "confirmDeleteTitle": "Eliminar permanentemente?",
+    "confirmDeleteMsg": "\"{{title}}\" será eliminado permanentemente.",
+    "untitled": "Sem título",
+    "deletedAtLabel": "Eliminado em {{date}}",
+    "refresh": "Atualizar",
+    "hint": "Os itens são restaurados no calendário original."
   }
 }

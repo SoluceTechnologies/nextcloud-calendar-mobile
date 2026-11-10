@@ -85,7 +85,8 @@
     "calendarNotifications": "Notifications for {{name}}",
     "calendarVisibility": "Show {{name}}",
     "importIcs": "Import .ics file",
-    "showCompletedTasks": "Show completed tasks"
+    "showCompletedTasks": "Show completed tasks",
+    "drawerTrash": "Recently deleted"
   },
   "task": {
     "pending": "Task",
@@ -479,5 +480,22 @@
     "offlineNote": "Offline — showing local results only",
     "serverFailed": "The server could not be reached — showing local results only",
     "openFailed": "Could not open this event"
+  },
+  "trashbin": {
+    "title": "Recently deleted",
+    "sectionTitle": "Deleted events & tasks",
+    "empty": "Trash bin is empty",
+    "unavailable": "Trash bin is not available on this server",
+    "errorLoad": "Could not load the trash bin",
+    "errorRestore": "Could not restore this item",
+    "errorDelete": "Could not delete this item",
+    "restore": "Restore",
+    "deletePermanently": "Delete permanently",
+    "confirmDeleteTitle": "Delete permanently?",
+    "confirmDeleteMsg": "\"{{title}}\" will be deleted permanently.",
+    "untitled": "Untitled",
+    "deletedAtLabel": "Deleted {{date}}",
+    "refresh": "Refresh",
+    "hint": "Items are restored to their original calendar."
   }
 }
