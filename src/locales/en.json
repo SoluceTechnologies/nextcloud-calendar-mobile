@@ -212,7 +212,11 @@
     "status": "Status",
     "statusConfirmed": "Confirmed",
     "statusTentative": "Tentative",
-    "statusCancelled": "Cancelled"
+    "statusCancelled": "Cancelled",
+    "rsvpAccepted": "Accepted",
+    "rsvpTentative": "Maybe",
+    "rsvpDeclined": "Declined",
+    "rsvpNoResponse": "No response"
   },
   "import": {
     "title": "Import Event",

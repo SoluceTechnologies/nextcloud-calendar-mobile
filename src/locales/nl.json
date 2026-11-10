@@ -212,7 +212,11 @@
     "status": "Status",
     "statusConfirmed": "Bevestigd",
     "statusTentative": "Voorlopig",
-    "statusCancelled": "Geannuleerd"
+    "statusCancelled": "Geannuleerd",
+    "rsvpAccepted": "Geaccepteerd",
+    "rsvpTentative": "Misschien",
+    "rsvpDeclined": "Afgewezen",
+    "rsvpNoResponse": "Geen antwoord"
   },
   "import": {
     "title": "Afspraak importeren",

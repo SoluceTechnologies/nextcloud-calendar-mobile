@@ -207,7 +207,11 @@
     "status": "Estat",
     "statusConfirmed": "Confirmat",
     "statusTentative": "Provisional",
-    "statusCancelled": "Anullat"
+    "statusCancelled": "Anullat",
+    "rsvpAccepted": "Accepted",
+    "rsvpTentative": "Maybe",
+    "rsvpDeclined": "Declined",
+    "rsvpNoResponse": "No response"
   },
   "import": {
     "title": "Importar un eveniment",

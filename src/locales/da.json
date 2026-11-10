@@ -212,7 +212,11 @@
     "attachments": "Vedhæftede filer",
     "attachmentUntitled": "Vedhæftet fil",
     "attachmentOpenError": "Kunne ikke åbne denne vedhæftede fil",
-    "attachmentTooLarge": "Denne vedhæftede fil er for stor til at blive åbnet"
+    "attachmentTooLarge": "Denne vedhæftede fil er for stor til at blive åbnet",
+    "rsvpAccepted": "Accepteret",
+    "rsvpDeclined": "Afvist",
+    "rsvpTentative": "Foreløbig",
+    "rsvpNoResponse": "Intet svar"
   },
   "import": {
     "title": "Importér begivenhed",

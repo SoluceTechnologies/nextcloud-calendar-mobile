@@ -26,9 +26,11 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { useTimeFormat } from '@/hooks/useTimeFormat';
 import {
   ViewContainer, Stack, Typography, Button, Chip, Icon, List, Item,
-  SectionHeader, Avatar, Spinner, ScreenHeader,
+  SectionHeader, Spinner, ScreenHeader,
   IconButton,
 } from '@/ui/components';
+import { AttendeeAvatar } from '@/features/event/components/AttendeeAvatar';
+import { PartstatChip } from '@/features/event/components/PartstatChip';
 import type { RecurrenceEditScope } from '@/types';
 import { openTalkRoom, promptTalkRoomOpen } from '@/features/event/utils/openTalkRoom';
 import {
@@ -438,14 +440,22 @@ export default function EventDetailScreen() {
               <Stack gap={8}>
                 <SectionHeader title={t('event.attendees')} />
                 <List>
+                  {event.organizerEmail && (
+                    <Item
+                      leading={<AttendeeAvatar account={activeAccount} email={event.organizerEmail} size={36} />}
+                      title={event.organizerEmail}
+                      description={t('event.organizer')}
+                    />
+                  )}
                   {event.attendees
                     .filter((a, i, arr) => arr.findIndex((b) => (b.email ?? '').toLowerCase() === (a.email ?? '').toLowerCase()) === i)
                     .map((att, i) => (
                       <Item
                         key={att.email || `attendee-${i}`}
-                        leading={<Avatar name={att.displayName ?? att.email} size={36} />}
+                        leading={<AttendeeAvatar account={activeAccount} email={att.email} displayName={att.displayName} size={36} />}
                         title={att.displayName ?? att.email}
                         description={att.displayName ? att.email : undefined}
+                        trailing={<PartstatChip partstat={att.partstat} />}
                       />
                     ))}
                 </List>

@@ -212,7 +212,11 @@
     "status": "Статус",
     "statusConfirmed": "Подтверждено",
     "statusTentative": "Предварительно",
-    "statusCancelled": "Отменено"
+    "statusCancelled": "Отменено",
+    "rsvpAccepted": "Accepted",
+    "rsvpTentative": "Maybe",
+    "rsvpDeclined": "Declined",
+    "rsvpNoResponse": "No response"
   },
   "import": {
     "title": "Import Event",
