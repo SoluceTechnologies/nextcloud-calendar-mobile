@@ -64,7 +64,6 @@ function TimeGridViewImpl({
   const activeRef = useRef(active); activeRef.current = active;
   const { colors } = useTheme();
   const safeInsets = useSafeAreaInsets();
-  const gridBottomGap = safeInsets.bottom + 8;
   const pagerRef = useRef<InfinitePagerImperativeApi>(null);
 
   const syncNode = useSharedValue(0);
@@ -265,7 +264,7 @@ function TimeGridViewImpl({
             style={styles.fill}
             contentContainerStyle={{
               paddingTop: headerHeight,
-              paddingBottom: nativeTabsEnabled() ? gridBottomGap : 0,
+              paddingBottom: nativeTabsEnabled() ? safeInsets.bottom + 8 : 0,
             }}
             contentOffset={initialOffset}
             onScroll={scrollHandler}
@@ -290,6 +289,7 @@ function TimeGridViewImpl({
                 pageBuffer={1}
               />
             </Animated.View>
+            {nativeTabsEnabled() ? <GridBottomFade color={colors.background} /> : null}
           </Animated.ScrollView>
         </GestureDetector>
 
@@ -316,7 +316,6 @@ function TimeGridViewImpl({
             pageBuffer={1}
           />
         </View>
-        {nativeTabsEnabled() ? <GridBottomFade color={colors.background} gridBottomGap={gridBottomGap} /> : null}
       </View>
     </GestureDetector>
   );
