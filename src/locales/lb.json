@@ -301,7 +301,44 @@
       "title": "Widgets",
       "calendars": "Kalenneren a Widgets",
       "calendarsHint": "Wiel aus, wéi eng Kalenneren op de Startbildschierm-Widgets an der Live-Aktivitéit ugewise ginn.",
-      "calendarHidden": "Aus der Agenda ausgeblend"
+      "calendarHidden": "Aus der Agenda ausgeblend",
+      "month": {
+        "title": "Méint-Widget",
+        "hint": "Steiert de grousse Méintsraster-Widget op dengem Startbildschierm.",
+        "fontSizeLabel": "Schrëftgréisst",
+        "fontWeightLabel": "Schrëftdicht",
+        "themeLabel": "Theema",
+        "cardStyleLabel": "Kaartestil",
+        "dayTapLabel": "Op en Dag tippen",
+        "fontSize": {
+          "small": "Kleng (85%)",
+          "normal": "Normal (100%)",
+          "large": "Grouss (125% - recommandéiert)",
+          "xlarge": "Extra grouss (150%)",
+          "huge": "Ganz grouss (175%)"
+        },
+        "fontWeight": {
+          "light": "Liicht",
+          "normal": "Normal",
+          "medium": "Mëttel",
+          "bold": "Fett",
+          "black": "Schwaarz"
+        },
+        "theme": {
+          "system": "System",
+          "light": "Hell",
+          "dark": "Däischter"
+        },
+        "cardStyle": {
+          "card": "Ofgeronnt Kaart",
+          "borderless": "Véiereckeg",
+          "transparent": "Transparent"
+        },
+        "dayTap": {
+          "calendar": "Dësen Dag am Kalenner opmaachen",
+          "newEvent": "En Evenement op dësem Dag uleeën"
+        }
+      }
     },
     "alerts": {
       "timed": "Standarderënnerung",
