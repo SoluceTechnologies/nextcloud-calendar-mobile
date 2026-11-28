@@ -92,7 +92,8 @@ function sameSlice(a: GridEvent, b: GridEvent): boolean {
     a.start.getTime() === b.start.getTime() &&
     a.end.getTime() === b.end.getTime() &&
     a.title === b.title &&
-    a.color === b.color
+    a.color === b.color &&
+    !!a._event.taskCompleted === !!b._event.taskCompleted
   );
 }
 

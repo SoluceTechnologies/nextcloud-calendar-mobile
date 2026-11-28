@@ -34,6 +34,10 @@ function rowKey(r: Event): string {
     r.transp ?? null,
     r.status ?? null,
     r.eventColor ?? null,
+    r.taskStatus ?? null,
+    r.taskCompletedAt ?? null,
+    r.taskPercent ?? null,
+    r.attachments ?? null,
   ]);
 }
 
