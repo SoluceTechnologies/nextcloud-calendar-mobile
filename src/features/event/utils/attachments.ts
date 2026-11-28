@@ -108,10 +108,10 @@ function base64Size(att: EventAttachment): number {
 async function pruneAttachmentCache(dir: string): Promise<void> {
   try {
     const cutoff = Date.now() - ATTACHMENT_CACHE_TTL_MS;
-    for (const file of await FileSystem.readDirectoryAsync(dir)) {
-      const ts = Number(file.slice(0, file.indexOf('-')));
-      if (Number.isFinite(ts) && ts < cutoff) {
-        await FileSystem.deleteAsync(dir + file, { idempotent: true }).catch(() => {});
+    for (const entry of await FileSystem.readDirectoryAsync(dir)) {
+      const createdAt = parseInt(entry, 10);
+      if (Number.isFinite(createdAt) && createdAt < cutoff) {
+        await FileSystem.deleteAsync(dir + entry, { idempotent: true }).catch(() => {});
       }
     }
   } catch {
@@ -127,7 +127,9 @@ async function cacheFileFor(att: EventAttachment): Promise<string> {
   const ext = extOf(att.filename);
   const base = sanitizeFilename(att.filename ?? 'attachment');
   const name = ext ? base : `${base}${guessExt(att.fmttype)}`;
-  return dir + `${Date.now()}-${name}`;
+  const downloadDir = `${dir}${Date.now()}/`;
+  await FileSystem.makeDirectoryAsync(downloadDir, { intermediates: true });
+  return downloadDir + name;
 }
 
 function guessExt(mime?: string): string {
