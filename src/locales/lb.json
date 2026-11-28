@@ -84,7 +84,15 @@
     "calendarNotifications": "Notifikatioune fir {{name}}",
     "calendarVisibility": "{{name}} uweisen",
     "importIcs": ".ics-Fichier importéieren",
-    "workweek": "Aarbechtswoch"
+    "workweek": "Aarbechtswoch",
+    "showCompletedTasks": "Ofgeschloss Aufgabe weisen"
+  },
+  "task": {
+    "pending": "Aufgab",
+    "completed": "Ofgeschloss",
+    "completedWithDate": "Ofgeschloss {{date}}",
+    "markCompleted": "Als ofgeschloss markéieren",
+    "markNotCompleted": "Als net ofgeschloss markéieren"
   },
   "event": {
     "titleLabel": "Titel *",
@@ -378,7 +386,8 @@
       "openInApp": "Nextcloud Talk-App",
       "openInBrowser": "Browser",
       "askEachTime": "All Kéier froen"
-    }
+    },
+    "tasks": "Aufgaben"
   },
   "widget": {
     "liveRemaining": "nach {{duration}}",

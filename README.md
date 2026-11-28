@@ -109,6 +109,9 @@ Create, view, and edit calendar events with support for:
 - Multiple reminders per event, configurable defaults, and custom offsets
 - Event duplication from the detail view — a byte-level copy of the stored event (attendees, alarms, recurrence, overrides) under a fresh UID
 
+### Tasks
+Tasks (VTODO) from your calendars — including Nextcloud Tasks lists and Deck cards — appear alongside events. Complete or reopen a task from its detail screen (recurring tasks stay read-only); completed tasks show struck through and can be hidden in Settings → Calendar.
+
 ### Nextcloud Talk Integration
 Optionally attach a Nextcloud Talk room to any event at creation time, the Talk link is stored in the event and surfaced in the event detail view.
 

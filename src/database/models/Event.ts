@@ -34,4 +34,7 @@ export default class Event extends Model {
   @field('transp') transp?: string;
   @field('status') status?: string;
   @field('event_color') eventColor?: string;
+  @field('task_status') taskStatus?: string;
+  @field('task_completed_at') taskCompletedAt?: number;
+  @field('task_percent') taskPercent?: number;
 }

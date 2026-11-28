@@ -84,7 +84,15 @@
     "calendarNotifications": "Notifikationer for {{name}}",
     "calendarVisibility": "Vis {{name}}",
     "importIcs": "Importér .ics-fil",
-    "workweek": "Arbejdsuge"
+    "workweek": "Arbejdsuge",
+    "showCompletedTasks": "Vis fuldførte opgaver"
+  },
+  "task": {
+    "pending": "Opgave",
+    "completed": "Fuldført",
+    "completedWithDate": "Fuldført {{date}}",
+    "markCompleted": "Markér som fuldført",
+    "markNotCompleted": "Markér som ikke fuldført"
   },
   "event": {
     "titleLabel": "Titel *",
@@ -378,7 +386,8 @@
       "openInApp": "Nextcloud Talk-appen",
       "openInBrowser": "Browser",
       "askEachTime": "Spørg hver gang"
-    }
+    },
+    "tasks": "Opgaver"
   },
   "widget": {
     "liveRemaining": "{{duration}} tilbage",

@@ -84,7 +84,15 @@
     "drawerNoCalendars": "Нет календарей",
     "calendarNotifications": "Уведомления календаря «{{name}}»",
     "calendarVisibility": "Показывать «{{name}}»",
-    "importIcs": "Импорт файла .ics"
+    "importIcs": "Импорт файла .ics",
+    "showCompletedTasks": "Показывать завершённые задачи"
+  },
+  "task": {
+    "pending": "Задача",
+    "completed": "Завершена",
+    "completedWithDate": "Завершена {{date}}",
+    "markCompleted": "Отметить как завершённую",
+    "markNotCompleted": "Отметить как незавершённую"
   },
   "event": {
     "titleLabel": "Название *",
@@ -378,7 +386,8 @@
       "openInApp": "Nextcloud Talk app",
       "openInBrowser": "Browser",
       "askEachTime": "Ask each time"
-    }
+    },
+    "tasks": "Задачи"
   },
   "widget": {
     "liveRemaining": "осталось {{duration}}",

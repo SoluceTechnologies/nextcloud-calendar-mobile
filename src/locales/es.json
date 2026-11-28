@@ -84,7 +84,15 @@
     "drawerNoCalendars": "Ningún calendario",
     "calendarNotifications": "Notificaciones de {{name}}",
     "calendarVisibility": "Mostrar {{name}}",
-    "importIcs": "Importar archivo .ics"
+    "importIcs": "Importar archivo .ics",
+    "showCompletedTasks": "Mostrar tareas completadas"
+  },
+  "task": {
+    "pending": "Tarea",
+    "completed": "Completada",
+    "completedWithDate": "Completada el {{date}}",
+    "markCompleted": "Marcar como completada",
+    "markNotCompleted": "Marcar como no completada"
   },
   "event": {
     "titleLabel": "Título *",
@@ -378,7 +386,8 @@
       "openInApp": "Nextcloud Talk app",
       "openInBrowser": "Browser",
       "askEachTime": "Ask each time"
-    }
+    },
+    "tasks": "Tareas"
   },
   "widget": {
     "liveRemaining": "quedan {{duration}}",

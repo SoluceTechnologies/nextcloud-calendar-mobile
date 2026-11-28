@@ -83,6 +83,9 @@ export function writeEvent(row: Event, ev: CalendarEvent): void {
     row.isTask = ev.isTask ?? false;
     row.transp = ev.transp;
     row.status = ev.status;
+    row.taskStatus = ev.taskStatus ?? undefined;
+    row.taskCompletedAt = ev.taskCompletedAt?.getTime() ?? undefined;
+    row.taskPercent = ev.taskPercent ?? undefined;
 }
 
 function calendarUnchanged(row: Calendar, c: CalendarMeta): boolean {
@@ -122,7 +125,10 @@ function eventUnchanged(row: Event, ev: CalendarEvent): boolean {
         (row.talkUrl ?? undefined) === (ev.talkUrl ?? undefined) &&
         (row.transp ?? undefined) === (ev.transp ?? undefined) &&
         (row.status ?? undefined) === (ev.status ?? undefined) &&
-        (row.eventColor ?? undefined) === (ev.eventColor ?? undefined)
+        (row.eventColor ?? undefined) === (ev.eventColor ?? undefined) &&
+        (row.taskStatus ?? undefined) === (ev.taskStatus ?? undefined) &&
+        (row.taskCompletedAt ?? undefined) === (ev.taskCompletedAt?.getTime() ?? undefined) &&
+        (row.taskPercent ?? undefined) === (ev.taskPercent ?? undefined)
     );
 }
 

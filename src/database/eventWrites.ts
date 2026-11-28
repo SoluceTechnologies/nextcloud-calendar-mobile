@@ -46,6 +46,9 @@ function applyPatch(row: Event, patch: Partial<CalendarEvent>): void {
   }
   if (patch.transp !== undefined) row.transp = patch.transp;
   if (patch.status !== undefined) row.status = patch.status;
+  if ('taskStatus' in patch) row.taskStatus = patch.taskStatus ?? undefined;
+  if ('taskCompletedAt' in patch) row.taskCompletedAt = patch.taskCompletedAt?.getTime() ?? undefined;
+  if ('taskPercent' in patch) row.taskPercent = patch.taskPercent ?? undefined;
 }
 
 export async function eventExists(
