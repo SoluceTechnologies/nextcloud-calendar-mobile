@@ -34,6 +34,13 @@ export class CleartextNotConsentedError extends Error {
     }
 }
 
+export class ResponseTooLargeError extends Error {
+    constructor() {
+        super('Response body exceeds the allowed size limit');
+        this.name = 'ResponseTooLargeError';
+    }
+}
+
 export interface TrustedResponse {
     ok: boolean;
     status: number;
@@ -55,6 +62,7 @@ type Init = {
     timeoutMs?: number;
     /** Number of retries for transient network/server errors (429/5xx/timeout). Defaults to 0. */
     maxRetries?: number;
+    maxBodyBytes?: number;
 };
 
 const DEFAULT_TIMEOUT_MS = 20000;
@@ -123,6 +131,7 @@ async function doRequest(
                 headers: toRecord(init.headers),
                 bodyBase64: init.body != null ? utf8ToBase64(init.body) : undefined,
                 timeoutMs,
+                maxBodyBytes: init.maxBodyBytes,
             }),
             new Promise<never>((_, reject) => {
                 watchdog = setTimeout(
@@ -167,6 +176,9 @@ export async function trustedFetch(url: string, init: Init = {}): Promise<Truste
             }
         } catch (e) {
             if (e instanceof UntrustedCertError) throw e;
+            if ((e as { code?: string }).code === 'RESPONSE_TOO_LARGE') {
+                throw new ResponseTooLargeError();
+            }
 
             lastError = e;
 

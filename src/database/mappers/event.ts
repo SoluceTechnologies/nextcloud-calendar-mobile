@@ -1,5 +1,6 @@
-import type { Attendee, CalendarEvent } from '@/types';
+import type { Attendee, CalendarEvent, EventAttachment, EventStatus, EventTransp } from '@/types';
 import { dedupeAttendees } from '@/utils/attendees';
+import { taskIsCompleted } from '@/utils/vtodo';
 
 import Event from '../models/Event';
 
@@ -11,6 +12,14 @@ function parseAttendees(raw?: string): Attendee[] {
   } catch {
     return [];
   }
+}
+
+function parseGeo(raw?: string): { lat: number; lon: number } | undefined {
+  if (!raw) return undefined;
+  const [lat, lon] = raw.split(',').map(Number);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return undefined;
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return undefined;
+  return { lat, lon };
 }
 
 function parseAlarms(raw?: string, legacyMinutes?: number): number[] | undefined {
@@ -27,6 +36,16 @@ function parseAlarms(raw?: string, legacyMinutes?: number): number[] | undefined
   return legacyMinutes != null ? [legacyMinutes] : undefined;
 }
 
+function parseAttachments(raw?: string): EventAttachment[] | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) && parsed.length ? (parsed as EventAttachment[]) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function mapEventToShared(event: Event): CalendarEvent {
   return {
     uid: event.uid,
@@ -39,14 +58,23 @@ export function mapEventToShared(event: Event): CalendarEvent {
     dtstart: new Date(event.start),
     dtend: new Date(event.end),
     allDay: !!event.allDay,
-    color: event.color,
+    color: event.eventColor ?? event.color,
+    eventColor: event.eventColor ?? undefined,
     attendees: parseAttendees(event.attendees),
     organizerEmail: event.organizerEmail ?? undefined,
     talkUrl: event.talkUrl ?? undefined,
+    geo: parseGeo(event.geo ?? undefined),
     isRecurring: !!event.isRecurring,
     rrule: event.rrule ?? undefined,
     recurrenceId: event.recurrenceId != null ? new Date(event.recurrenceId) : undefined,
     alarms: parseAlarms(event.alarms ?? undefined, event.alarmMinutes ?? undefined),
     isTask: !!event.isTask,
+    transp: event.transp as EventTransp | undefined,
+    status: event.status as EventStatus | undefined,
+    taskStatus: event.taskStatus ?? undefined,
+    taskCompletedAt: event.taskCompletedAt != null ? new Date(event.taskCompletedAt) : undefined,
+    taskPercent: event.taskPercent ?? undefined,
+    taskCompleted: taskIsCompleted(event.taskStatus, event.taskCompletedAt, event.taskPercent),
+    attachments: parseAttachments(event.attachments ?? undefined),
   };
 }

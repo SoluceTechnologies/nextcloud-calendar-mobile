@@ -9,12 +9,13 @@ import { useActiveAccount } from '@/hooks/useAccounts';
 import { useCalendars } from '@/hooks/useCalendars';
 import { normalizeEvents } from '@/utils/normalizeEvent';
 import { monthRange } from '../utils/range';
-import { AGENDA_FUTURE_DAYS, AGENDA_PAST_DAYS } from '../utils/agendaSections';
+import { AGENDA_QUERY_RADIUS_DAYS } from '../utils/agendaSections';
 import type { CalendarEvent } from '@/types';
 
 export function useCalendarData(date: Date, agendaEnabled = false) {
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
   const hiddenCalendarIds = useCalendarStore((s) => s.hiddenCalendarIds);
+  const showCompletedTasks = useCalendarStore((s) => s.showCompletedTasks);
   const activeAccount = useActiveAccount(activeAccountId);
 
   const { data: calendars = [], isFetching: calsFetching } = useCalendars(activeAccount);
@@ -24,10 +25,14 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
   const { start, end } = useMemo(() => monthRange(date), [year, month]);
 
   const dbEvents = useEventsForRange(activeAccountId ?? '', start, end);
-  const agendaRange = useMemo(() => ({
-    start: dayjs().subtract(AGENDA_PAST_DAYS, 'day').startOf('day').toDate(),
-    end: dayjs().add(AGENDA_FUTURE_DAYS, 'day').endOf('day').toDate(),
-  }), []);
+  const agendaMonth = dayjs(date).startOf('month').valueOf();
+  const agendaRange = useMemo(() => {
+    const center = dayjs(agendaMonth);
+    return {
+      start: center.subtract(AGENDA_QUERY_RADIUS_DAYS, 'day').startOf('day').toDate(),
+      end: center.add(AGENDA_QUERY_RADIUS_DAYS, 'day').endOf('day').toDate(),
+    };
+  }, [agendaMonth]);
   const agendaDbEvents = useEventsForRange(
     agendaEnabled ? activeAccountId ?? '' : '', agendaRange.start, agendaRange.end,
   );
@@ -65,11 +70,15 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
       calendars.filter((c) => c.isReadOnly || c.isSubscribed).map((c) => c.id),
     );
     return (events: CalendarEvent[]) => normalizeEvents(
-      events.filter((e) => !hiddenCalendarIds.includes(e.calendarId)),
+      events.filter(
+        (e) =>
+          !hiddenCalendarIds.includes(e.calendarId) &&
+          (showCompletedTasks || !e.isTask || !e.taskCompleted),
+      ),
     ).map((e) =>
       nonEditableCalendarIds.has(e.calendarId) ? { ...e, readOnly: true } : e,
     );
-  }, [hiddenCalendarIds, calendars]);
+  }, [hiddenCalendarIds, showCompletedTasks, calendars]);
   const allEvents = useMemo(() => prepare(dbEvents), [prepare, dbEvents]);
   const agendaEvents = useMemo(() => prepare(agendaDbEvents), [prepare, agendaDbEvents]);
 

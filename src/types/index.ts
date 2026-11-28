@@ -28,6 +28,18 @@ export type CalendarMeta = {
 export type Attendee = {
     email: string;
     displayName?: string;
+    partstat?: string;
+    role?: string;
+    rsvp?: boolean;
+    cutype?: string;
+    member?: string[];
+    delegatedTo?: string[];
+    delegatedFrom?: string[];
+    sentBy?: string;
+    scheduleAgent?: string;
+    scheduleStatus?: string;
+    scheduleForceSend?: string;
+    extraParams?: Record<string, string | string[]>;
 };
 
 export type RecurrenceFreq = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
@@ -44,9 +56,23 @@ export type RecurrenceRule = {
 
 export type RecurrenceEditScope = 'this' | 'thisAndFollowing' | 'all';
 
+export type EventAttachment = {
+    uri?: string;
+    base64?: string;
+    inline?: boolean;
+    digest?: string;
+    filename?: string;
+    fmttype?: string;
+    size?: number;
+};
+
 export type TalkRoomType = 'public' | 'private';
 
 export type TalkOpenMode = 'app' | 'browser' | 'ask';
+
+export type EventTransp = 'opaque' | 'transparent';
+
+export type EventStatus = 'confirmed' | 'tentative' | 'cancelled';
 
 export type CalendarEvent = {
     uid: string;
@@ -60,15 +86,24 @@ export type CalendarEvent = {
     dtend: Date;
     allDay: boolean;
     color: string;
+    eventColor?: string;
     attendees: Attendee[];
     organizerEmail?: string;
     talkUrl?: string;
+    geo?: { lat: number; lon: number };
     isRecurring: boolean;
     rrule?: string;
     recurrenceId?: Date;
     alarms?: number[];
     isTask?: boolean;
+    taskStatus?: string;
+    taskCompletedAt?: Date;
+    taskPercent?: number;
+    taskCompleted?: boolean;
     readOnly?: boolean;
+    transp?: EventTransp;
+    status?: EventStatus;
+    attachments?: EventAttachment[];
 };
 
 export type CreateEventInput = {
@@ -79,6 +114,7 @@ export type CreateEventInput = {
     allDay: boolean;
     description?: string;
     location?: string;
+    geo?: { lat: number; lon: number };
     attendees: Attendee[];
     withTalkRoom: boolean;
     talkRoomType?: TalkRoomType;
@@ -86,6 +122,10 @@ export type CreateEventInput = {
     organizerName: string;
     rrule?: RecurrenceRule;
     alarms?: number[];
+    uid?: string;
+    extraLines?: string[];
+    transp?: EventTransp;
+    status?: EventStatus;
 };
 
 export type CalendarAppStatus = 'unknown' | 'available' | 'unconfigured';
@@ -95,4 +135,4 @@ export type ServerCapabilities = {
     calendarApp: CalendarAppStatus;
 };
 
-export type ViewMode = 'month' | 'week' | '3days' | 'day' | 'schedule';
+export type ViewMode = 'month' | 'week' | 'workweek' | '3days' | 'day' | 'schedule';

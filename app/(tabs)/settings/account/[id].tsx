@@ -115,9 +115,9 @@ export default function AccountDetailScreen() {
 
   return (
     <SettingsPage title={t('settings.account.title')}>
-      <Stack card gap={12} padding={16} direction="horizontal" vAlign="center" hAlign="center" style={cardOuter}>
+      <Stack card gap={12} padding={16} direction="horizontal" vAlign="center" style={cardOuter}>
         <AvatarImage account={account} size={56} />
-        <Stack gap={2} vAlign="center" style={{ flexShrink: 1 }}>
+        <Stack gap={2} vAlign="center" style={{ flex: 1 }}>
           <Typography variant="body1" nowrap>{account.displayName}</Typography>
           <Typography variant="caption" color="secondary" nowrap>
             {hostnameOf(account.baseUrl)}

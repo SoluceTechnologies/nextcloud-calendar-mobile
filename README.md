@@ -107,6 +107,11 @@ Create, view, and edit calendar events with support for:
 - Attendee lists with display names
 - Recurring event detection
 - Multiple reminders per event, configurable defaults, and custom offsets
+- Event duplication from the detail view — a byte-level copy of the stored event (attendees, alarms, recurrence, overrides) under a fresh UID
+
+### Tasks
+Tasks (VTODO) from your calendars — including Nextcloud Tasks lists and Deck cards — appear alongside events. Complete or reopen a task from its detail screen (recurring tasks stay read-only); completed tasks show struck through and can be hidden in Settings → Calendar.
+- Attachment viewing — files stored on your Nextcloud are downloaded with your account and opened through the share sheet, embedded files are decoded on demand; adding attachments is not supported yet
 
 ### Nextcloud Talk Integration
 Optionally attach a Nextcloud Talk room to any event at creation time, the Talk link is stored in the event and surfaced in the event detail view.
@@ -114,10 +119,12 @@ Optionally attach a Nextcloud Talk room to any event at creation time, the Talk 
 ### Home Screen Widgets & Live Activities
 Keep your agenda glanceable without opening the app:
 - **iOS home widgets**, small, medium, and large sizes showing your upcoming agenda, plus lock-screen accessory widgets
-- **Android home widget**, upcoming events on your home screen
+- **Android home widgets**, upcoming events plus a full month-view grid with previous/next month navigation and per-day deep links
 - **iOS Live Activity**, the next or ongoing event with a live countdown, shown on the Lock Screen and in the Dynamic Island
 
 Widgets are kept up to date through the app's background sync, and tapping an event deep-links straight into its detail view.
+
+The Android month widget opens the app on the tapped day, its + button creates an event, and it follows the system theme and the calendars chosen in Settings → Widgets.
 
 ### Theming & Personalization
 - Light, dark, and system-auto theme modes
@@ -144,6 +151,10 @@ This project is free and open source. If you're interested in contributing, have
 | New event | Accounts | Account detail |
 | :---: | :---: | :---: |
 | <img src="/.github/assets/new-event.png" alt="New event" width="230" /> | <img src="/.github/assets/accounts.png" alt="Accounts" width="230" /> | <img src="/.github/assets/account-detail.png" alt="Account detail" width="230" /> |
+
+| Event attachments | | |
+| :---: | :---: | :---: |
+| <img src="/.github/assets/event-attachments.png" alt="Event attachments" width="230" /> | | |
 
 | Settings | Appearance | Calendar settings |
 | :---: | :---: | :---: |

@@ -1,5 +1,5 @@
-import { parseIcsObjects, parseIcsObjectsAsync, extractDtstartDtend } from '@/utils/caldav-parse';
-import { buildAllDayIcs } from '@/utils/ics';
+import { parseIcsObjects, parseIcsObjectsAsync, extractDtstartDtend, extractExtraVeventLines, dropLocationBoundLines, base64Fingerprint } from '@/utils/caldav-parse';
+import { buildAllDayIcs, buildIcs } from '@/utils/ics';
 
 const sampleIcs = `BEGIN:VCALENDAR
 VERSION:2.0
@@ -684,6 +684,95 @@ END:VCALENDAR`;
     const events = parseIcsObjects([{ ics: deckCardNoDate, href: '/deck/nd.ics' }], calMeta);
     expect(events).toHaveLength(0);
   });
+
+  it('marks a VTODO with RRULE as recurring and keeps the raw rule', () => {
+    const ics = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VTODO
+UID:weekly-report
+SUMMARY:Weekly report
+DTSTART:20260817T090000Z
+DUE:20260817T100000Z
+RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR
+END:VTODO
+END:VCALENDAR`;
+    const events = parseIcsObjects([{ ics, href: '/tasks/wr.ics' }], calMeta);
+    expect(events).toHaveLength(1);
+    const e = events[0];
+    expect(e.isTask).toBe(true);
+    expect(e.isRecurring).toBe(true);
+    expect(e.rrule).toBe('RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR');
+  });
+
+  it('leaves rrule undefined and isRecurring false on a plain VTODO', () => {
+    const events = parseIcsObjects([{ ics: deckCardTimed, href: '/deck/42.ics' }], calMeta);
+    expect(events[0].isRecurring).toBe(false);
+    expect(events[0].rrule).toBeUndefined();
+  });
+
+  it('marks a VTODO completed when STATUS:COMPLETED', () => {
+    const ics = `BEGIN:VCALENDAR
+BEGIN:VTODO
+UID:task-status
+SUMMARY:Done via status
+DUE:20260815T090000Z
+STATUS:COMPLETED
+END:VTODO
+END:VCALENDAR`;
+    const [e] = parseIcsObjects([{ ics, href: '/cal/t1.ics' }], calMeta);
+    expect(e.isTask).toBe(true);
+    expect(e.taskStatus).toBe('COMPLETED');
+    expect(e.taskCompleted).toBe(true);
+  });
+
+  it('marks a VTODO completed when only COMPLETED is present', () => {
+    const ics = `BEGIN:VCALENDAR
+BEGIN:VTODO
+UID:task-completed-prop
+SUMMARY:Done via timestamp
+DUE:20260815T090000Z
+COMPLETED:20260814T170000Z
+END:VTODO
+END:VCALENDAR`;
+    const [e] = parseIcsObjects([{ ics, href: '/cal/t2.ics' }], calMeta);
+    expect(e.taskCompletedAt?.toISOString()).toBe('2026-08-14T17:00:00.000Z');
+    expect(e.taskCompleted).toBe(true);
+  });
+
+  it('marks a VTODO completed when PERCENT-COMPLETE is 100', () => {
+    const ics = `BEGIN:VCALENDAR
+BEGIN:VTODO
+UID:task-percent
+SUMMARY:Done via percent
+DUE:20260815T090000Z
+PERCENT-COMPLETE:100
+END:VTODO
+END:VCALENDAR`;
+    const [e] = parseIcsObjects([{ ics, href: '/cal/t3.ics' }], calMeta);
+    expect(e.taskPercent).toBe(100);
+    expect(e.taskCompleted).toBe(true);
+  });
+
+  it('treats STATUS:CANCELLED as completed for display', () => {
+    const ics = `BEGIN:VCALENDAR
+BEGIN:VTODO
+UID:task-cancelled
+SUMMARY:Cancelled task
+DUE:20260815T090000Z
+STATUS:CANCELLED
+END:VTODO
+END:VCALENDAR`;
+    const [e] = parseIcsObjects([{ ics, href: '/cal/t4.ics' }], calMeta);
+    expect(e.taskStatus).toBe('CANCELLED');
+    expect(e.taskCompleted).toBe(true);
+  });
+
+  it('keeps an open VTODO uncompleted (STATUS:NEEDS-ACTION, partial percent)', () => {
+    const [e] = parseIcsObjects([{ ics: deckCardTimed, href: '/deck/42.ics' }], calMeta);
+    expect(e.taskStatus).toBe('NEEDS-ACTION');
+    expect(e.taskCompletedAt).toBeUndefined();
+    expect(e.taskCompleted).toBe(false);
+  });
 });
 
 describe('a deleted occurrence stays deleted', () => {
@@ -824,5 +913,454 @@ END:VCALENDAR`;
     );
     expect(Date.now() - started).toBeLessThan(3000);
     expect(events).toEqual([]);
+  });
+});
+
+describe('TRANSP/STATUS parsing', () => {
+  const calMeta = { calendarId: 'cal-1', accountId: 'acc-1', color: '#0082c9' };
+  const withProps = (props: string) => sampleIcs.replace('END:VEVENT', `${props}\nEND:VEVENT`);
+  const parseOne = (props: string) =>
+    parseIcsObjects([{ ics: withProps(props), href: '/cal/e.ics' }], calMeta)[0];
+
+  it('keeps valid TRANSP and STATUS values', () => {
+    const event = parseOne('TRANSP:TRANSPARENT\nSTATUS:TENTATIVE');
+    expect(event.transp).toBe('transparent');
+    expect(event.status).toBe('tentative');
+  });
+
+  it('normalizes values to lowercase', () => {
+    const event = parseOne('TRANSP:Opaque\nSTATUS:Cancelled');
+    expect(event.transp).toBe('opaque');
+    expect(event.status).toBe('cancelled');
+  });
+
+  it('drops values outside the event unions', () => {
+    const event = parseOne('TRANSP:TRANSPARENT-ISH\nSTATUS:NEEDS-ACTION');
+    expect(event.transp).toBeUndefined();
+    expect(event.status).toBeUndefined();
+  });
+
+  it('leaves both fields undefined when the props are absent', () => {
+    const [event] = parseIcsObjects([{ ics: sampleIcs, href: '/cal/e.ics' }], calMeta);
+    expect(event.transp).toBeUndefined();
+    expect(event.status).toBeUndefined();
+  });
+
+  it('lets a RECURRENCE-ID override carry its own values over the master ones', () => {
+    const ics = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:series-1', 'SUMMARY:Standup',
+      'DTSTART:20260729T133000Z', 'DTEND:20260729T140000Z',
+      'RRULE:FREQ=WEEKLY;COUNT=2',
+      'TRANSP:OPAQUE', 'STATUS:CONFIRMED',
+      'END:VEVENT',
+      'BEGIN:VEVENT',
+      'UID:series-1', 'SUMMARY:Standup',
+      'RECURRENCE-ID:20260729T133000Z',
+      'DTSTART:20260729T133000Z', 'DTEND:20260729T140000Z',
+      'TRANSP:TRANSPARENT', 'STATUS:CANCELLED',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    const events = parseIcsObjects(
+      [{ ics, href: '/cal/s.ics' }],
+      calMeta,
+      new Date('2026-07-27T00:00:00Z'),
+      new Date('2026-08-24T00:00:00Z'),
+    );
+
+    const overridden = events.find((e) => e.dtstart.toISOString() === '2026-07-29T13:30:00.000Z')!;
+    expect(overridden.transp).toBe('transparent');
+    expect(overridden.status).toBe('cancelled');
+
+    const plain = events.find((e) => e.dtstart.toISOString() === '2026-08-05T13:30:00.000Z')!;
+    expect(plain.transp).toBe('opaque');
+    expect(plain.status).toBe('confirmed');
+  });
+
+  it('does not preserve server STATUS/TRANSP as extra lines on rewrite', () => {
+    const extras = extractExtraVeventLines(withProps('TRANSP:TRANSPARENT\nSTATUS:CANCELLED'));
+    expect(extras.join('\n')).not.toContain('TRANSP');
+    expect(extras.join('\n')).not.toContain('STATUS');
+  });
+});
+
+describe('per-event COLOR', () => {
+  const meta = { calendarId: 'c1', accountId: 'a1', color: '#0082c9' };
+  const ics = (color?: string) => [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'UID:color-1',
+    'DTSTART:20260601T100000Z', 'DTEND:20260601T110000Z', 'SUMMARY:Colored',
+    ...(color ? [`COLOR:${color}`] : []),
+    'END:VEVENT', 'END:VCALENDAR',
+  ].join('\r\n');
+
+  it('reads CSS color names and hex values as hex', () => {
+    expect(parseIcsObjects([{ ics: ics('darkorchid'), href: '/c/1.ics' }], meta)[0].eventColor).toBe('#9932cc');
+    expect(parseIcsObjects([{ ics: ics('#E91E63'), href: '/c/1.ics' }], meta)[0].eventColor).toBe('#e91e63');
+  });
+
+  it('leaves eventColor unset without COLOR or with an unknown value', () => {
+    expect(parseIcsObjects([{ ics: ics(), href: '/c/1.ics' }], meta)[0].eventColor).toBeUndefined();
+    expect(parseIcsObjects([{ ics: ics('not-a-color'), href: '/c/1.ics' }], meta)[0].eventColor).toBeUndefined();
+  });
+});
+
+describe('GEO coordinates', () => {
+  const calMeta = { calendarId: 'cal-1', accountId: 'acc-1', color: '#0082c9' };
+
+  const geoIcs = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:geo-1
+SUMMARY:Offsite
+DTSTART:20260601T140000Z
+DTEND:20260601T150000Z
+LOCATION:47 rue de la Paix\\, Paris
+GEO:48.8698;2.3314
+END:VEVENT
+END:VCALENDAR`;
+
+  it('parses GEO:lat;lon into event.geo', () => {
+    const [event] = parseIcsObjects([{ ics: geoIcs, href: '/cal/geo.ics' }], calMeta);
+    expect(event.geo).toEqual({ lat: 48.8698, lon: 2.3314 });
+  });
+
+  it('keeps negative and decimal coordinates', () => {
+    const ics = `BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:geo-neg
+SUMMARY:x
+DTSTART:20260601T140000Z
+DTEND:20260601T150000Z
+GEO:-33.8688;151.2093
+END:VEVENT
+END:VCALENDAR`;
+    const [event] = parseIcsObjects([{ ics, href: '/cal/g.ics' }], calMeta);
+    expect(event.geo).toEqual({ lat: -33.8688, lon: 151.2093 });
+  });
+
+  it('falls back to the X-APPLE-STRUCTURED-LOCATION URI when GEO is absent', () => {
+    const ics = `BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:geo-apple
+SUMMARY:x
+DTSTART:20260601T140000Z
+DTEND:20260601T150000Z
+X-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-APPLE-ABLABEL="Maison";X-TITLE="12 rue Victor Hugo":geo:48.8566,2.3522
+END:VEVENT
+END:VCALENDAR`;
+    const [event] = parseIcsObjects([{ ics, href: '/cal/a.ics' }], calMeta);
+    expect(event.geo).toEqual({ lat: 48.8566, lon: 2.3522 });
+  });
+
+  it('uses the X-TITLE parameter as location when LOCATION is empty', () => {
+    const ics = `BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:geo-title
+SUMMARY:x
+DTSTART:20260601T140000Z
+DTEND:20260601T150000Z
+X-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-TITLE="Bureau Nantes":geo:47.2184,-1.5536
+END:VEVENT
+END:VCALENDAR`;
+    const [event] = parseIcsObjects([{ ics, href: '/cal/t.ics' }], calMeta);
+    expect(event.location).toBe('Bureau Nantes');
+    expect(event.geo).toEqual({ lat: 47.2184, lon: -1.5536 });
+  });
+
+  it('prefers GEO over X-APPLE-STRUCTURED-LOCATION', () => {
+    const ics = `BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:geo-both
+SUMMARY:x
+DTSTART:20260601T140000Z
+DTEND:20260601T150000Z
+GEO:48.8;2.3
+X-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-TITLE="Autre":geo:10.0,10.0
+END:VEVENT
+END:VCALENDAR`;
+    const [event] = parseIcsObjects([{ ics, href: '/cal/b.ics' }], calMeta);
+    expect(event.geo).toEqual({ lat: 48.8, lon: 2.3 });
+  });
+
+  it.each([
+    ['GEO:91;2', 'latitude above +90'],
+    ['GEO:-91;2', 'latitude below -90'],
+    ['GEO:48;181', 'longitude above +180'],
+    ['GEO:48;-181', 'longitude below -180'],
+    ['GEO:48', 'single value'],
+    ['GEO:', 'empty value'],
+  ])('rejects invalid coordinates (%s — %s)', (line) => {
+    const ics = `BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:geo-bad
+SUMMARY:x
+DTSTART:20260601T140000Z
+DTEND:20260601T150000Z
+${line}
+END:VEVENT
+END:VCALENDAR`;
+    const [event] = parseIcsObjects([{ ics, href: '/cal/bad.ics' }], calMeta);
+    expect(event.geo).toBeUndefined();
+  });
+
+  it('reads GEO on a RECURRENCE-ID exception', () => {
+    const ics = `BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:geo-rec
+SUMMARY:x
+DTSTART:20260601T140000Z
+DTEND:20260601T150000Z
+RRULE:FREQ=DAILY;COUNT=3
+GEO:48.8;2.3
+END:VEVENT
+BEGIN:VEVENT
+UID:geo-rec
+RECURRENCE-ID:20260602T140000Z
+SUMMARY:x
+DTSTART:20260602T150000Z
+DTEND:20260602T160000Z
+GEO:45.7;4.8
+END:VEVENT
+END:VCALENDAR`;
+    const events = parseIcsObjects(
+      [{ ics, href: '/cal/r.ics' }],
+      calMeta,
+      new Date('2026-06-01T00:00:00Z'),
+      new Date('2026-06-04T00:00:00Z'),
+    );
+    const moved = events.find(
+      (e) => e.recurrenceId?.getTime() === Date.parse('2026-06-02T14:00:00Z'),
+    );
+    expect(moved?.geo).toEqual({ lat: 45.7, lon: 4.8 });
+    const plain = events.find((e) => e.recurrenceId?.getTime() === Date.parse('2026-06-01T14:00:00Z'));
+    expect(plain?.geo).toEqual({ lat: 48.8, lon: 2.3 });
+  });
+
+  it('parses GEO on a VTODO', () => {
+    const ics = `BEGIN:VCALENDAR
+BEGIN:VTODO
+UID:todo-geo
+SUMMARY:Buy supplies
+DTSTART:20260601T140000Z
+GEO:48.8566;2.3522
+END:VTODO
+END:VCALENDAR`;
+    const [event] = parseIcsObjects([{ ics, href: '/cal/todo.ics' }], calMeta);
+    expect(event.geo).toEqual({ lat: 48.8566, lon: 2.3522 });
+  });
+});
+
+describe('dropLocationBoundLines', () => {
+  it('drops GEO and X-APPLE location-bound properties, keeps the rest', () => {
+    const lines = [
+      'GEO:48.8;2.35',
+      'X-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-TITLE="Maison":geo:48.8,2.35',
+      'X-APPLE-AB-TRAVELTIME:PT15M',
+      'X-APPLE-ABLABEL:Maison',
+      'X-CUSTOM-FIELD:keep-me',
+      'URL:https://example.com',
+    ];
+    const kept = dropLocationBoundLines(lines);
+    expect(kept).toEqual(['X-CUSTOM-FIELD:keep-me', 'URL:https://example.com']);
+  });
+
+  it('matches property names case-insensitively and before parameters', () => {
+    const kept = dropLocationBoundLines([
+      'geo:48.8;2.35',
+      'Geo:48.8;2.35',
+      'X-APPLE-STRUCTURED-LOCATION:geo:1,1',
+    ]);
+    expect(kept).toEqual([]);
+  });
+});
+
+describe('ATTACH parsing — event attachments', () => {
+  const calMeta = { calendarId: 'cal-1', accountId: 'acc-1', color: '#0082c9' };
+
+  const attachIcs = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:attach-1
+DTSTART:20260601T140000Z
+DTEND:20260601T150000Z
+SUMMARY:Meeting with files
+ATTACH;FMTTYPE=application/pdf;FILENAME=agenda.pdf;SIZE=10240:https://cloud.example.com/remote.php/dav/files/user/agenda.pdf
+ATTACH;ENCODING=BASE64;VALUE=BINARY;FMTTYPE=text/plain:aGVsbG8gd29ybGQ=
+END:VEVENT
+END:VCALENDAR`;
+
+  it('parses URI attachments with FMTTYPE/FILENAME/SIZE params', () => {
+    const [e] = parseIcsObjects([{ ics: attachIcs, href: '/c/e.ics' }], calMeta);
+    expect(e.attachments).toHaveLength(2);
+    const uri = e.attachments![0];
+    expect(uri.uri).toBe('https://cloud.example.com/remote.php/dav/files/user/agenda.pdf');
+    expect(uri.filename).toBe('agenda.pdf');
+    expect(uri.fmttype).toBe('application/pdf');
+    expect(uri.size).toBe(10240);
+  });
+
+  it('parses embedded base64 attachments and estimates their size', () => {
+    const [e] = parseIcsObjects([{ ics: attachIcs, href: '/c/e.ics' }], calMeta);
+    const embedded = e.attachments![1];
+    expect(embedded.uri).toBeUndefined();
+    expect(embedded.base64).toBe('aGVsbG8gd29ybGQ=');
+    expect(embedded.fmttype).toBe('text/plain');
+    expect(embedded.size).toBe(11);
+  });
+
+  it('derives the filename from the URI path when FILENAME is absent', () => {
+    const ics = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:attach-2
+DTSTART:20260601T140000Z
+DTEND:20260601T150000Z
+ATTACH:https://cloud.example.com/s/Manual%20v2.pdf?download=1
+END:VEVENT
+END:VCALENDAR`;
+    const [e] = parseIcsObjects([{ ics, href: '/c/e.ics' }], calMeta);
+    expect(e.attachments![0].filename).toBe('Manual v2.pdf');
+  });
+
+  it('parses multiple ATTACH properties and dedupes identical URIs', () => {
+    const ics = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:attach-3
+DTSTART:20260601T140000Z
+DTEND:20260601T150000Z
+ATTACH:https://example.com/a.pdf
+ATTACH:https://example.com/a.pdf
+ATTACH:https://example.com/b.png
+END:VEVENT
+END:VCALENDAR`;
+    const [e] = parseIcsObjects([{ ics, href: '/c/e.ics' }], calMeta);
+    expect(e.attachments!.map((a) => a.uri)).toEqual([
+      'https://example.com/a.pdf',
+      'https://example.com/b.png',
+    ]);
+  });
+
+  it('parses attachments on VTODO', () => {
+    const ics = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VTODO
+UID:todo-attach
+DTSTART:20260601T140000Z
+SUMMARY:Task with file
+ATTACH;FILENAME=spec.txt:https://example.com/spec.txt
+END:VTODO
+END:VCALENDAR`;
+    const [e] = parseIcsObjects([{ ics, href: '/c/t.ics' }], calMeta);
+    expect(e.isTask).toBe(true);
+    expect(e.attachments).toEqual([
+      { uri: 'https://example.com/spec.txt', filename: 'spec.txt', fmttype: undefined, size: undefined },
+    ]);
+  });
+
+  it('returns no attachments when the event has none', () => {
+    const [e] = parseIcsObjects([{ ics: sampleIcs, href: '/c/e.ics' }], calMeta);
+    expect(e.attachments).toEqual([]);
+  });
+
+  it('strips base64 payloads from recurrence occurrences but keeps an inline marker', () => {
+    const ics = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:attach-rec
+DTSTART:20260601T140000Z
+DTEND:20260601T150000Z
+RRULE:FREQ=DAILY;COUNT=3
+ATTACH;ENCODING=BASE64;VALUE=BINARY;FMTTYPE=text/plain;FILENAME=note.txt:aGVsbG8=
+ATTACH;FMTTYPE=application/pdf;FILENAME=a.pdf:https://example.com/a.pdf
+END:VEVENT
+END:VCALENDAR`;
+    const events = parseIcsObjects(
+      [{ ics, href: '/c/r.ics' }],
+      calMeta,
+      new Date('2026-06-01T00:00:00Z'),
+      new Date('2026-06-10T00:00:00Z'),
+    );
+    expect(events.length).toBe(3);
+    for (const e of events) {
+      expect(e.attachments).toHaveLength(2);
+      const embedded = e.attachments!.find((a) => a.filename === 'note.txt');
+      expect(embedded).toEqual({
+        filename: 'note.txt',
+        fmttype: 'text/plain',
+        size: 5,
+        base64: undefined,
+        inline: true,
+        digest: base64Fingerprint('aGVsbG8='),
+      });
+      const linked = e.attachments!.find((a) => a.filename === 'a.pdf');
+      expect(linked?.uri).toBe('https://example.com/a.pdf');
+      expect(linked?.inline).toBeUndefined();
+    }
+  });
+
+  it('strips oversized embedded payloads from stored events but keeps an inline marker', () => {
+    const bigBase64 = 'A'.repeat(100 * 1024); // ~75 KB decoded, above the 64 KB threshold
+    const ics = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:attach-big
+DTSTART:20260601T140000Z
+DTEND:20260601T150000Z
+ATTACH;ENCODING=BASE64;VALUE=BINARY;FMTTYPE=application/octet-stream;FILENAME=big.bin:${bigBase64}
+END:VEVENT
+END:VCALENDAR`;
+    const [e] = parseIcsObjects([{ ics, href: '/c/big.ics' }], calMeta);
+    expect(e.attachments).toEqual([
+      {
+        filename: 'big.bin',
+        fmttype: 'application/octet-stream',
+        size: 76800,
+        base64: undefined,
+        inline: true,
+        digest: base64Fingerprint(bigBase64),
+      },
+    ]);
+  });
+
+  it('strips oversized embedded payloads on VTODO too', () => {
+    const bigBase64 = 'A'.repeat(100 * 1024);
+    const ics = `BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VTODO
+UID:todo-big
+DTSTART:20260601T140000Z
+ATTACH;ENCODING=BASE64;VALUE=BINARY;FILENAME=big.bin:${bigBase64}
+END:VTODO
+END:VCALENDAR`;
+    const [e] = parseIcsObjects([{ ics, href: '/c/t.ics' }], calMeta);
+    expect(e.attachments![0].base64).toBeUndefined();
+    expect(e.attachments![0].inline).toBe(true);
+  });
+
+  it('keeps ATTACH lines out of the writer-managed set so updates preserve them', () => {
+    const extra = extractExtraVeventLines(attachIcs);
+    const attachLines = extra.filter((l) => /^ATTACH/i.test(l));
+    expect(attachLines).toHaveLength(2);
+    expect(attachLines[0]).toContain('FILENAME=agenda.pdf');
+
+    const regenerated = buildIcs({
+      uid: 'attach-1',
+      summary: 'Meeting with files',
+      description: '',
+      location: '',
+      dtstart: new Date('2026-06-01T14:00:00Z'),
+      dtend: new Date('2026-06-01T15:00:00Z'),
+      organizerEmail: 'o@x.com',
+      organizerName: 'O',
+      attendees: [],
+      timezone: 'UTC',
+      extraLines: extra,
+    });
+    expect(regenerated).toContain('ATTACH;FMTTYPE=application/pdf;FILENAME=agenda.pdf;SIZE=10240');
+    expect(regenerated).toContain('ATTACH;ENCODING=BASE64;FMTTYPE=text/plain;VALUE=BINARY:aGVsbG8gd29ybGQ=');
   });
 });

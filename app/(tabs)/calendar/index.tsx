@@ -1,7 +1,7 @@
-import { useCallback, useDeferredValue, useMemo, useRef } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import dayjs from 'dayjs';
 import isoWeek from 'dayjs/plugin/isoWeek';
@@ -29,6 +29,7 @@ import { toGridEvents, type GridEvent } from '@/features/calendar/utils/toGridEv
 import { eventToInput } from '@/features/calendar/utils/eventToInput';
 import { decideMoveEventScope } from '@/features/calendar/utils/moveEventScope';
 import { isCalMode, type CalMode } from '@/features/calendar/constants';
+import { pageShowsDay } from '@/features/calendar/utils/grid';
 import { CalendarUnavailable } from '@/features/calendar/components/CalendarUnavailable';
 import { useUpdateEvent } from '@/features/event/hooks/useMutateEvent';
 import { askRecurrenceScope } from '@/features/event/recurrenceScope';
@@ -37,6 +38,7 @@ dayjs.extend(isoWeek);
 
 export default function CalendarScreen() {
   const router = useRouter();
+  const { date: dateParam } = useLocalSearchParams<{ date?: string }>();
   const { t } = useTranslation();
 
   const calendarApp = useAccountStore((s) => s.capabilities.calendarApp);
@@ -47,10 +49,26 @@ export default function CalendarScreen() {
   const toggleCalendarVisibility = useCalendarStore((s) => s.toggleCalendarVisibility);
   const notifDisabledCalendarIds = useCalendarStore((s) => s.notifDisabledCalendarIds);
   const toggleCalendarNotifications = useCalendarStore((s) => s.toggleCalendarNotifications);
-
   const nav = useCalendarNavigation();
   const { viewMode, date, fetchDate, agendaVisibleDate } = nav;
   const { openDay } = useMonthReturn(viewMode, nav.switchMode);
+  const setViewMode = useCalendarStore((s) => s.setViewMode);
+
+  const applySelectedDate = useCallback((dateStr: string) => {
+    const raw = dateStr.split('T')[0];
+    const parts = raw.split('-').map(Number);
+    if (parts.length === 3 && !parts.some(Number.isNaN)) {
+      const targetDate = new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0);
+      nav.setDate(targetDate);
+      setViewMode('month');
+    }
+  }, [nav.setDate, setViewMode]);
+
+  useEffect(() => {
+    if (dateParam && !Array.isArray(dateParam)) {
+      applySelectedDate(dateParam);
+    }
+  }, [dateParam, applySelectedDate]);
 
   const deferredViewMode = useDeferredValue(viewMode);
   const deferredDate = useDeferredValue(date);
@@ -128,16 +146,36 @@ export default function CalendarScreen() {
 
   const isToday = viewMode === 'schedule'
     ? dayjs(agendaVisibleDate).isSame(dayjs(), 'day')
-    : dayjs(date).isSame(dayjs(), 'day');
+    : isCalMode(viewMode)
+      ? pageShowsDay(date, new Date(), viewMode, deferredWeekStartsOn)
+      : dayjs(date).isSame(dayjs(), 'day');
 
   const headerTitle = useMemo(() => {
     const d = dayjs(viewMode === 'schedule' ? agendaVisibleDate : date);
     const monthYear = d.locale(language).format('MMMM YYYY');
-    if (viewMode === 'week' || viewMode === '3days' || viewMode === 'day') {
+    if (viewMode === 'week' || viewMode === 'workweek' || viewMode === '3days' || viewMode === 'day') {
       return `${monthYear}  ·  ${t('calendar.weekAbbr')}${d.isoWeek()}`;
     }
     return monthYear;
   }, [date, agendaVisibleDate, viewMode, language, t]);
+
+  const handleMonthPageChange = useCallback(
+    (firstOfMonth: Date) => {
+      if (useCalendarStore.getState().viewMode === 'month') {
+        nav.onPageChange(firstOfMonth);
+      }
+    },
+    [nav.onPageChange]
+  );
+
+  const handleGridPageChange = useCallback(
+    (focusDate: Date) => {
+      if (isCalMode(useCalendarStore.getState().viewMode)) {
+        nav.onPageChange(focusDate);
+      }
+    },
+    [nav.onPageChange]
+  );
 
   if (calendarApp === 'unconfigured') {
     return <CalendarUnavailable />;
@@ -164,7 +202,7 @@ export default function CalendarScreen() {
             weekStartsOn={deferredWeekStartsOn}
             jump={nav.jump}
             onSelectDate={nav.setDate}
-            onMonthChange={nav.onPageChange}
+            onMonthChange={handleMonthPageChange}
             onPressEvent={handlePressEventFromMonth}
             onPressCell={handlePressCell}
             variant={monthViewStyle}
@@ -199,7 +237,7 @@ export default function CalendarScreen() {
             jump={nav.jump}
             commitZoom={commitZoom}
             initialScrollHour={nowHour}
-            onPageChange={nav.onPageChange}
+            onPageChange={handleGridPageChange}
             onPressSlot={handlePressCell}
             onPressEvent={handlePressGridEvent}
             onPressAllDayEvent={handlePressEventFromMonth}

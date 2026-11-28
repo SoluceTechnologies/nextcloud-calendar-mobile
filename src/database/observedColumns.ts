@@ -11,11 +11,19 @@ export const EVENT_OBSERVED_COLUMNS = [
   'attendees',
   'organizer_email',
   'talk_url',
+  'geo',
   'is_recurring',
   'rrule',
   'alarm_minutes',
   'alarms',
   'is_task',
+  'transp',
+  'status',
+  'event_color',
+  'task_status',
+  'task_completed_at',
+  'task_percent',
+  'attachments',
 ];
 
 export const CALENDAR_OBSERVED_COLUMNS = [

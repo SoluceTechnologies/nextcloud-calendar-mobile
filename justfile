@@ -21,7 +21,9 @@ e2e-build:
     [ -n "$abi" ] || { [ "$(uname -m)" = arm64 ] && abi=arm64-v8a || abi=x86_64; }; \
     EXPO_NO_GIT_STATUS=1 npx expo prebuild -p android --clean --no-install \
       && (cd android && ./gradlew assembleRelease -x lintVitalAnalyzeRelease -PreactNativeArchitectures=$abi); \
-    rc=$?; git checkout -- android/app/src/main/AndroidManifest.xml; exit $rc
+    rc=$?; git diff --quiet -- android/app/src/main/AndroidManifest.xml \
+      || echo 'android/app/src/main/AndroidManifest.xml no longer matches app.config.ts: commit the regenerated file.' >&2; \
+    exit $rc
 
 e2e *args:
     yarn jest -c e2e/jest.config.mjs "$@"
