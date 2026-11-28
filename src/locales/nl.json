@@ -229,7 +229,6 @@
     "duplicateMessage": "Er bestaat al een afspraak met deze ID in de gekozen agenda. Importeren overschrijft deze.",
     "overwrite": "Overschrijven",
     "importAll": "Alles importeren ({{count}})",
-    "importing": "Bezig met importeren…",
     "duplicateAllMessage": "Sommige afspraken bestaan al in de gekozen agenda.",
     "skipExisting": "Bestaande overslaan",
     "importAllFailedTitle": "Import onvolledig",

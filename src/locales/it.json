@@ -229,7 +229,6 @@
     "duplicateMessage": "An event with this identifier already exists in the selected calendar. Importing will overwrite it.",
     "overwrite": "Overwrite",
     "importAll": "Importa tutto ({{count}})",
-    "importing": "Importazione in corso…",
     "duplicateAllMessage": "Alcuni eventi esistono già nel calendario selezionato.",
     "skipExisting": "Salta esistenti",
     "importAllFailedTitle": "Importazione incompleta",

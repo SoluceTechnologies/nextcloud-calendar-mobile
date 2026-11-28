@@ -229,7 +229,6 @@
     "duplicateMessage": "En Evenement mat dëser Identifikatioun gëtt et schonn am gewielte Kalenner. Den Import iwwerschreift et.",
     "overwrite": "Iwwerschreiwen",
     "importAll": "Alles importéieren ({{count}})",
-    "importing": "Gëtt importéiert…",
     "duplicateAllMessage": "E puer Evenementer ginn et schonn am gewielte Kalenner.",
     "skipExisting": "Bestoender iwwersprangen",
     "importAllFailedTitle": "Import onvollstänneg",

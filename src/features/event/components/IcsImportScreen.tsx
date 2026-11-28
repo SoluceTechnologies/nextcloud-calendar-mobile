@@ -17,6 +17,7 @@ import {
   eventToFormValues,
   extractOrganizerName,
   splitIcsByUid,
+  uploadIcsEvents,
 } from '@/features/event/utils/icsImport';
 import { eventExists } from '@/database/eventWrites';
 import { syncCalendarDelta } from '@/database/sync';
@@ -135,15 +136,10 @@ export function IcsImportScreen({ uri }: Props) {
       setImportingAll(true);
       const byUid = splitIcsByUid(originalIcs);
       const pending = visibleEvents.filter((event) => byUid.has(event.uid));
-      let failed = 0;
-      for (const event of pending) {
-        if (skipExisting && (await eventExists(activeAccount.id, targetCalendar.id, event.uid))) continue;
-        try {
-          await putEvent(activeAccount, targetCalendar, event.uid, byUid.get(event.uid)!);
-        } catch {
-          failed += 1;
-        }
-      }
+      const failed = await uploadIcsEvents(pending.map((event) => event.uid), async (uid) => {
+        if (skipExisting && (await eventExists(activeAccount.id, targetCalendar.id, uid))) return;
+        await putEvent(activeAccount, targetCalendar, uid, byUid.get(uid)!);
+      });
       await syncCalendarDelta(activeAccount, targetCalendar).catch(() => undefined);
       setImportingAll(false);
       if (failed > 0) {
@@ -291,29 +287,32 @@ export function IcsImportScreen({ uri }: Props) {
                 />
               ))}
             </List>
-            <Typography variant="body2" color="secondary">{t('event.calendar')}</Typography>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-              {writableCalendars.map((calendar) => (
-                <Chip
-                  key={calendar.id}
-                  rounded
-                  active={targetCalendar?.id === calendar.id}
-                  activeColor={calendar.color}
-                  onPress={() => setTargetCalendarId(calendar.id)}
-                >
-                  {calendar.displayName}
-                </Chip>
-              ))}
-            </ScrollView>
-            <Button
-              variant="primary"
-              testID="import-all"
-              title={importingAll ? t('import.importing') : t('import.importAll', { count: visibleEvents.length })}
-              disabled={importingAll || !targetCalendar}
-              onPress={() => void handleImportAll()}
-            />
           </Stack>
         </ScrollView>
+        <Stack padding={20} gap={12} style={[styles.footer, { borderTopColor: colors.border }]}>
+          <Typography variant="body2" color="secondary">{t('event.calendar')}</Typography>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
+            {writableCalendars.map((calendar) => (
+              <Chip
+                key={calendar.id}
+                rounded
+                active={targetCalendar?.id === calendar.id}
+                activeColor={calendar.color}
+                onPress={() => setTargetCalendarId(calendar.id)}
+              >
+                {calendar.displayName}
+              </Chip>
+            ))}
+          </ScrollView>
+          <Button
+            variant="primary"
+            testID="import-all"
+            title={t('import.importAll', { count: visibleEvents.length })}
+            loading={importingAll}
+            disabled={!targetCalendar}
+            onPress={() => void handleImportAll()}
+          />
+        </Stack>
       </SafeAreaView>
     </ViewContainer>
   );
@@ -321,6 +320,7 @@ export function IcsImportScreen({ uri }: Props) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  scrollContent: { paddingBottom: 40 },
+  scrollContent: { paddingBottom: 8 },
+  footer: { borderTopWidth: StyleSheet.hairlineWidth },
   chipRow: { gap: 8 },
 });

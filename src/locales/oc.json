@@ -224,7 +224,6 @@
     "duplicateMessage": "Un eveniment amb aqueste identificant existís ja dins lo calendièr seleccionat. L'importacion lo remplaçarà.",
     "overwrite": "Remplaçar",
     "importAll": "Tot importar ({{count}})",
-    "importing": "Importacion en cors…",
     "duplicateAllMessage": "D'eveniments existisson ja dins lo calendièr seleccionat.",
     "skipExisting": "Ignorar los existents",
     "importAllFailedTitle": "Importacion incompleta",

@@ -229,7 +229,6 @@
     "duplicateMessage": "Já existe um evento com este identificador no calendário selecionado. A importação irá substituí-lo.",
     "overwrite": "Substituir",
     "importAll": "Importar tudo ({{count}})",
-    "importing": "A importar…",
     "duplicateAllMessage": "Alguns eventos já existem no calendário selecionado.",
     "skipExisting": "Ignorar existentes",
     "importAllFailedTitle": "Importação incompleta",
