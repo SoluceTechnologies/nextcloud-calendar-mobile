@@ -263,7 +263,7 @@ function TimeGridViewImpl({
             style={styles.fill}
             contentContainerStyle={{
               paddingTop: headerHeight,
-              paddingBottom: nativeTabsEnabled() ? safeInsets.bottom + 8 : 80,
+              paddingBottom: nativeTabsEnabled() ? safeInsets.bottom + 8 : 0,
             }}
             contentOffset={initialOffset}
             onScroll={scrollHandler}

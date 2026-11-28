@@ -21,6 +21,9 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
 );
 
+const mockNativeTabsEnabled = jest.fn(() => false);
+jest.mock('@/utils/nativeTabs', () => ({ nativeTabsEnabled: () => mockNativeTabsEnabled() }));
+
 let mockCapturedPagerProps: any[] = [];
 const mockSetPage = jest.fn();
 
@@ -189,5 +192,22 @@ describe('TimeGridView', () => {
       gridPagerProps.onPageChange(index);
       expect(onPageChange).toHaveBeenLastCalledWith(pageFocusDate(anchorDate, index, 'week', 1));
     }
+  });
+
+  function gridBottomPadding(): number {
+    const { UNSAFE_root } = render(view());
+    const scrollView = UNSAFE_root.findAll((node) => node.props.contentContainerStyle?.paddingTop !== undefined)[0];
+    return scrollView.props.contentContainerStyle.paddingBottom;
+  }
+
+  it('ends the grid at 24:00 when the tab bar sits below the content', () => {
+    mockNativeTabsEnabled.mockReturnValue(false);
+    expect(gridBottomPadding()).toBe(0);
+  });
+
+  it('keeps room for the floating Liquid Glass tab bar', () => {
+    mockNativeTabsEnabled.mockReturnValue(true);
+    expect(gridBottomPadding()).toBeGreaterThan(0);
+    mockNativeTabsEnabled.mockReturnValue(false);
   });
 });
