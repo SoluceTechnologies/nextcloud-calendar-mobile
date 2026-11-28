@@ -80,6 +80,7 @@ export type CalendarEvent = {
     attendees: Attendee[];
     organizerEmail?: string;
     talkUrl?: string;
+    geo?: { lat: number; lon: number };
     isRecurring: boolean;
     rrule?: string;
     recurrenceId?: Date;
@@ -98,6 +99,7 @@ export type CreateEventInput = {
     allDay: boolean;
     description?: string;
     location?: string;
+    geo?: { lat: number; lon: number };
     attendees: Attendee[];
     withTalkRoom: boolean;
     talkRoomType?: TalkRoomType;

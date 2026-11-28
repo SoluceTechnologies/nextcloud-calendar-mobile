@@ -112,9 +112,45 @@ function organizerEmailOf(vevent: ICAL.Component): string | undefined {
   return prop ? (prop.getFirstValue() as string).replace(/^mailto:/i, '') : undefined;
 }
 
+function coordPairOf(raw: string): { lat: number; lon: number } | undefined {
+  const m = /(-?\d{1,3}(?:\.\d+)?)\s*[;,]\s*(-?\d{1,3}(?:\.\d+)?)/.exec(raw);
+  if (!m) return undefined;
+  const lat = parseFloat(m[1]);
+  const lon = parseFloat(m[2]);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return undefined;
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return undefined;
+  return { lat, lon };
+}
+
+function appleLocationTitle(vevent: ICAL.Component): string | undefined {
+  const prop = vevent.getFirstProperty('x-apple-structured-location');
+  const title = prop?.getParameter('x-title');
+  return typeof title === 'string' && title ? title : undefined;
+}
+
+function geoOf(vevent: ICAL.Component): { lat: number; lon: number } | undefined {
+  const geo = vevent.getFirstPropertyValue('geo');
+  if (Array.isArray(geo)) {
+    const lat = Number(geo[0]);
+    const lon = Number(geo[1]);
+    if (Number.isFinite(lat) && Number.isFinite(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+      return { lat, lon };
+    }
+  } else if (typeof geo === 'string') {
+    const coords = coordPairOf(geo);
+    if (coords) return coords;
+  }
+  const apple = vevent.getFirstProperty('x-apple-structured-location');
+  if (apple) {
+    const value = String(apple.getFirstValue() ?? '');
+    return coordPairOf(value);
+  }
+  return undefined;
+}
+
 type OverridableFields = Pick<
   CalendarEvent,
-  'summary' | 'description' | 'location' | 'talkUrl' | 'attendees' | 'organizerEmail' | 'alarms' | 'transp' | 'status' | 'eventColor'
+  'summary' | 'description' | 'location' | 'talkUrl' | 'attendees' | 'organizerEmail' | 'alarms' | 'transp' | 'status' | 'eventColor' | 'geo'
 >;
 
 const EVENT_TRANSP_VALUES: readonly EventTransp[] = ['opaque', 'transparent'];
@@ -151,12 +187,19 @@ function exceptionFields(vevent: ICAL.Component): Partial<OverridableFields> {
   if (typeof location === 'string') {
     fields.location = location;
     fields.talkUrl = TALK_URL_PATTERN.test(location) ? location : undefined;
+  } else if (vevent.getFirstProperty('x-apple-structured-location')) {
+    const title = appleLocationTitle(vevent);
+    if (title) fields.location = title;
   }
 
   const attendeeProps = vevent.getAllProperties('attendee');
   if (attendeeProps.length) fields.attendees = readAttendees(attendeeProps);
 
   if (vevent.getFirstProperty('organizer')) fields.organizerEmail = organizerEmailOf(vevent);
+
+  if (vevent.getFirstProperty('geo') || vevent.getFirstProperty('x-apple-structured-location')) {
+    fields.geo = geoOf(vevent);
+  }
 
   const alarms = alarmMinutesList(vevent);
   if (alarms !== undefined) fields.alarms = alarms;
@@ -293,6 +336,7 @@ function parseVtodo(
     summary: (vtodo.getFirstPropertyValue('summary') as string) ?? '',
     description: (vtodo.getFirstPropertyValue('description') as string) ?? undefined,
     location: (vtodo.getFirstPropertyValue('location') as string) ?? undefined,
+    geo: geoOf(vtodo),
     dtstart,
     dtend,
     allDay,
@@ -340,10 +384,12 @@ function* parseIcsItemGen(
 
       const attendees = readAttendees(vevent.getAllProperties('attendee'));
 
-      const location = icalEvent.location ?? undefined;
+      const location = icalEvent.location ?? appleLocationTitle(vevent) ?? undefined;
       const talkUrl = location && TALK_URL_PATTERN.test(location) ? location : undefined;
 
       const organizerEmail = organizerEmailOf(vevent);
+
+      const geo = geoOf(vevent);
 
       const alarms = alarmMinutesList(vevent);
 
@@ -366,6 +412,7 @@ function* parseIcsItemGen(
         attendees,
         organizerEmail,
         talkUrl,
+        geo,
         isRecurring,
         rrule: rruleStr,
         alarms,
@@ -551,6 +598,12 @@ export function extractExtraVeventLines(ics: string, targetUid?: string): string
   } catch {
     return [];
   }
+}
+
+const LOCATION_BOUND_PROPS = /^(geo|x-apple-structured-location|x-apple-ab-traveltime|x-apple-ablabel)[;:]/i;
+
+export function dropLocationBoundLines(lines: string[]): string[] {
+  return lines.filter((line) => !LOCATION_BOUND_PROPS.test(line));
 }
 
 export function parseIcsObjects(
