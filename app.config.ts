@@ -98,6 +98,15 @@ const config: ExpoConfig = {
                     { scheme: 'file', mimeType: '*/*', pathPattern: '/.*\\.ics' },
                 ],
             },
+            {
+                action: 'SEND',
+                category: ['DEFAULT'],
+                data: [
+                    { mimeType: 'text/calendar' },
+                    { mimeType: 'application/ics' },
+                    { mimeType: 'text/x-vcalendar' },
+                ],
+            },
         ],
     },
 
