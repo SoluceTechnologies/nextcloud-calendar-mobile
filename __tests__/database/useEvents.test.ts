@@ -195,4 +195,33 @@ describe('useEventsForRange', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
     expect(result.current).not.toBe(before);
   });
+
+  it.each([
+    ['taskStatus', 'COMPLETED'],
+    ['taskCompletedAt', Date.parse('2026-08-25T12:00:00.000Z')],
+    ['taskPercent', 100],
+    ['attachments', '[{"uri":"https://cloud.example.com/f.pdf"}]'],
+  ])('updates when only %s changes', async (column, value) => {
+    const start = new Date('2026-08-25T08:00:00.000Z');
+    const end = new Date('2026-08-25T20:00:00.000Z');
+    const { result } = renderHook(() => useEventsForRange('a1', start, end));
+    const row: Record<string, unknown> = {
+      ...makeRow(
+        'e1',
+        Date.parse('2026-08-25T10:00:00.000Z'),
+        Date.parse('2026-08-25T11:00:00.000Z'),
+      ),
+      isTask: true,
+    };
+
+    act(() => { eventsSubject.next([row]); });
+    await waitFor(() => expect(result.current).toHaveLength(1));
+    const before = result.current;
+
+    row[column] = value;
+    act(() => { eventsSubject.next([row]); });
+
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
+    expect(result.current).not.toBe(before);
+  });
 });

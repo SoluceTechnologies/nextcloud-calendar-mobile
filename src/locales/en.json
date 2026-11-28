@@ -84,7 +84,15 @@
     "drawerNoCalendars": "No calendar",
     "calendarNotifications": "Notifications for {{name}}",
     "calendarVisibility": "Show {{name}}",
-    "importIcs": "Import .ics file"
+    "importIcs": "Import .ics file",
+    "showCompletedTasks": "Show completed tasks"
+  },
+  "task": {
+    "pending": "Task",
+    "completed": "Completed",
+    "completedWithDate": "Completed {{date}}",
+    "markCompleted": "Mark as completed",
+    "markNotCompleted": "Mark as not completed"
   },
   "event": {
     "titleLabel": "Title *",
@@ -102,6 +110,10 @@
     "descriptionPlaceholder": "Details...",
     "attendees": "Attendees",
     "attendeePlaceholder": "email@example.com",
+    "attachments": "Attachments",
+    "attachmentUntitled": "Attachment",
+    "attachmentOpenError": "Could not open this attachment",
+    "attachmentTooLarge": "This attachment is too large to open",
     "add": "Add",
     "saving": "Saving…",
     "saveEvent": "Save Event",
@@ -217,7 +229,6 @@
     "duplicateMessage": "An event with this identifier already exists in the selected calendar. Importing will overwrite it.",
     "overwrite": "Overwrite",
     "importAll": "Import all ({{count}})",
-    "importing": "Importing…",
     "duplicateAllMessage": "Some events already exist in the selected calendar.",
     "skipExisting": "Skip existing",
     "importAllFailedTitle": "Import incomplete",
@@ -378,7 +389,8 @@
       "openInApp": "Nextcloud Talk app",
       "openInBrowser": "Browser",
       "askEachTime": "Ask each time"
-    }
+    },
+    "tasks": "Tasks"
   },
   "widget": {
     "liveRemaining": "{{duration}} left",

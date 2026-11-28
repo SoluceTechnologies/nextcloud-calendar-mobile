@@ -84,7 +84,15 @@
     "drawerNoCalendars": "Pas de calendari",
     "calendarNotifications": "Notificacions per {{name}}",
     "calendarVisibility": "Afichar {{name}}",
-    "importIcs": "Importar un fichièr .ics"
+    "importIcs": "Importar un fichièr .ics",
+    "showCompletedTasks": "Mostrar los prètzfets acabats"
+  },
+  "task": {
+    "pending": "Prètzfet",
+    "completed": "Acabat",
+    "completedWithDate": "Acabat lo {{date}}",
+    "markCompleted": "Marcar coma acabat",
+    "markNotCompleted": "Marcar coma pas acabat"
   },
   "event": {
     "titleLabel": "Títol *",
@@ -101,6 +109,10 @@
     "descriptionPlaceholder": "Detalhs...",
     "attendees": "Participants",
     "attendeePlaceholder": "email@example.com",
+    "attachments": "Pèças juntas",
+    "attachmentUntitled": "Pèça junta",
+    "attachmentOpenError": "Impossible de dobrir aquesta pèça junta",
+    "attachmentTooLarge": "Aquesta pèça junta es tròp voluminosa",
     "add": "Apondre",
     "saving": "Salvament…",
     "saveEvent": "Salvar l'eveniment",
@@ -212,7 +224,6 @@
     "duplicateMessage": "Un eveniment amb aqueste identificant existís ja dins lo calendièr seleccionat. L'importacion lo remplaçarà.",
     "overwrite": "Remplaçar",
     "importAll": "Tot importar ({{count}})",
-    "importing": "Importacion en cors…",
     "duplicateAllMessage": "D'eveniments existisson ja dins lo calendièr seleccionat.",
     "skipExisting": "Ignorar los existents",
     "importAllFailedTitle": "Importacion incompleta",
@@ -365,7 +376,8 @@
       "defaultCalendarHint": "Presseleccionat a la creacion d'un eveniment.",
       "defaultCalendarAuto": "Automatic"
     },
-    "accountActive": "Actiu"
+    "accountActive": "Actiu",
+    "tasks": "Tasques"
   },
   "widget": {
     "liveRemaining": "Demòra {{duration}}",

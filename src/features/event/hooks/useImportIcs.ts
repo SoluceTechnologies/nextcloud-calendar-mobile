@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import {
+  assignMissingUids,
   parseIcsToEvents,
   readIcsUri,
   sanitizeIcs,
@@ -43,8 +44,9 @@ export function useImportIcs(uri: string | undefined): UseImportIcsResult {
     }
 
     try {
-      setEvents(parseIcsToEvents(sanitized));
-      setOriginalIcs(sanitized);
+      const withUids = assignMissingUids(sanitized);
+      setEvents(parseIcsToEvents(withUids));
+      setOriginalIcs(withUids);
     } catch {
       setError('parseError');
     }

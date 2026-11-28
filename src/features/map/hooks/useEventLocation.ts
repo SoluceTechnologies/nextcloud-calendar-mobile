@@ -15,6 +15,7 @@ export type UseEventLocationResult = {
 export function useEventLocation(
     location: string | undefined,
     talkUrl?: string,
+    geo?: { lat: number; lon: number },
 ): UseEventLocationResult {
     const {i18n} = useTranslation();
     const online = useIsOnline();
@@ -42,7 +43,8 @@ export function useEventLocation(
             };
         }
 
-        if (!online) {
+        if (geo && Number.isFinite(geo.lat) && Number.isFinite(geo.lon)) {
+            setState({coordinates: {lat: geo.lat, lon: geo.lon, displayName: location}, isVirtual: false, loading: false});
             return () => {
                 active.current = false;
             };
@@ -51,6 +53,12 @@ export function useEventLocation(
         const direct = parseLocation(location);
         if (direct) {
             setState({coordinates: direct, isVirtual: false, loading: false});
+            return () => {
+                active.current = false;
+            };
+        }
+
+        if (!online) {
             return () => {
                 active.current = false;
             };
@@ -71,7 +79,7 @@ export function useEventLocation(
         return () => {
             active.current = false;
         };
-    }, [location, talkUrl, i18n.language, online]);
+    }, [location, talkUrl, geo?.lat, geo?.lon, i18n.language, online]);
 
     return state;
 }

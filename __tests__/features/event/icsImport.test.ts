@@ -15,6 +15,8 @@ import {
   eventToFormValues,
   readIcsUri,
   splitIcsByUid,
+  assignMissingUids,
+  uploadIcsEvents,
 } from '@/features/event/utils/icsImport';
 
 const sampleIcs = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//EN\r\nBEGIN:VEVENT\r\nUID:event-abc-123\r\nSUMMARY:Team Meeting\r\nDTSTART:20260601T140000Z\r\nDTEND:20260601T150000Z\r\nDESCRIPTION:Weekly sync\r\nLOCATION:Room A\r\nORGANIZER;CN=John Doe:mailto:john@example.com\r\nATTENDEE;CN=Alice;RSVP=TRUE:mailto:alice@example.com\r\nCATEGORIES:meeting\r\nEXDATE:20260608T140000Z\r\nEND:VEVENT\r\nEND:VCALENDAR`;
@@ -162,5 +164,45 @@ describe('splitIcsByUid', () => {
     expect(first).not.toContain('second-uid');
     expect(first).not.toContain('METHOD');
     expect(parseIcsToEvents(byUid.get('second-uid')!).map((event) => event.summary)).toEqual(['Second Event']);
+  });
+});
+
+describe('assignMissingUids', () => {
+  const withoutUid = multiEventIcs.replace('UID:second-uid\r\n', '');
+
+  it('gives a VEVENT without UID one that the list and the bulk import agree on', () => {
+    const fixed = assignMissingUids(withoutUid, () => 'generated-uid');
+    expect(parseIcsToEvents(fixed).map((event) => event.uid)).toEqual(['first-uid', 'generated-uid']);
+    expect([...splitIcsByUid(fixed).keys()]).toEqual(['first-uid', 'generated-uid']);
+  });
+
+  it('leaves a file whose events all have a UID untouched', () => {
+    expect(assignMissingUids(multiEventIcs, () => 'unused')).toBe(multiEventIcs);
+  });
+});
+
+describe('uploadIcsEvents', () => {
+  it('uploads one event at a time so SQLite-backed servers never see concurrent writes', async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const uploaded: string[] = [];
+    const uids = Array.from({ length: 10 }, (_, index) => `uid-${index}`);
+    const failedCount = await uploadIcsEvents(uids, async (uid) => {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      inFlight -= 1;
+      uploaded.push(uid);
+    });
+    expect(failedCount).toBe(0);
+    expect(uploaded.sort()).toEqual([...uids].sort());
+    expect(maxInFlight).toBe(1);
+  });
+
+  it('keeps going after a failure and reports how many failed', async () => {
+    const failedCount = await uploadIcsEvents(['ok-1', 'bad', 'ok-2'], async (uid) => {
+      if (uid === 'bad') throw new Error('412');
+    });
+    expect(failedCount).toBe(1);
   });
 });

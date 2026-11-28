@@ -24,6 +24,7 @@ function rowKey(r: Event): string {
     r.attendees ?? null,
     r.organizerEmail ?? null,
     r.talkUrl ?? null,
+    r.geo ?? null,
     !!r.isRecurring,
     r.rrule ?? null,
     r.recurrenceId ?? null,
@@ -33,6 +34,10 @@ function rowKey(r: Event): string {
     r.transp ?? null,
     r.status ?? null,
     r.eventColor ?? null,
+    r.taskStatus ?? null,
+    r.taskCompletedAt ?? null,
+    r.taskPercent ?? null,
+    r.attachments ?? null,
   ]);
 }
 

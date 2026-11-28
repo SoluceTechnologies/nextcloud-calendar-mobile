@@ -434,6 +434,21 @@ describe('stabilizeDayIndex', () => {
     expect(next.get('2026-08-07')![0].start).toEqual(new Date(2026, 7, 7, 10, 0));
   });
 
+  it('keeps the new array when a task was completed', () => {
+    const task = (completed: boolean) =>
+      gridEvent({
+        uid: 'task',
+        isTask: true,
+        taskCompleted: completed,
+        dtstart: new Date(2026, 7, 7, 9, 0),
+        dtend: new Date(2026, 7, 7, 10, 0),
+      });
+    const prev = buildDayIndex([task(false)]);
+    const before = prev.get('2026-08-07')!;
+    const next = stabilizeDayIndex(buildDayIndex([task(true)]), prev);
+    expect(next.get('2026-08-07')).not.toBe(before);
+  });
+
   it('keeps the new array when a day gained an event', () => {
     const prev = buildDayIndex([timed('a', 9)]);
     const before = prev.get('2026-08-07')!;

@@ -1,7 +1,7 @@
 {
   "name": "nextcloud-calendar",
   "version": "1.11.0",
-  "main": "expo-router/entry",
+  "main": "index.ts",
   "expo": {
     "autolinking": {
       "android": {
@@ -41,7 +41,7 @@
     "expo-crypto": "~57.0.1",
     "expo-dev-client": "~57.0.9",
     "expo-document-picker": "~57.0.3",
-    "expo-file-system": "~57.0.2",
+    "expo-file-system": "~57.0.7",
     "expo-font": "~57.0.1",
     "expo-haptics": "~57.0.1",
     "expo-linking": "~57.0.3",
@@ -51,6 +51,7 @@
     "expo-router": "~57.0.7",
     "expo-screen-orientation": "~57.0.1",
     "expo-secure-store": "~57.0.1",
+    "expo-sharing": "~57.0.21",
     "expo-splash-screen": "~57.0.4",
     "expo-status-bar": "~57.0.1",
     "expo-task-manager": "~57.0.6",

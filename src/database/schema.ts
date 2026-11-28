@@ -1,7 +1,7 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb';
 
 export const mySchema = appSchema({
-  version: 12,
+  version: 15,
   tables: [
     tableSchema({
       name: 'events',
@@ -20,6 +20,7 @@ export const mySchema = appSchema({
         { name: 'attendees', type: 'string', isOptional: true },
         { name: 'organizer_email', type: 'string', isOptional: true },
         { name: 'talk_url', type: 'string', isOptional: true },
+        { name: 'geo', type: 'string', isOptional: true },
         { name: 'is_recurring', type: 'boolean', isOptional: true },
         { name: 'rrule', type: 'string', isOptional: true },
         { name: 'recurrence_id', type: 'number', isOptional: true },
@@ -29,6 +30,10 @@ export const mySchema = appSchema({
         { name: 'transp', type: 'string', isOptional: true },
         { name: 'status', type: 'string', isOptional: true },
         { name: 'event_color', type: 'string', isOptional: true },
+        { name: 'task_status', type: 'string', isOptional: true },
+        { name: 'task_completed_at', type: 'number', isOptional: true },
+        { name: 'task_percent', type: 'number', isOptional: true },
+        { name: 'attachments', type: 'string', isOptional: true },
       ],
     }),
     tableSchema({

@@ -7,7 +7,7 @@ describe('redirectSystemPath', () => {
       initial: true,
     });
     expect(result).toBe(
-      '/event/import?uri=content%3A%2F%2Fcom.android.fileprovider%2Ffiles%2Finvite.ics',
+      '/event/import?uri=content%253A%252F%252Fcom.android.fileprovider%252Ffiles%252Finvite.ics',
     );
   });
 
@@ -17,8 +17,17 @@ describe('redirectSystemPath', () => {
       initial: true,
     });
     expect(result).toBe(
-      '/event/import?uri=file%3A%2F%2F%2Fprivate%2Fvar%2Fmobile%2FInbox%2Fmeeting.ics',
+      '/event/import?uri=file%253A%252F%252F%252Fprivate%252Fvar%252Fmobile%252FInbox%252Fmeeting.ics',
     );
+  });
+
+  it('keeps percent-encoded document URIs intact through the router and useLocalSearchParams decoding', () => {
+    const documentUri = 'content://com.android.externalstorage.documents/document/primary%3ADownload%2Finvite.ics';
+    const route = redirectSystemPath({ path: documentUri, initial: true });
+    const rawQueryValue = route.slice('/event/import?uri='.length);
+    const routerDecodedValue = decodeURIComponent(rawQueryValue);
+    const hookDecodedValue = decodeURIComponent(routerDecodedValue);
+    expect(hookDecodedValue).toBe(documentUri);
   });
 
   it('passes through app deep links unchanged', () => {

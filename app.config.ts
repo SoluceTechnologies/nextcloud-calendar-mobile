@@ -98,6 +98,15 @@ const config: ExpoConfig = {
                     { scheme: 'file', mimeType: '*/*', pathPattern: '/.*\\.ics' },
                 ],
             },
+            {
+                action: 'SEND',
+                category: ['DEFAULT'],
+                data: [
+                    { mimeType: 'text/calendar' },
+                    { mimeType: 'application/ics' },
+                    { mimeType: 'text/x-vcalendar' },
+                ],
+            },
         ],
     },
 
@@ -129,6 +138,7 @@ const config: ExpoConfig = {
         '@react-native-community/datetimepicker',
         'expo-router',
         'expo-secure-store',
+        'expo-sharing',
         'expo-web-browser',
         [
             'expo-camera',
@@ -227,6 +237,18 @@ const config: ExpoConfig = {
                         targetCellWidth: 4,
                         targetCellHeight: 2,
                         description: 'Scrollable list of the next events',
+                        previewImage: './assets/icon.png',
+                        updatePeriodMillis: 1800000,
+                        resizeMode: 'horizontal|vertical',
+                    },
+                    {
+                        name: 'CalendarMonthWidget',
+                        label: 'Nextcloud Calendar month',
+                        minWidth: '250dp',
+                        minHeight: '250dp',
+                        targetCellWidth: 4,
+                        targetCellHeight: 4,
+                        description: 'A six-week month view with events',
                         previewImage: './assets/icon.png',
                         updatePeriodMillis: 1800000,
                         resizeMode: 'horizontal|vertical',

@@ -84,7 +84,15 @@
     "calendarNotifications": "Notifikatioune fir {{name}}",
     "calendarVisibility": "{{name}} uweisen",
     "importIcs": ".ics-Fichier importéieren",
-    "workweek": "Aarbechtswoch"
+    "workweek": "Aarbechtswoch",
+    "showCompletedTasks": "Ofgeschloss Aufgabe weisen"
+  },
+  "task": {
+    "pending": "Aufgab",
+    "completed": "Ofgeschloss",
+    "completedWithDate": "Ofgeschloss {{date}}",
+    "markCompleted": "Als ofgeschloss markéieren",
+    "markNotCompleted": "Als net ofgeschloss markéieren"
   },
   "event": {
     "titleLabel": "Titel *",
@@ -200,7 +208,11 @@
     "unitYears_other": "Joer",
     "duplicateEvent": "Evenement duplizéieren",
     "moreActions": "Méi Aktiounen",
-    "errorDuplicateFailed": "Evenement konnt net duplizéiert ginn"
+    "errorDuplicateFailed": "Evenement konnt net duplizéiert ginn",
+    "attachments": "Unhäng",
+    "attachmentUntitled": "Unhank",
+    "attachmentOpenError": "Dësen Unhank konnt net opgemaach ginn",
+    "attachmentTooLarge": "Dësen Unhank ass ze grouss fir opgemaach ze ginn"
   },
   "import": {
     "title": "Evenement importéieren",
@@ -217,7 +229,6 @@
     "duplicateMessage": "En Evenement mat dëser Identifikatioun gëtt et schonn am gewielte Kalenner. Den Import iwwerschreift et.",
     "overwrite": "Iwwerschreiwen",
     "importAll": "Alles importéieren ({{count}})",
-    "importing": "Gëtt importéiert…",
     "duplicateAllMessage": "E puer Evenementer ginn et schonn am gewielte Kalenner.",
     "skipExisting": "Bestoender iwwersprangen",
     "importAllFailedTitle": "Import onvollstänneg",
@@ -378,7 +389,8 @@
       "openInApp": "Nextcloud Talk-App",
       "openInBrowser": "Browser",
       "askEachTime": "All Kéier froen"
-    }
+    },
+    "tasks": "Aufgaben"
   },
   "widget": {
     "liveRemaining": "nach {{duration}}",

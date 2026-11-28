@@ -12,6 +12,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 import { anchoredScrollY, scaledCellHeight } from '../utils/zoomAnchor';
 import { nativeTabsEnabled } from '@/utils/nativeTabs';
+import { GridBottomFade } from './GridBottomFade';
 import { useTheme } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import InfinitePager, { type InfinitePagerImperativeApi } from 'react-native-infinite-pager';
@@ -181,6 +182,7 @@ function TimeGridViewImpl({
 
   const jumpInputs = useRef({ localAnchor, mode, weekStartsOn });
   jumpInputs.current = { localAnchor, mode, weekStartsOn };
+  const jumpTargetRef = useRef<number | null>(null);
   const firstJump = useRef(true);
   useEffect(() => {
     if (firstJump.current) {
@@ -194,6 +196,8 @@ function TimeGridViewImpl({
     if (target === from) return;
 
     if (Math.abs(target - from) <= MAX_ANIMATED_JUMP_PAGES) {
+      jumpTargetRef.current = target;
+      settledIndexRef.current = target;
       setSettledIndex(target);
       pagerRef.current?.setPage(target, { animated: true });
       return;
@@ -203,7 +207,14 @@ function TimeGridViewImpl({
 
   const handlePageChange = useCallback(
     (index: number) => {
+      const prev = settledIndexRef.current;
+      settledIndexRef.current = index;
       setSettledIndex(index);
+      if (jumpTargetRef.current !== null) {
+        if (index === jumpTargetRef.current) jumpTargetRef.current = null;
+        return;
+      }
+      if (index === prev) return;
       onPageChange(pageFocusDate(localAnchor, index, mode, weekStartsOn));
     },
     [localAnchor, mode, weekStartsOn, onPageChange]
@@ -253,7 +264,7 @@ function TimeGridViewImpl({
             style={styles.fill}
             contentContainerStyle={{
               paddingTop: headerHeight,
-              paddingBottom: nativeTabsEnabled() ? safeInsets.bottom + 8 : 80,
+              paddingBottom: nativeTabsEnabled() ? safeInsets.bottom + 8 : 0,
             }}
             contentOffset={initialOffset}
             onScroll={scrollHandler}
@@ -278,6 +289,7 @@ function TimeGridViewImpl({
                 pageBuffer={1}
               />
             </Animated.View>
+            {nativeTabsEnabled() ? <GridBottomFade color={colors.background} /> : null}
           </Animated.ScrollView>
         </GestureDetector>
 

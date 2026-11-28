@@ -84,7 +84,15 @@
     "drawerNoCalendars": "Нет календарей",
     "calendarNotifications": "Уведомления календаря «{{name}}»",
     "calendarVisibility": "Показывать «{{name}}»",
-    "importIcs": "Импорт файла .ics"
+    "importIcs": "Импорт файла .ics",
+    "showCompletedTasks": "Показывать завершённые задачи"
+  },
+  "task": {
+    "pending": "Задача",
+    "completed": "Завершена",
+    "completedWithDate": "Завершена {{date}}",
+    "markCompleted": "Отметить как завершённую",
+    "markNotCompleted": "Отметить как незавершённую"
   },
   "event": {
     "titleLabel": "Название *",
@@ -102,6 +110,10 @@
     "descriptionPlaceholder": "Подробности...",
     "attendees": "Участники",
     "attendeePlaceholder": "email@example.com",
+    "attachments": "Вложения",
+    "attachmentUntitled": "Вложение",
+    "attachmentOpenError": "Не удалось открыть вложение",
+    "attachmentTooLarge": "Это вложение слишком большое",
     "add": "Добавить",
     "saving": "Сохранение…",
     "saveEvent": "Сохранить событие",
@@ -217,7 +229,6 @@
     "duplicateMessage": "An event with this identifier already exists in the selected calendar. Importing will overwrite it.",
     "overwrite": "Overwrite",
     "importAll": "Импортировать все ({{count}})",
-    "importing": "Импорт…",
     "duplicateAllMessage": "Некоторые события уже есть в выбранном календаре.",
     "skipExisting": "Пропустить существующие",
     "importAllFailedTitle": "Импорт не завершён",
@@ -378,7 +389,8 @@
       "openInApp": "Nextcloud Talk app",
       "openInBrowser": "Browser",
       "askEachTime": "Ask each time"
-    }
+    },
+    "tasks": "Задачи"
   },
   "widget": {
     "liveRemaining": "осталось {{duration}}",

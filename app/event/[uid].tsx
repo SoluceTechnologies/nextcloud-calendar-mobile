@@ -5,7 +5,7 @@ import * as Clipboard from 'expo-clipboard';
 import { haptic } from '@/utils/haptics';
 import {
   Pencil, Clock, CalendarDays, MapPin, Video, Repeat, Trash2, Copy, Check, Bell,
-  Navigation, Ban, Info, EyeOff, Ellipsis,
+  Navigation, Ban, Info, EyeOff, Ellipsis, ListTodo, SquareCheck,
 } from 'lucide-react-native';
 import { useLocalSearchParams, useNavigation, useRouter, useTheme } from 'expo-router';
 import dayjs from 'dayjs';
@@ -17,6 +17,7 @@ import { formatRecurrenceRule } from '@/features/event/utils/recurrencePattern';
 import { useCalendars } from '@/hooks/useCalendars';
 import { useAccounts } from '@/hooks/useAccounts';
 import { useDeleteEvent, useDuplicateEvent } from '@/features/event/hooks/useMutateEvent';
+import { useToggleTask } from '@/features/event/hooks/useMutateTask';
 import { useEventLocation } from '@/features/map/hooks/useEventLocation';
 import { EventMapPreview, EventMapSheet } from '@/features/map/components';
 import { openMaps } from '@/features/map/utils/mapLinks';
@@ -30,6 +31,13 @@ import {
 } from '@/ui/components';
 import type { RecurrenceEditScope } from '@/types';
 import { openTalkRoom, promptTalkRoomOpen } from '@/features/event/utils/openTalkRoom';
+import {
+  attachmentDisplayName,
+  attachmentIcon,
+  formatBytes,
+  isOpenableAttachment,
+  openAttachment,
+} from '@/features/event/utils/attachments';
 import { askRecurrenceScope, type RecurrenceScopeStrings } from '@/features/event/recurrenceScope';
 import { decideMoveEventScope } from '@/features/calendar/utils/moveEventScope';
 import {
@@ -73,8 +81,10 @@ export default function EventDetailScreen() {
   const calendar = calendars.find((c) => c.id === event?.calendarId);
   const deleteMutation = useDeleteEvent(activeAccount!);
   const duplicateMutation = useDuplicateEvent(activeAccount!, calendars);
+  const toggleTaskMutation = useToggleTask(activeAccount!);
 
   const canEdit = !calendar?.isReadOnly && !calendar?.isSubscribed && !event?.isTask;
+  const canToggleTask = !!event?.isTask && !event?.isRecurring && !calendar?.isReadOnly && !calendar?.isSubscribed;
   const eventsLoading = event === undefined;
 
   const [copied, setCopied] = useState(false);
@@ -82,7 +92,7 @@ export default function EventDetailScreen() {
   const copyResetRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(copyResetRef.current), []);
 
-  const { coordinates, isVirtual } = useEventLocation(event?.location, event?.talkUrl);
+  const { coordinates, isVirtual } = useEventLocation(event?.location, event?.talkUrl, event?.geo);
 
   const handleCopyLocation = useCallback(async () => {
     if (!event?.location) return;
@@ -277,10 +287,24 @@ export default function EventDetailScreen() {
             <Stack gap={10}>
               <Typography
                 variant="h3"
-                style={event.status === 'cancelled' ? styles.cancelledTitle : undefined}
+                style={event.status === 'cancelled' ? styles.cancelledTitle : event.taskCompleted ? styles.doneText : undefined}
               >
                 {event.summary}
               </Typography>
+              {event.isTask && (
+                <Stack direction="horizontal" gap={6} vAlign="center">
+                  {event.taskCompleted
+                    ? <SquareCheck size={16} color={theme.colors.primary} />
+                    : <ListTodo size={16} color={theme.colors.primary} />}
+                  <Typography variant="body2" color="secondary" style={{ flex: 1 }}>
+                    {event.taskCompleted
+                      ? event.taskCompletedAt
+                        ? t('task.completedWithDate', { date: dayjs(event.taskCompletedAt).format('lll') })
+                        : t('task.completed')
+                      : t('task.pending')}
+                  </Typography>
+                </Stack>
+              )}
               {event.isRecurring && (
                 <Stack direction="horizontal" gap={6}>
                   <Repeat size={16} color={theme.colors.primary} />
@@ -314,12 +338,13 @@ export default function EventDetailScreen() {
                   title={event.location}
                   trailing={
                     <Stack direction="horizontal" gap={4} vAlign="center">
-                      {coordinates && !isVirtual && (
+                      {!isVirtual && (
                         <IconButton
                           variant="plain"
                           size={36}
                           onPress={handleOpenMaps}
                           accessibilityLabel={t('event.openInMaps')}
+                          testID="event-detail-navigation"
                         >
                           <Navigation size={18} color={theme.colors.textSecondary} />
                         </IconButton>
@@ -427,6 +452,37 @@ export default function EventDetailScreen() {
               </Stack>
             )}
 
+            {!!event.attachments?.length && (
+              <Stack gap={8}>
+                <SectionHeader title={t('event.attachments')} />
+                <List>
+                  {event.attachments.map((att, i) => {
+                    const AttachIcon = attachmentIcon(att);
+                    const subtitle = [att.fmttype, formatBytes(att.size)]
+                      .filter(Boolean)
+                      .join(' · ');
+                    return (
+                      <Item
+                        key={att.uri ?? `${att.filename ?? 'attachment'}-${i}`}
+                        leading={
+                          <Icon size={20}>
+                            <AttachIcon color={theme.colors.textSecondary} />
+                          </Icon>
+                        }
+                        title={attachmentDisplayName(att)}
+                        description={subtitle || undefined}
+                        onPress={
+                          isOpenableAttachment(att)
+                            ? () => openAttachment(att, activeAccount, event.href)
+                            : undefined
+                        }
+                      />
+                    );
+                  })}
+                </List>
+              </Stack>
+            )}
+
           </Stack>
         </ScrollView>
 
@@ -447,6 +503,24 @@ export default function EventDetailScreen() {
             />
           </Stack>
         )}
+
+        {canToggleTask && event.isTask && (
+          <Stack
+            padding={[20, 12]}
+            style={[styles.footer, { paddingBottom: insets.bottom + 12, borderTopColor: theme.colors.border }]}
+          >
+            <Button
+              variant="primary"
+              title={event.taskCompleted ? t('task.markNotCompleted') : t('task.markCompleted')}
+              icon={event.taskCompleted
+                ? <ListTodo size={18} color="#fff" />
+                : <Check size={18} color="#fff" />}
+              loading={toggleTaskMutation.isPending}
+              disabled={toggleTaskMutation.isPending}
+              onPress={() => toggleTaskMutation.mutateAsync(event)}
+            />
+          </Stack>
+        )}
       </SafeAreaView>
     </ViewContainer>
   );
@@ -460,4 +534,5 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', gap: 8 },
   link: { textDecorationLine: 'underline' },
   cancelledTitle: { textDecorationLine: 'line-through', opacity: 0.5 },
+  doneText: { textDecorationLine: 'line-through' },
 });

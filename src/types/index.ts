@@ -56,6 +56,16 @@ export type RecurrenceRule = {
 
 export type RecurrenceEditScope = 'this' | 'thisAndFollowing' | 'all';
 
+export type EventAttachment = {
+    uri?: string;
+    base64?: string;
+    inline?: boolean;
+    digest?: string;
+    filename?: string;
+    fmttype?: string;
+    size?: number;
+};
+
 export type TalkRoomType = 'public' | 'private';
 
 export type TalkOpenMode = 'app' | 'browser' | 'ask';
@@ -80,14 +90,20 @@ export type CalendarEvent = {
     attendees: Attendee[];
     organizerEmail?: string;
     talkUrl?: string;
+    geo?: { lat: number; lon: number };
     isRecurring: boolean;
     rrule?: string;
     recurrenceId?: Date;
     alarms?: number[];
     isTask?: boolean;
+    taskStatus?: string;
+    taskCompletedAt?: Date;
+    taskPercent?: number;
+    taskCompleted?: boolean;
     readOnly?: boolean;
     transp?: EventTransp;
     status?: EventStatus;
+    attachments?: EventAttachment[];
 };
 
 export type CreateEventInput = {
@@ -98,6 +114,7 @@ export type CreateEventInput = {
     allDay: boolean;
     description?: string;
     location?: string;
+    geo?: { lat: number; lon: number };
     attendees: Attendee[];
     withTalkRoom: boolean;
     talkRoomType?: TalkRoomType;

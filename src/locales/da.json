@@ -84,7 +84,15 @@
     "calendarNotifications": "Notifikationer for {{name}}",
     "calendarVisibility": "Vis {{name}}",
     "importIcs": "Importér .ics-fil",
-    "workweek": "Arbejdsuge"
+    "workweek": "Arbejdsuge",
+    "showCompletedTasks": "Vis fuldførte opgaver"
+  },
+  "task": {
+    "pending": "Opgave",
+    "completed": "Fuldført",
+    "completedWithDate": "Fuldført {{date}}",
+    "markCompleted": "Markér som fuldført",
+    "markNotCompleted": "Markér som ikke fuldført"
   },
   "event": {
     "titleLabel": "Titel *",
@@ -200,7 +208,11 @@
     "unitYears_other": "år",
     "duplicateEvent": "Dupliker begivenhed",
     "moreActions": "Flere handlinger",
-    "errorDuplicateFailed": "Begivenheden kunne ikke duplikeres"
+    "errorDuplicateFailed": "Begivenheden kunne ikke duplikeres",
+    "attachments": "Vedhæftede filer",
+    "attachmentUntitled": "Vedhæftet fil",
+    "attachmentOpenError": "Kunne ikke åbne denne vedhæftede fil",
+    "attachmentTooLarge": "Denne vedhæftede fil er for stor til at blive åbnet"
   },
   "import": {
     "title": "Importér begivenhed",
@@ -217,7 +229,6 @@
     "duplicateMessage": "Der findes allerede en begivenhed med dette id i den valgte kalender. Import overskriver den.",
     "overwrite": "Overskriv",
     "importAll": "Importér alle ({{count}})",
-    "importing": "Importerer…",
     "duplicateAllMessage": "Nogle begivenheder findes allerede i den valgte kalender.",
     "skipExisting": "Spring eksisterende over",
     "importAllFailedTitle": "Import ufuldstændig",
@@ -378,7 +389,8 @@
       "openInApp": "Nextcloud Talk-appen",
       "openInBrowser": "Browser",
       "askEachTime": "Spørg hver gang"
-    }
+    },
+    "tasks": "Opgaver"
   },
   "widget": {
     "liveRemaining": "{{duration}} tilbage",
