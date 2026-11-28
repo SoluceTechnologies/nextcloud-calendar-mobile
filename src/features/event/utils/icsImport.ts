@@ -1,4 +1,5 @@
 import ICAL from 'ical.js';
+import * as Crypto from 'expo-crypto';
 import * as FileSystem from 'expo-file-system/legacy';
 
 import { extractExtraVeventLines, parseIcsItem, parseIcsToJcal } from '@/utils/caldav-parse';
@@ -59,6 +60,16 @@ export function parseIcsToEvents(ics: string): CalendarEvent[] {
     undefined,
   );
   return parsed.filter((event) => !event.isTask);
+}
+
+export function assignMissingUids(ics: string, createUid: () => string = Crypto.randomUUID): string {
+  const calendar = new ICAL.Component(parseIcsToJcal(ics));
+  const eventsWithoutUid = calendar
+    .getAllSubcomponents('vevent')
+    .filter((vevent: ICAL.Component) => !vevent.getFirstPropertyValue('uid'));
+  if (eventsWithoutUid.length === 0) return ics;
+  for (const vevent of eventsWithoutUid) vevent.addPropertyWithValue('uid', createUid());
+  return calendar.toString();
 }
 
 export function splitIcsByUid(ics: string): Map<string, string> {

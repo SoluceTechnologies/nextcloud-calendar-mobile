@@ -15,6 +15,7 @@ import {
   eventToFormValues,
   readIcsUri,
   splitIcsByUid,
+  assignMissingUids,
 } from '@/features/event/utils/icsImport';
 
 const sampleIcs = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//EN\r\nBEGIN:VEVENT\r\nUID:event-abc-123\r\nSUMMARY:Team Meeting\r\nDTSTART:20260601T140000Z\r\nDTEND:20260601T150000Z\r\nDESCRIPTION:Weekly sync\r\nLOCATION:Room A\r\nORGANIZER;CN=John Doe:mailto:john@example.com\r\nATTENDEE;CN=Alice;RSVP=TRUE:mailto:alice@example.com\r\nCATEGORIES:meeting\r\nEXDATE:20260608T140000Z\r\nEND:VEVENT\r\nEND:VCALENDAR`;
@@ -162,5 +163,19 @@ describe('splitIcsByUid', () => {
     expect(first).not.toContain('second-uid');
     expect(first).not.toContain('METHOD');
     expect(parseIcsToEvents(byUid.get('second-uid')!).map((event) => event.summary)).toEqual(['Second Event']);
+  });
+});
+
+describe('assignMissingUids', () => {
+  const withoutUid = multiEventIcs.replace('UID:second-uid\r\n', '');
+
+  it('gives a VEVENT without UID one that the list and the bulk import agree on', () => {
+    const fixed = assignMissingUids(withoutUid, () => 'generated-uid');
+    expect(parseIcsToEvents(fixed).map((event) => event.uid)).toEqual(['first-uid', 'generated-uid']);
+    expect([...splitIcsByUid(fixed).keys()]).toEqual(['first-uid', 'generated-uid']);
+  });
+
+  it('leaves a file whose events all have a UID untouched', () => {
+    expect(assignMissingUids(multiEventIcs, () => 'unused')).toBe(multiEventIcs);
   });
 });
