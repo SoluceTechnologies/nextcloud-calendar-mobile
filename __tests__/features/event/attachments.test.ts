@@ -148,6 +148,23 @@ describe('openAttachment', () => {
     expect(Alert.alert).not.toHaveBeenCalled();
   });
 
+  it('shares the file under its own name, with no timestamp prefix', async () => {
+    await openAttachment({ base64: 'aGVsbG8=', filename: 'note.txt', fmttype: 'text/plain' }, account());
+    const sharedUri: string = mockedShare.mock.calls[0][0];
+    expect(sharedUri.split('/').pop()).toBe('note.txt');
+  });
+
+  it('prunes expired cache entries, including files from the old timestamp-prefixed layout', async () => {
+    const now = 10 * 24 * 60 * 60 * 1000;
+    jest.spyOn(Date, 'now').mockReturnValue(now);
+    (FileSystem.readDirectoryAsync as jest.Mock).mockResolvedValueOnce(['1000-old.txt', '1000', String(now)]);
+    await openAttachment({ base64: 'aGVsbG8=', filename: 'note.txt' }, account());
+    await new Promise((resolve) => setImmediate(resolve));
+    const deletedPaths = (FileSystem.deleteAsync as jest.Mock).mock.calls.map((call) => call[0]);
+    expect(deletedPaths).toEqual(['file:///cache/attachments/1000-old.txt', 'file:///cache/attachments/1000']);
+    (Date.now as jest.Mock).mockRestore();
+  });
+
   it('rejects a base64 attachment above the size limit', async () => {
     const att: EventAttachment = { base64: 'xx', size: 11 * 1024 * 1024 };
     await openAttachment(att, account());
