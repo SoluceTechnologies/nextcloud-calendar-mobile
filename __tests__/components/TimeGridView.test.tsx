@@ -210,4 +210,11 @@ describe('TimeGridView', () => {
     expect(gridBottomPadding()).toBeGreaterThan(0);
     mockNativeTabsEnabled.mockReturnValue(false);
   });
+
+  it('fades the grid out under the floating Liquid Glass tab bar only', () => {
+    mockNativeTabsEnabled.mockReturnValue(true);
+    expect(render(view()).queryByTestId('grid-bottom-fade')).not.toBeNull();
+    mockNativeTabsEnabled.mockReturnValue(false);
+    expect(render(view()).queryByTestId('grid-bottom-fade')).toBeNull();
+  });
 });

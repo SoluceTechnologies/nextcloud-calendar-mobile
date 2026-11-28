@@ -12,6 +12,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 import { anchoredScrollY, scaledCellHeight } from '../utils/zoomAnchor';
 import { nativeTabsEnabled } from '@/utils/nativeTabs';
+import { GridBottomFade } from './GridBottomFade';
 import { useTheme } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import InfinitePager, { type InfinitePagerImperativeApi } from 'react-native-infinite-pager';
@@ -63,6 +64,7 @@ function TimeGridViewImpl({
   const activeRef = useRef(active); activeRef.current = active;
   const { colors } = useTheme();
   const safeInsets = useSafeAreaInsets();
+  const gridBottomGap = safeInsets.bottom + 8;
   const pagerRef = useRef<InfinitePagerImperativeApi>(null);
 
   const syncNode = useSharedValue(0);
@@ -263,7 +265,7 @@ function TimeGridViewImpl({
             style={styles.fill}
             contentContainerStyle={{
               paddingTop: headerHeight,
-              paddingBottom: nativeTabsEnabled() ? safeInsets.bottom + 8 : 0,
+              paddingBottom: nativeTabsEnabled() ? gridBottomGap : 0,
             }}
             contentOffset={initialOffset}
             onScroll={scrollHandler}
@@ -314,6 +316,7 @@ function TimeGridViewImpl({
             pageBuffer={1}
           />
         </View>
+        {nativeTabsEnabled() ? <GridBottomFade color={colors.background} gridBottomGap={gridBottomGap} /> : null}
       </View>
     </GestureDetector>
   );
