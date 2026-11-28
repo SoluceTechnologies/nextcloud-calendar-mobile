@@ -21,11 +21,6 @@ export function useWidgetSync(): void {
   const notifDisabledCalendarIds = useCalendarStore((s) => s.notifDisabledCalendarIds);
   const widgetDisabledCalendarIds = useCalendarStore((s) => s.widgetDisabledCalendarIds);
   const showCompletedTasks = useCalendarStore((s) => s.showCompletedTasks);
-  const monthWidgetFontSize = useCalendarStore((s) => s.monthWidgetFontSize);
-  const monthWidgetFontWeight = useCalendarStore((s) => s.monthWidgetFontWeight);
-  const monthWidgetTheme = useCalendarStore((s) => s.monthWidgetTheme);
-  const monthWidgetCardStyle = useCalendarStore((s) => s.monthWidgetCardStyle);
-  const monthWidgetDayTap = useCalendarStore((s) => s.monthWidgetDayTap);
   const timeFormat = useSettingsStore((s) => s.timeFormat);
   const language = useSettingsStore((s) => s.language);
   const weekStartsOn = useSettingsStore((s) => s.weekStartsOn);
@@ -38,11 +33,6 @@ export function useWidgetSync(): void {
     notifDisabledCalendarIds,
     widgetDisabledCalendarIds,
     showCompletedTasks,
-    monthWidgetFontSize,
-    monthWidgetFontWeight,
-    monthWidgetTheme,
-    monthWidgetCardStyle,
-    monthWidgetDayTap,
     activeAccountId,
     calendarApp,
     timeFormat,

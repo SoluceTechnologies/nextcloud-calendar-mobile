@@ -1,7 +1,7 @@
 import { observeAgendaEventsQuery, observeTodayEventsQuery } from '@/features/widget/core/readEvents';
 
 const mockQuery = jest.fn(() => ({
-  fetch: jest.fn(async () => []),
+  fetch: jest.fn(async (): Promise<unknown[]> => []),
   observeWithColumns: jest.fn(),
 }));
 

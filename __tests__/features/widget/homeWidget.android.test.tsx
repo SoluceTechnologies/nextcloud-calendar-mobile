@@ -210,11 +210,8 @@ describe('month widget links', () => {
     expect(MONTH_WIDGET_LINKS).toEqual({
       calendar: 'nextcloud-calendar:///calendar',
       newEvent: 'nextcloud-calendar:///event/new',
-      settings: 'nextcloud-calendar:///settings/widgets',
     });
-    expect(monthWidgetDayUri('2026-10-03', 'calendar'))
+    expect(monthWidgetDayUri('2026-10-03'))
       .toBe('nextcloud-calendar:///calendar?date=2026-10-03');
-    expect(monthWidgetDayUri('2026-10-03', 'newEvent'))
-      .toBe('nextcloud-calendar:///event/new?date=2026-10-03T09%3A00%3A00');
   });
 });

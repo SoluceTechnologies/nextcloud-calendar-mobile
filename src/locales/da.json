@@ -301,44 +301,7 @@
       "title": "Widgets",
       "calendars": "Kalendere i widgets",
       "calendarsHint": "Vælg, hvilke kalendere der vises i widgets på startskærmen og i liveaktiviteten.",
-      "calendarHidden": "Skjult i kalenderen",
-      "month": {
-        "title": "Månedswidget",
-        "hint": "Styrer den store månedsoversigt-widget på din startskærm.",
-        "fontSizeLabel": "Skriftstørrelse",
-        "fontWeightLabel": "Skrifttykkelse",
-        "themeLabel": "Tema",
-        "cardStyleLabel": "Kortstil",
-        "dayTapLabel": "Tryk på en dag",
-        "fontSize": {
-          "small": "Lille (85%)",
-          "normal": "Normal (100%)",
-          "large": "Stor (125% - anbefalet)",
-          "xlarge": "Ekstra stor (150%)",
-          "huge": "Kæmpe (175%)"
-        },
-        "fontWeight": {
-          "light": "Let",
-          "normal": "Normal",
-          "medium": "Medium",
-          "bold": "Fed",
-          "black": "Sort"
-        },
-        "theme": {
-          "system": "System",
-          "light": "Lyst",
-          "dark": "Mørkt"
-        },
-        "cardStyle": {
-          "card": "Afrundet kort",
-          "borderless": "Firkantet",
-          "transparent": "Gennemsigtig"
-        },
-        "dayTap": {
-          "calendar": "Åbn dagen i Kalender",
-          "newEvent": "Opret en begivenhed den dag"
-        }
-      }
+      "calendarHidden": "Skjult i kalenderen"
     },
     "alerts": {
       "timed": "Standardpåmindelse",
