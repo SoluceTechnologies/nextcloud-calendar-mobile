@@ -88,7 +88,7 @@ Scanning the QR code with Expo Go will crash or silently misbehave. Always build
    yarn install
    ```
 
-3. **Generate the native projects.** `android/` and `ios/` are git-ignored (except the tracked `android/app/src/main/AndroidManifest.xml`, kept for F-Droid). They are produced by Expo prebuild from `app.config.ts`:
+3. **Generate the native projects.** `android/` and `ios/` are git-ignored (except the tracked `android/app/src/main/AndroidManifest.xml`, kept for F-Droid). They are produced by Expo prebuild from `app.config.ts`. When a change to `app.config.ts` or a config plugin alters the manifest, commit the regenerated `AndroidManifest.xml` with it:
 
    ```bash
    npx expo prebuild
