@@ -6,7 +6,6 @@ import { extractExtraVeventLines, parseIcsItem, parseIcsToJcal } from '@/utils/c
 import { parseRrule } from '@/features/calendar/utils/parseRrule';
 import type { InitialValues } from '@/features/event/components/EventForm';
 import type { CalendarEvent } from '@/types';
-import { settleAll } from '@/utils/settle';
 
 const IMPORT_META = { calendarId: 'import', accountId: 'import', color: '#1976d2' };
 
@@ -73,20 +72,19 @@ export function assignMissingUids(ics: string, createUid: () => string = Crypto.
   return calendar.toString();
 }
 
-export const IMPORT_UPLOAD_CONCURRENCY = 4;
-
 export async function uploadIcsEvents(
   uids: string[],
   uploadOne: (uid: string) => Promise<void>,
 ): Promise<number> {
-  const { failures } = await settleAll(
-    uids.map((uid) => async () => {
+  let failedCount = 0;
+  for (const uid of uids) {
+    try {
       await uploadOne(uid);
-      return [];
-    }),
-    IMPORT_UPLOAD_CONCURRENCY,
-  );
-  return failures.length;
+    } catch {
+      failedCount += 1;
+    }
+  }
+  return failedCount;
 }
 
 export function splitIcsByUid(ics: string): Map<string, string> {

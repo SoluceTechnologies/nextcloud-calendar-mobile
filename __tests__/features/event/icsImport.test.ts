@@ -17,7 +17,6 @@ import {
   splitIcsByUid,
   assignMissingUids,
   uploadIcsEvents,
-  IMPORT_UPLOAD_CONCURRENCY,
 } from '@/features/event/utils/icsImport';
 
 const sampleIcs = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//EN\r\nBEGIN:VEVENT\r\nUID:event-abc-123\r\nSUMMARY:Team Meeting\r\nDTSTART:20260601T140000Z\r\nDTEND:20260601T150000Z\r\nDESCRIPTION:Weekly sync\r\nLOCATION:Room A\r\nORGANIZER;CN=John Doe:mailto:john@example.com\r\nATTENDEE;CN=Alice;RSVP=TRUE:mailto:alice@example.com\r\nCATEGORIES:meeting\r\nEXDATE:20260608T140000Z\r\nEND:VEVENT\r\nEND:VCALENDAR`;
@@ -183,7 +182,7 @@ describe('assignMissingUids', () => {
 });
 
 describe('uploadIcsEvents', () => {
-  it('uploads several events at once without exceeding the concurrency limit', async () => {
+  it('uploads one event at a time so SQLite-backed servers never see concurrent writes', async () => {
     let inFlight = 0;
     let maxInFlight = 0;
     const uploaded: string[] = [];
@@ -197,11 +196,10 @@ describe('uploadIcsEvents', () => {
     });
     expect(failedCount).toBe(0);
     expect(uploaded.sort()).toEqual([...uids].sort());
-    expect(maxInFlight).toBe(IMPORT_UPLOAD_CONCURRENCY);
+    expect(maxInFlight).toBe(1);
   });
 
   it('keeps going after a failure and reports how many failed', async () => {
-    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     const failedCount = await uploadIcsEvents(['ok-1', 'bad', 'ok-2'], async (uid) => {
       if (uid === 'bad') throw new Error('412');
     });
