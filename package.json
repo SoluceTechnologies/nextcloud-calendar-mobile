@@ -13,7 +13,9 @@
     "install": {
       "exclude": [
         "react-native-screens",
-        "react-native-webview"
+        "react-native-webview",
+        "react-native-reanimated",
+        "react-native-worklets"
       ]
     }
   },
@@ -76,12 +78,12 @@
     "react-native-infinite-pager": "^0.3.18",
     "react-native-mmkv": "^4.3.2",
     "react-native-nitro-modules": "^0.36.1",
-    "react-native-reanimated": "4.5.1",
+    "react-native-reanimated": "4.7.2",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.28.0",
     "react-native-svg": "15.15.4",
-    "react-native-webview": "15.0.0",
-    "react-native-worklets": "0.10.1",
+    "react-native-webview": "17.1.0",
+    "react-native-worklets": "0.13.1",
     "tsdav": "^2.5.1",
     "zustand": "^5.1.0"
   },
