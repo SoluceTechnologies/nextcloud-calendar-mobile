@@ -20,6 +20,7 @@ export function useWidgetSync(): void {
   const hiddenCalendarIds = useCalendarStore((s) => s.hiddenCalendarIds);
   const notifDisabledCalendarIds = useCalendarStore((s) => s.notifDisabledCalendarIds);
   const widgetDisabledCalendarIds = useCalendarStore((s) => s.widgetDisabledCalendarIds);
+  const showCompletedTasks = useCalendarStore((s) => s.showCompletedTasks);
   const monthWidgetFontSize = useCalendarStore((s) => s.monthWidgetFontSize);
   const monthWidgetFontWeight = useCalendarStore((s) => s.monthWidgetFontWeight);
   const monthWidgetTheme = useCalendarStore((s) => s.monthWidgetTheme);
@@ -36,6 +37,7 @@ export function useWidgetSync(): void {
     hiddenCalendarIds,
     notifDisabledCalendarIds,
     widgetDisabledCalendarIds,
+    showCompletedTasks,
     monthWidgetFontSize,
     monthWidgetFontWeight,
     monthWidgetTheme,

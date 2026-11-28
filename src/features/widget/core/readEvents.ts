@@ -17,6 +17,10 @@ function endOfDayAfter(d: Date, days: number): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days + 1).getTime();
 }
 
+function isShownOnWidgets(event: CalendarEvent, excludedCalendarIds: string[], showCompletedTasks: boolean): boolean {
+  return !excludedCalendarIds.includes(event.calendarId) && (showCompletedTasks || !event.isTask || !event.taskCompleted);
+}
+
 function eventsInRangeQuery(accountId: string, rangeStart: number, rangeEnd: number) {
   return database
     .get<Event>('events')
@@ -31,13 +35,13 @@ export async function readUpcomingEvents(days: number, now: Date = new Date()): 
   const accountId = useAccountStore.getState().activeAccountId;
   if (!accountId) return [];
 
-  const hidden = useCalendarStore.getState().hiddenCalendarIds;
+  const { hiddenCalendarIds, showCompletedTasks } = useCalendarStore.getState();
   const rows = await eventsInRangeQuery(accountId, startOfDay(now), endOfDayAfter(now, days)).fetch();
 
   return normalizeEvents(
     rows
       .map(mapEventToShared)
-      .filter((e) => !hidden.includes(e.calendarId)),
+      .filter((event) => isShownOnWidgets(event, hiddenCalendarIds, showCompletedTasks)),
   );
 }
 
@@ -45,14 +49,14 @@ export async function readWidgetEvents(rangeStart: Date, rangeEnd: Date): Promis
   const accountId = useAccountStore.getState().activeAccountId;
   if (!accountId) return [];
 
-  const hidden = useCalendarStore.getState().hiddenCalendarIds;
-  const disabled = useCalendarStore.getState().widgetDisabledCalendarIds;
+  const { hiddenCalendarIds, widgetDisabledCalendarIds, showCompletedTasks } = useCalendarStore.getState();
+  const excludedCalendarIds = [...hiddenCalendarIds, ...widgetDisabledCalendarIds];
   const rows = await eventsInRangeQuery(accountId, rangeStart.getTime(), rangeEnd.getTime()).fetch();
 
   return normalizeEvents(
     rows
       .map(mapEventToShared)
-      .filter((event) => !hidden.includes(event.calendarId) && !disabled.includes(event.calendarId)),
+      .filter((event) => isShownOnWidgets(event, excludedCalendarIds, showCompletedTasks)),
   );
 }
 

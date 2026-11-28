@@ -38,3 +38,49 @@ describe('eventsInRangeQuery', () => {
     expect(endClause()?.comparison?.operator).toBe('gte');
   });
 });
+
+const mockFetchedRows: Array<Record<string, unknown>> = [];
+
+jest.mock('@/database/mappers/event', () => ({
+  mapEventToShared: (row: unknown) => row,
+}));
+
+jest.mock('@/utils/normalizeEvent', () => ({
+  normalizeEvents: (events: unknown[]) => events,
+}));
+
+describe('widget event reads and completed tasks', () => {
+  const { useAccountStore } = require('@/stores/accountStore');
+  const { useCalendarStore } = require('@/stores/calendarStore');
+  const { readUpcomingEvents, readWidgetEvents } = require('@/features/widget/core/readEvents');
+
+  const openTask = { uid: 'open', calendarId: 'tasks', isTask: true, taskCompleted: false };
+  const completedTask = { uid: 'done', calendarId: 'tasks', isTask: true, taskCompleted: true };
+  const plainEvent = { uid: 'event', calendarId: 'personal' };
+
+  beforeEach(() => {
+    mockFetchedRows.splice(0, mockFetchedRows.length, openTask, completedTask, plainEvent);
+    mockQuery.mockImplementation(() => ({
+      fetch: jest.fn(async () => mockFetchedRows),
+      observeWithColumns: jest.fn(),
+    }));
+    useAccountStore.setState({ activeAccountId: 'a1' });
+    useCalendarStore.setState({ hiddenCalendarIds: [], widgetDisabledCalendarIds: [] });
+  });
+
+  function uidsOf(events: Array<{ uid: string }>): string[] {
+    return events.map((event) => event.uid);
+  }
+
+  it('hides completed tasks when the calendar hides them', async () => {
+    useCalendarStore.setState({ showCompletedTasks: false });
+    expect(uidsOf(await readUpcomingEvents(7))).toEqual(['open', 'event']);
+    expect(uidsOf(await readWidgetEvents(new Date(2026, 10, 1), new Date(2026, 11, 13)))).toEqual(['open', 'event']);
+  });
+
+  it('keeps completed tasks when the calendar shows them', async () => {
+    useCalendarStore.setState({ showCompletedTasks: true });
+    expect(uidsOf(await readUpcomingEvents(7))).toEqual(['open', 'done', 'event']);
+    expect(uidsOf(await readWidgetEvents(new Date(2026, 10, 1), new Date(2026, 11, 13)))).toEqual(['open', 'done', 'event']);
+  });
+});
