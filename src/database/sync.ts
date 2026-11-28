@@ -58,6 +58,13 @@ export function serializeGeo(geo?: { lat: number; lon: number }): string | undef
     return `${geo.lat},${geo.lon}`;
 }
 
+export function serializeAttachments(attachments?: CalendarEvent['attachments']): string | undefined {
+  if (!attachments?.length) return undefined;
+  const sorted = [...attachments].sort((a, b) =>
+    (a.filename ?? a.uri ?? '').localeCompare(b.filename ?? b.uri ?? ''));
+  return JSON.stringify(sorted);
+}
+
 export function writeEvent(row: Event, ev: CalendarEvent): void {
     row.accountId = ev.accountId;
     row.calendarId = ev.calendarId;
@@ -86,6 +93,7 @@ export function writeEvent(row: Event, ev: CalendarEvent): void {
     row.taskStatus = ev.taskStatus ?? undefined;
     row.taskCompletedAt = ev.taskCompletedAt?.getTime() ?? undefined;
     row.taskPercent = ev.taskPercent ?? undefined;
+    row.attachments = serializeAttachments(ev.attachments);
 }
 
 function calendarUnchanged(row: Calendar, c: CalendarMeta): boolean {
@@ -128,7 +136,8 @@ function eventUnchanged(row: Event, ev: CalendarEvent): boolean {
         (row.eventColor ?? undefined) === (ev.eventColor ?? undefined) &&
         (row.taskStatus ?? undefined) === (ev.taskStatus ?? undefined) &&
         (row.taskCompletedAt ?? undefined) === (ev.taskCompletedAt?.getTime() ?? undefined) &&
-        (row.taskPercent ?? undefined) === (ev.taskPercent ?? undefined)
+        (row.taskPercent ?? undefined) === (ev.taskPercent ?? undefined) &&
+        (row.attachments ?? undefined) === serializeAttachments(ev.attachments)
     );
 }
 

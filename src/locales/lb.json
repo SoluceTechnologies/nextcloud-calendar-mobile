@@ -208,7 +208,11 @@
     "unitYears_other": "Joer",
     "duplicateEvent": "Evenement duplizéieren",
     "moreActions": "Méi Aktiounen",
-    "errorDuplicateFailed": "Evenement konnt net duplizéiert ginn"
+    "errorDuplicateFailed": "Evenement konnt net duplizéiert ginn",
+    "attachments": "Unhäng",
+    "attachmentUntitled": "Unhank",
+    "attachmentOpenError": "Dësen Unhank konnt net opgemaach ginn",
+    "attachmentTooLarge": "Dësen Unhank ass ze grouss fir opgemaach ze ginn"
   },
   "import": {
     "title": "Evenement importéieren",

@@ -6,6 +6,7 @@ export type NativeRequest = {
   headers: Record<string, string>;
   bodyBase64?: string;
   timeoutMs: number;
+  maxBodyBytes?: number;
 };
 
 export type NativeResult =

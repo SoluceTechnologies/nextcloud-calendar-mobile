@@ -111,6 +111,7 @@ Create, view, and edit calendar events with support for:
 
 ### Tasks
 Tasks (VTODO) from your calendars — including Nextcloud Tasks lists and Deck cards — appear alongside events. Complete or reopen a task from its detail screen (recurring tasks stay read-only); completed tasks show struck through and can be hidden in Settings → Calendar.
+- Attachment viewing — files stored on your Nextcloud are downloaded with your account and opened through the share sheet, embedded files are decoded on demand; adding attachments is not supported yet
 
 ### Nextcloud Talk Integration
 Optionally attach a Nextcloud Talk room to any event at creation time, the Talk link is stored in the event and surfaced in the event detail view.
@@ -148,6 +149,10 @@ This project is free and open source. If you're interested in contributing, have
 | New event | Accounts | Account detail |
 | :---: | :---: | :---: |
 | <img src="/.github/assets/new-event.png" alt="New event" width="230" /> | <img src="/.github/assets/accounts.png" alt="Accounts" width="230" /> | <img src="/.github/assets/account-detail.png" alt="Account detail" width="230" /> |
+
+| Event attachments | | |
+| :---: | :---: | :---: |
+| <img src="/.github/assets/event-attachments.png" alt="Event attachments" width="230" /> | | |
 
 | Settings | Appearance | Calendar settings |
 | :---: | :---: | :---: |

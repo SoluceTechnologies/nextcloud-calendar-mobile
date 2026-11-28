@@ -208,7 +208,11 @@
     "unitYears_other": "år",
     "duplicateEvent": "Dupliker begivenhed",
     "moreActions": "Flere handlinger",
-    "errorDuplicateFailed": "Begivenheden kunne ikke duplikeres"
+    "errorDuplicateFailed": "Begivenheden kunne ikke duplikeres",
+    "attachments": "Vedhæftede filer",
+    "attachmentUntitled": "Vedhæftet fil",
+    "attachmentOpenError": "Kunne ikke åbne denne vedhæftede fil",
+    "attachmentTooLarge": "Denne vedhæftede fil er for stor til at blive åbnet"
   },
   "import": {
     "title": "Importér begivenhed",

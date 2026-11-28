@@ -1,6 +1,6 @@
 import ICAL from 'ical.js';
 import { processColor } from 'react-native';
-import type { CalendarEvent, Attendee, EventStatus, EventTransp } from '@/types';
+import type { CalendarEvent, Attendee, EventAttachment, EventStatus, EventTransp } from '@/types';
 import { taskIsCompleted } from '@/utils/vtodo';
 import { yieldToUI } from '@/utils/scheduling';
 import { isValidTimeZone, zonedWallTimeToUtc } from '@/utils/timezone';
@@ -108,6 +108,85 @@ function readAttendees(props: ICAL.Property[]): Attendee[] {
   return attendees;
 }
 
+function filenameFromUri(uri: string): string | undefined {
+  const segment = uri.split(/[?#]/, 1)[0].split('/').filter(Boolean).pop();
+  if (!segment) return undefined;
+  try {
+    return decodeURIComponent(segment) || undefined;
+  } catch {
+    return segment;
+  }
+}
+
+function base64DecodedSize(b64: string): number {
+  const padding = b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor(b64.length * 3 / 4) - padding);
+}
+
+export function base64Fingerprint(b64: string): string {
+  return `${b64.length}:${b64.slice(0, 64)}${b64.slice(-64)}`;
+}
+
+function attachSize(prop: ICAL.Property, base64?: string): number | undefined {
+  const raw = prop.getParameter('size');
+  const n = typeof raw === 'number' ? raw : Number(raw);
+  if (Number.isFinite(n) && n > 0) return n;
+  if (base64) return base64DecodedSize(base64) || undefined;
+  return undefined;
+}
+
+export function readAttachments(props: ICAL.Property[]): EventAttachment[] {
+  const seen = new Set<string>();
+  const out: EventAttachment[] = [];
+  for (const prop of props) {
+    const value = prop.getFirstValue();
+    const fmttype = (prop.getParameter('fmttype') as string) ?? undefined;
+    let filename =
+      ((prop.getParameter('filename') ?? prop.getParameter('x-filename')) as string) ?? undefined;
+    if (value instanceof ICAL.Binary) {
+      const base64 = String(value);
+      if (!base64) continue;
+      if (seen.has(base64)) continue;
+      seen.add(base64);
+      out.push({ base64, fmttype, filename, size: attachSize(prop, base64) });
+    } else if (typeof value === 'string' && value) {
+      if (seen.has(value)) continue;
+      seen.add(value);
+      filename = filename ?? filenameFromUri(value);
+      out.push({ uri: value, fmttype, filename, size: attachSize(prop) });
+    }
+  }
+  return out;
+}
+
+const MAX_STORED_ATTACHMENT_BYTES = 64 * 1024;
+
+function stripInlineContent(att: EventAttachment, force = false): EventAttachment {
+  if (!att.base64) return att;
+  if (!force && base64DecodedSize(att.base64) <= MAX_STORED_ATTACHMENT_BYTES) return att;
+  return {
+    ...att,
+    base64: undefined,
+    inline: true,
+    digest: base64Fingerprint(att.base64),
+  };
+}
+
+export function extractEventAttachments(ics: string): EventAttachment[] {
+  try {
+    const comp = new ICAL.Component(parseIcsToJcal(ics));
+    const out: EventAttachment[] = [];
+    for (const name of ['vevent', 'vtodo']) {
+      for (const sub of comp.getAllSubcomponents(name)) {
+        out.push(...readAttachments(sub.getAllProperties('attach')));
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 function organizerEmailOf(vevent: ICAL.Component): string | undefined {
   const prop = vevent.getFirstProperty('organizer');
   return prop ? (prop.getFirstValue() as string).replace(/^mailto:/i, '') : undefined;
@@ -151,7 +230,7 @@ function geoOf(vevent: ICAL.Component): { lat: number; lon: number } | undefined
 
 type OverridableFields = Pick<
   CalendarEvent,
-  'summary' | 'description' | 'location' | 'talkUrl' | 'attendees' | 'organizerEmail' | 'alarms' | 'transp' | 'status' | 'eventColor' | 'geo'
+  'summary' | 'description' | 'location' | 'talkUrl' | 'attendees' | 'organizerEmail' | 'alarms' | 'transp' | 'status' | 'eventColor' | 'geo' | 'attachments'
 >;
 
 const EVENT_TRANSP_VALUES: readonly EventTransp[] = ['opaque', 'transparent'];
@@ -213,6 +292,9 @@ function exceptionFields(vevent: ICAL.Component): Partial<OverridableFields> {
 
   const eventColor = colorProp(vevent);
   if (eventColor) fields.eventColor = eventColor;
+
+  const attachProps = vevent.getAllProperties('attach');
+  if (attachProps.length) fields.attachments = readAttachments(attachProps);
 
   return fields;
 }
@@ -362,6 +444,9 @@ function parseVtodo(
     taskCompletedAt,
     taskPercent,
     taskCompleted: taskIsCompleted(taskStatus, taskCompletedAt, taskPercent),
+    attachments: readAttachments(vtodo.getAllProperties('attach')).map((a) =>
+      stripInlineContent(a),
+    ),
   };
 }
 
@@ -409,6 +494,10 @@ function* parseIcsItemGen(
 
       const alarms = alarmMinutesList(vevent);
 
+      const attachments = readAttachments(vevent.getAllProperties('attach')).map((a) =>
+        stripInlineContent(a),
+      );
+
       const rruleProp = vevent.getFirstProperty('rrule');
       const isRecurring = !!rruleProp;
       const rruleStr: string | undefined = rruleProp
@@ -435,6 +524,7 @@ function* parseIcsItemGen(
         transp: enumProp(vevent, 'transp', EVENT_TRANSP_VALUES),
         status: enumProp(vevent, 'status', EVENT_STATUS_VALUES),
         eventColor: colorProp(vevent),
+        attachments,
       };
 
       if (isRecurring && (rangeStart || rangeEnd)) {
@@ -458,9 +548,16 @@ function* parseIcsItemGen(
 
           if (!inRange(occStart, occEnd)) return false;
 
+          const fieldOverrides =
+            item && item.component !== vevent ? exceptionFields(item.component) : {};
+          const occAttachments = (fieldOverrides.attachments ?? base.attachments)?.map((a) =>
+            stripInlineContent(a, true),
+          );
+
           events.push({
             ...base,
-            ...(item && item.component !== vevent ? exceptionFields(item.component) : {}),
+            ...fieldOverrides,
+            attachments: occAttachments,
             uid: `${icalEvent.uid}_occ_${slot.toUnixTime()}`,
             href,
             recurrenceId: resolveInstant(slot, tzid),

@@ -3,6 +3,15 @@ import { schemaMigrations, addColumns, unsafeExecuteSql } from '@nozbe/watermelo
 export const migrations = schemaMigrations({
   migrations: [
     {
+      toVersion: 15,
+      steps: [
+        addColumns({
+          table: 'events',
+          columns: [{ name: 'attachments', type: 'string', isOptional: true }],
+        }),
+      ],
+    },
+    {
       toVersion: 14,
       steps: [
         addColumns({
