@@ -46,7 +46,7 @@ demo-shots-android:
     apk=android/app/build/outputs/apk/release/app-release.apk
     [ -f "$apk" ] || { echo "No release APK at $apk: just e2e-build" >&2; exit 1; }
     adb wait-for-device
-    adb install -r "$apk" >/dev/null
+    adb install -r "$apk" >/dev/null 2>&1 || { adb uninstall com.soluce.nextcloudcalendar >/dev/null; adb install "$apk" >/dev/null; }
     system_ui_demo() { adb shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null; }
     adb shell settings put global sysui_demo_allowed 1
     system_ui_demo enter
