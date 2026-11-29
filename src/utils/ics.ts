@@ -381,7 +381,22 @@ export function upsertOverride(masterIcs: string, overrideIcs: string): string {
     const recurrenceId = override.match(/^RECURRENCE-ID[^\r\n]*/m)![0];
     const kept = masterIcs.replace(/BEGIN:VEVENT[\s\S]*?END:VEVENT\r?\n?/g, (block) =>
         block.match(/^RECURRENCE-ID[^\r\n]*/m)?.[0] === recurrenceId ? '' : block);
-    return kept.replace(/END:VCALENDAR\s*$/, `${override.replace(/\r?\n?$/, '\r\n')}END:VCALENDAR\r\n`);
+    // An override in a zone absent from the series must carry its VTIMEZONE along,
+    // otherwise its TZID references nothing and clients fall back to UTC-ish guesses.
+    const masterTzids = new Set(
+        [...masterIcs.matchAll(/BEGIN:VTIMEZONE[\s\S]*?END:VTIMEZONE/g)]
+            .map((m) => m[0].match(/^TZID:([^\r\n]+)/m)?.[1])
+            .filter(Boolean),
+    );
+    const missingVtimezones = [...overrideIcs.matchAll(/BEGIN:VTIMEZONE[\s\S]*?END:VTIMEZONE\r?\n?/g)]
+        .map((m) => m[0])
+        .filter((block) => {
+            const tzid = block.match(/^TZID:([^\r\n]+)/m)?.[1];
+            return tzid && !masterTzids.has(tzid);
+        })
+        .map((block) => block.replace(/\r?\n?$/, '\r\n'))
+        .join('');
+    return kept.replace(/END:VCALENDAR\s*$/, `${missingVtimezones}${override.replace(/\r?\n?$/, '\r\n')}END:VCALENDAR\r\n`);
 }
 
 export function truncateRruleUntil(masterIcs: string, newUntil: Date): string {

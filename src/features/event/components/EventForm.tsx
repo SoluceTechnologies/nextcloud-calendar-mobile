@@ -94,13 +94,15 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
   const [timezone, setTimezone] = useState(initialTimezone);
   const asWallDate = (d: Date) =>
     initialValues?.allDay ? d : zonedUtcToWallDate(d, initialTimezone);
-  const [dtstart, setDtstart] = useState(
-    initialValues?.dtstart ? asWallDate(initialValues.dtstart) : (defaultDate ?? new Date())
-  );
-  const [dtend, setDtend] = useState(
+  // New events: the tapped grid slot is a device-zone instant — re-express it as wall
+  // time in the event zone, otherwise the event lands outside the slot the user tapped
+  // whenever the two zones differ.
+  const initialStart = initialValues?.dtstart ?? defaultDate ?? new Date();
+  const [dtstart, setDtstart] = useState(() => asWallDate(initialStart));
+  const [dtend, setDtend] = useState(() =>
     initialValues?.dtend
       ? asWallDate(initialValues.dtend)
-      : (defaultDate ? dayjs(defaultDate).add(1, 'hour').toDate() : dayjs().add(1, 'hour').toDate())
+      : dayjs(asWallDate(initialStart)).add(1, 'hour').toDate()
   );
   const [description, setDescription] = useState(initialValues?.description ?? '');
   const [location, setLocation] = useState(initialValues?.location ?? '');
@@ -226,13 +228,22 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
       : alarms.length > 0;
     if (willAlert) void requestAlertPermission();
 
+    // The repeat cutoff is picked as a calendar date: it means end of that day in the
+    // event zone, not in the device zone — otherwise the last occurrence can fall
+    // outside the cutoff when the two zones differ.
+    const zonedRrule = rrule?.until && !allDay
+      ? { ...rrule, until: wallDateToUtc(new Date(
+          rrule.until.getFullYear(), rrule.until.getMonth(), rrule.until.getDate(), 23, 59, 59,
+        ), timezone) }
+      : rrule;
+
     onSubmit({
       summary: summary.trim(), calendarId,
       dtstart: allDay ? dtstart : wallDateToUtc(dtstart, timezone),
       dtend: allDay ? dtend : wallDateToUtc(dtend, timezone),
       allDay,
       description, location, attendees, withTalkRoom, talkRoomType,
-      organizerEmail, organizerName, rrule, alarms, transp, status,
+      organizerEmail, organizerName, rrule: zonedRrule, alarms, transp, status,
       uid: initialValues?.uid,
       extraLines: initialValues?.extraLines,
       timezone: allDay ? undefined : timezone,

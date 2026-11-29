@@ -67,6 +67,36 @@ export function wallDateToUtc(wall: Date, tz: string): Date {
     tz,
   );
 }
+/**
+ * Wall digits of a device-local wall Date as a UTC timestamp: the digits are tz-agnostic
+ * numbers, so arithmetic on this value never picks up the DEVICE zone's own DST jumps.
+ */
+function wallDigitMs(d: Date): number {
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds());
+}
+
+/** Inverse of wallDigitMs: a device-local wall Date carrying the given digits. */
+function wallDigitsToLocalDate(digitMs: number): Date {
+  const u = new Date(digitMs);
+  return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate(), u.getUTCHours(), u.getUTCMinutes(), u.getUTCSeconds());
+}
+
+/**
+ * Moves an instant by a wall-clock delta in `tz`: the digits a clock in `tz` would show
+ * shift by exactly `deltaMs`, whatever DST transition lies in between. Used for series
+ * shifts, where "move the 10:00 occurrence to 11:00" must mean wall time in every
+ * occurrence's own season — a fixed UTC delta would drift across divergent DST calendars.
+ */
+export function shiftWallInstant(instant: Date, deltaMs: number, tz: string): Date {
+  const digits = wallDigitMs(zonedUtcToWallDate(instant, tz)) + deltaMs;
+  return wallDateToUtc(wallDigitsToLocalDate(digits), tz);
+}
+
+/** Wall-clock difference between two instants as seen in `tz`, immune to device-zone DST. */
+export function wallDiffMs(later: Date, earlier: Date, tz: string): number {
+  return wallDigitMs(zonedUtcToWallDate(later, tz)) - wallDigitMs(zonedUtcToWallDate(earlier, tz));
+}
+
 
 /** Account timezone with device fallback — the default zone for new events. */
 export function resolveAccountTimezone(account?: { timezone?: string } | null): string {
@@ -76,14 +106,15 @@ export function resolveAccountTimezone(account?: { timezone?: string } | null): 
 }
 
 /** "Sep 21, 2026, 2:00 PM – 3:00 PM" rendered in an arbitrary IANA zone. */
-export function formatRangeInZone(start: Date, end: Date, tz: string, locale: string): string {
+export function formatRangeInZone(start: Date, end: Date, tz: string, locale: string, use24h?: boolean): string {
   const opts = { timeZone: tz } as const;
-  const dt = new Intl.DateTimeFormat(locale, { ...opts, dateStyle: 'medium', timeStyle: 'short' });
+  const clock = use24h === undefined ? {} : { hour12: !use24h };
+  const dt = new Intl.DateTimeFormat(locale, { ...opts, ...clock, dateStyle: 'medium', timeStyle: 'short' });
   const sameDay =
     new Intl.DateTimeFormat(locale, { ...opts, dateStyle: 'medium' }).format(start) ===
     new Intl.DateTimeFormat(locale, { ...opts, dateStyle: 'medium' }).format(end);
   const endStr = sameDay
-    ? new Intl.DateTimeFormat(locale, { ...opts, timeStyle: 'short' }).format(end)
+    ? new Intl.DateTimeFormat(locale, { ...opts, ...clock, timeStyle: 'short' }).format(end)
     : dt.format(end);
   return `${dt.format(start)} – ${endStr}`;
 }

@@ -146,5 +146,6 @@ export function eventToFormValues(
     alarms: event.alarms,
     uid: event.uid,
     extraLines,
+    timezone: event.timezone,
   };
 }

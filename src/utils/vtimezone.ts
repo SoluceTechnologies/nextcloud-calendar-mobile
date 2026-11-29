@@ -1,4 +1,4 @@
-import { getTimezoneOffsetMinutes, isValidTimeZone } from './timezone';
+import { getTimezoneOffsetMinutes, isValidTimeZone } from '@/utils/timezone';
 
 /**
  * Generates a VTIMEZONE block (as unfolded ICS lines) for an IANA zone.

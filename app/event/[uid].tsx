@@ -65,7 +65,7 @@ export default function EventDetailScreen() {
 
   const event = useEventByUid(activeAccountId, uid);
   const talkOpenMode = useSettingsStore((s) => s.talkOpenMode);
-  const { formatTime } = useTimeFormat();
+  const { formatTime, use24h } = useTimeFormat();
 
   const navigation = useNavigation();
   useEffect(() => {
@@ -247,7 +247,7 @@ export default function EventDetailScreen() {
         ? t('event.allDayTime')
         : `${dayjs(event.dtstart).format('ll')} – ${dayjs(event.dtend).format('ll')}`)
     : showZone
-    ? formatRangeInZone(event.dtstart, event.dtend, eventTz!, i18n.language)
+    ? formatRangeInZone(event.dtstart, event.dtend, eventTz!, i18n.language, use24h)
     : `${dayjs(event.dtstart).format('ll')} ${formatTime(event.dtstart)} – ${formatTime(event.dtend)}`;
 
   const reminderLabel = (() => {
