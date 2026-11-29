@@ -67,3 +67,21 @@ describe('extractTalkUrl', () => {
     expect(extractTalkUrl('Room 4', 'plain notes')).toBeUndefined();
   });
 });
+
+describe('extraction hardening', () => {
+  it('rejects Teams direct-call lookalikes in descriptions', () => {
+    expect(
+      extractTalkUrl(undefined, 'Join https://teams.microsoft.com/l/call/0/0?x=1 now'),
+    ).toBeUndefined();
+  });
+
+  it('rejects multi-segment paths after the token', () => {
+    expect(extractTalkUrl(undefined, 'see https://cloud.example.com/call/abc/extra')).toBeUndefined();
+  });
+
+  it('accepts a trailing slash and strips it', () => {
+    expect(extractTalkUrl(undefined, 'room: https://cloud.example.com/call/abc123xy/')).toBe(
+      'https://cloud.example.com/call/abc123xy',
+    );
+  });
+});
