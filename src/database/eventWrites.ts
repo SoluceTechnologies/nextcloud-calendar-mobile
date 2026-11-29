@@ -101,6 +101,7 @@ export async function patchByUid(
   accountId: string,
   uid: string,
   patch: Partial<CalendarEvent>,
+  opts?: { trackPending?: boolean },
 ): Promise<string[]> {
   const db = getDatabaseInstance();
   const marked: string[] = [];
@@ -110,7 +111,7 @@ export async function patchByUid(
       .fetch();
     for (const r of rows) marked.push(keyOf(r));
     if (patch.calendarId !== undefined) marked.push(eventKey(accountId, patch.calendarId, uid));
-    if (marked.length > 0) markPending(marked);
+    if (marked.length > 0 && opts?.trackPending !== false) markPending(marked);
     await db.batch(rows.map((r) => r.prepareUpdate((row: Event) => applyPatch(row, patch))));
   }, 15000, 'patchByUid');
   return marked;
