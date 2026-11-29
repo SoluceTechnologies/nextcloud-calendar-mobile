@@ -1,8 +1,18 @@
 set dotenv-load := true
 set positional-arguments
 
+export DEMO_URL := "http://localhost:8080"
+export DEMO_USER := "alex"
+export DEMO_PASSWORD := "Demo-Calendar-2026"
+
 default:
     @just --list
+
+demo:
+    bash ./scripts/demo/server.sh
+
+demo-stop:
+    docker rm -f ncm-demo
 
 seed *args:
     bash ./scripts/seed-nextcloud.sh "$@"
