@@ -207,7 +207,12 @@
     "status": "Estat",
     "statusConfirmed": "Confirmat",
     "statusTentative": "Provisional",
-    "statusCancelled": "Anullat"
+    "statusCancelled": "Anullat",
+    "rsvpAccepted": "Acceptat",
+    "rsvpTentative": "Benlèu",
+    "rsvpDeclined": "Refusat",
+    "rsvpNoResponse": "Sens responsa",
+    "organizer": "Organizador"
   },
   "import": {
     "title": "Importar un eveniment",
