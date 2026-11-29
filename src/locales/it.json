@@ -12,7 +12,8 @@
     "errorServer": "Il server è temporaneamente non disponibile. Riprova più tardi.",
     "errorRateLimited": "Troppe richieste. Attendi un momento e riprova.",
     "errorRateLimitedRetry": "Troppe richieste. Riprova tra {{seconds}} s.",
-    "back": "Indietro"
+    "back": "Indietro",
+    "retry": "Riprova"
   },
   "tabs": {
     "calendar": "Calendario",

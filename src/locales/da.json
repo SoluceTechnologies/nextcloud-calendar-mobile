@@ -12,7 +12,8 @@
     "errorServer": "Serveren er midlertidigt utilgængelig. Prøv igen senere.",
     "errorRateLimited": "For mange forespørgsler. Vent et øjeblik, og prøv igen.",
     "errorRateLimitedRetry": "For mange forespørgsler. Prøv igen om {{seconds}} s.",
-    "back": "Tilbage"
+    "back": "Tilbage",
+    "retry": "Prøv igen"
   },
   "tabs": {
     "calendar": "Kalender",
@@ -492,7 +493,7 @@
     "restore": "Gendan",
     "deletePermanently": "Slet permanent",
     "confirmDeleteTitle": "Slet permanent?",
-    "confirmDeleteMsg": "Denne handling kan ikke fortrydes.",
+    "confirmDeleteMsg": "\"{{title}}\" slettes permanent.",
     "untitled": "Uden titel",
     "deletedAtLabel": "Slettet",
     "refresh": "Opdater",

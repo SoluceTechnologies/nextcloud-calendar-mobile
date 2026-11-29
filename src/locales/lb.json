@@ -12,7 +12,8 @@
     "errorServer": "De Server ass momentan net erreechbar. Probéier et wgl. méi spéit nach eng Kéier.",
     "errorRateLimited": "Ze vill Ufroen. Waart wgl. e Moment a probéier et nach eng Kéier.",
     "errorRateLimitedRetry": "Ze vill Ufroen. Probéier et wgl. a(n) {{seconds}} s nach eng Kéier.",
-    "back": "Zeréck"
+    "back": "Zeréck",
+    "retry": "Nachémol probéieren"
   },
   "tabs": {
     "calendar": "Kalenner",
@@ -492,7 +493,7 @@
     "restore": "Restauréieren",
     "deletePermanently": "Endgülteg läschen",
     "confirmDeleteTitle": "Endgülteg läschen?",
-    "confirmDeleteMsg": "Dës Aktioun kann net réckgängeg gemaach ginn.",
+    "confirmDeleteMsg": "\"{{title}}\" gëtt definitiv geläscht.",
     "untitled": "Ouni Titel",
     "deletedAtLabel": "Geläscht",
     "refresh": "Aktualiséieren",

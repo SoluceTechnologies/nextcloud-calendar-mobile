@@ -12,7 +12,8 @@
     "errorServer": "Lo servidor es temporàriament indisponible. Tornatz ensajar mai tard.",
     "errorRateLimited": "Tròp de requèstas. Esperatz un moment e tornatz ensajar.",
     "errorRateLimitedRetry": "Tròp de requèstas. Tornatz ensajar qu’aquí {{seconds}}s.",
-    "back": "Tornar"
+    "back": "Tornar",
+    "retry": "Tornar ensajar"
   },
   "tabs": {
     "calendar": "Calendari",

@@ -34,7 +34,9 @@ export default function TrashBinScreen() {
     const resync = useCallback(() => {
         if (!activeAccount || !calendars.length) return;
         const { start, end } = monthRange(new Date());
-        syncVisibleRange(activeAccount, calendars, start, end).catch((e) => {
+        // Force past the delta-sync throttle: a restore must reappear immediately even
+        // when the calendar was browsed (hence synced) seconds ago.
+        syncVisibleRange(activeAccount, calendars, start, end, true, true).catch((e) => {
             console.warn('[trashbin] post-restore sync failed:', String(e));
         });
     }, [activeAccount, calendars]);

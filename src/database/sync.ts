@@ -334,6 +334,7 @@ async function syncVisibleRangeNow(
     start: Date,
     end: Date,
     deleteMissing = true,
+    force = false,
 ): Promise<void> {
     if (calendars.length === 0) return;
 
@@ -343,7 +344,7 @@ async function syncVisibleRangeNow(
 
     const now = Date.now();
     const throttled = (c: CalendarMeta) =>
-        now - (lastDeltaSyncAt.get(deltaKey(account, c)) ?? 0) < DELTA_SYNC_MIN_INTERVAL_MS;
+        !force && now - (lastDeltaSyncAt.get(deltaKey(account, c)) ?? 0) < DELTA_SYNC_MIN_INTERVAL_MS;
 
     const rangeOnly = (c: CalendarMeta) => c.isSubscribed || c.url.includes('/app-generated--');
     const deltaCals = inHorizon ? calendars.filter((c) => !rangeOnly(c) && !throttled(c)) : [];
@@ -387,6 +388,7 @@ interface VisibleSyncRequest {
     start: Date;
     end: Date;
     deleteMissing: boolean;
+    force?: boolean;
 }
 
 interface VisibleSyncJob {
@@ -410,6 +412,7 @@ function visibleSyncKey(request: VisibleSyncRequest): string {
         request.start.getTime(),
         request.end.getTime(),
         request.deleteMissing ? '1' : '0',
+        request.force ? 'f' : '',
         calendarIds,
     ].join('\n');
 }
@@ -428,8 +431,8 @@ function completeVisibleSync(lane: VisibleSyncLane, job: VisibleSyncJob, error?:
 }
 
 function startVisibleSync(lane: VisibleSyncLane, job: VisibleSyncJob): void {
-    const {account, calendars, start, end, deleteMissing} = job.request;
-    void syncVisibleRangeNow(account, calendars, start, end, deleteMissing).then(
+    const {account, calendars, start, end, deleteMissing, force} = job.request;
+    void syncVisibleRangeNow(account, calendars, start, end, deleteMissing, force).then(
         () => completeVisibleSync(lane, job),
         (error) => completeVisibleSync(lane, job, error),
     );
@@ -441,10 +444,11 @@ export function syncVisibleRange(
     start: Date,
     end: Date,
     deleteMissing = true,
+    force = false,
 ): Promise<void> {
     if (calendars.length === 0) return Promise.resolve();
 
-    const request: VisibleSyncRequest = {account, calendars, start, end, deleteMissing};
+    const request: VisibleSyncRequest = {account, calendars, start, end, deleteMissing, force};
     const key = visibleSyncKey(request);
     let lane = visibleSyncLanes.get(account.id);
     if (!lane) {

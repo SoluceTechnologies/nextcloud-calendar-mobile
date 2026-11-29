@@ -12,7 +12,8 @@
     "errorServer": "Le serveur est temporairement indisponible. Réessayez plus tard.",
     "errorRateLimited": "Trop de requêtes. Patientez un instant puis réessayez.",
     "errorRateLimitedRetry": "Trop de requêtes. Réessayez dans {{seconds}} s.",
-    "back": "Retour"
+    "back": "Retour",
+    "retry": "Réessayer"
   },
   "tabs": {
     "calendar": "Calendrier",

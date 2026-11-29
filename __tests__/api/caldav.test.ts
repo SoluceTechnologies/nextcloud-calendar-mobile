@@ -1,5 +1,5 @@
-import { deleteEvent, moveEvent, syncCollection, fetchEvents, fetchEventsByHrefs, fetchCalendars, putEvent, validateCredentials, fetchTrashObjects, restoreTrashObject, deleteTrashObject, MULTIGET_BATCH, buildEventHref } from '../../src/services/nextcloud/caldav';
-import type { Account, CalendarMeta } from '../../src/types';
+import { deleteEvent, moveEvent, syncCollection, fetchEvents, fetchEventsByHrefs, fetchCalendars, putEvent, validateCredentials, fetchTrashObjects, restoreTrashObject, deleteTrashObject, MULTIGET_BATCH, buildEventHref } from '@/services/nextcloud/caldav';
+import type { Account, CalendarMeta } from '@/types';
 
 const account: Account = {
   id: 'acc-1',
