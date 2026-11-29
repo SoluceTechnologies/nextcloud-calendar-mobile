@@ -7,13 +7,17 @@ import dayjs from 'dayjs';
 import localizedFormat from 'dayjs/plugin/localizedFormat';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from 'expo-router';
-import { Square, SquareCheck } from 'lucide-react-native';
+import { HelpCircle, Square, SquareCheck } from 'lucide-react-native';
 import type { Theme } from '@/theme';
 import type { CalendarEvent } from '@/types';
 import { useTimeFormat } from '@/hooks/useTimeFormat';
 import {
   AGENDA_FUTURE_DAYS, AGENDA_PAST_DAYS, agendaRowKey, buildAgendaSections,
 } from '../utils/agendaSections';
+import { useAccountStore } from '@/stores/accountStore';
+import { useActiveAccount } from '@/hooks/useAccounts';
+import { isEventPending } from '@/utils/eventPending';
+import { Chip } from '@/ui/components';
 
 dayjs.extend(localizedFormat);
 
@@ -81,6 +85,9 @@ interface EventRowProps {
 const EventRow = memo(({ event, theme, onPress }: EventRowProps) => {
   const { t } = useTranslation();
   const { formatTime } = useTimeFormat();
+  const activeAccountId = useAccountStore((s) => s.activeAccountId);
+  const activeAccount = useActiveAccount(activeAccountId);
+  const pending = isEventPending(event, activeAccount);
   const duration = event.allDay
     ? null
     : (() => {
@@ -97,11 +104,20 @@ const EventRow = memo(({ event, theme, onPress }: EventRowProps) => {
 
   return (
     <TouchableOpacity
-      style={[styles.eventRow, { backgroundColor: theme.colors.surface }]}
+      style={[
+        styles.eventRow,
+        { backgroundColor: theme.colors.surface },
+        pending && styles.eventRowPending,
+      ]}
       onPress={() => onPress(event)}
       activeOpacity={0.75}
     >
       <View style={[styles.colorBar, { backgroundColor: event.color }]} />
+      {pending && (
+        <View style={styles.pendingIcon} pointerEvents="none">
+          <HelpCircle size={16} color={theme.colors.textTertiary} />
+        </View>
+      )}
       {event.isTask && (
         <View
           style={styles.taskCheckbox}
@@ -141,6 +157,11 @@ const EventRow = memo(({ event, theme, onPress }: EventRowProps) => {
               · {event.location}
             </Text>
           ) : null}
+          {pending && (
+            <Chip small rounded testID={`agenda-invitation-${event.uid}`} disabled>
+              {t('event.invitationBadge')}
+            </Chip>
+          )}
         </View>
       </View>
     </TouchableOpacity>
@@ -438,6 +459,18 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     overflow: 'hidden',
     height: EVENT_ROW_HEIGHT - 6,
+  },
+  eventRowPending: {
+    borderStyle: 'dotted',
+    borderWidth: 2,
+    borderColor: 'rgba(0,0,0,0.15)',
+    opacity: 0.85,
+  },
+  pendingIcon: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    zIndex: 1,
   },
   colorBar: { width: 4 },
   taskCheckbox: { justifyContent: 'center', paddingHorizontal: 8 },

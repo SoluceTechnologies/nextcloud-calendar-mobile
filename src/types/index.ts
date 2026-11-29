@@ -7,6 +7,12 @@ export type Account = {
     davUserId: string;
     timezone?: string;
     email?: string;
+    /**
+     * `calendar-user-address-set` hrefs for the principal (mailto:, principal paths,
+     * urn:uuid:). Fetched lazily — used to recognise ATTENDEE/ORGANIZER addresses
+     * that alias this account when `email` is absent or ambiguous.
+     */
+    calendarUserAddresses?: string[];
 };
 
 export type CalendarMeta = {
@@ -133,6 +139,34 @@ export type CalendarAppStatus = 'unknown' | 'available' | 'unconfigured';
 export type ServerCapabilities = {
     talkEnabled: boolean;
     calendarApp: CalendarAppStatus;
+};
+
+export type InvitationStatus = 'needs-action' | 'accepted' | 'declined' | 'tentative';
+
+export type InvitationResponse = 'accepted' | 'declined' | 'tentative';
+
+export type CalendarInvitation = {
+  uid: string;
+  href: string;
+  accountId: string;
+  summary: string;
+  description?: string;
+  location?: string;
+  dtstart: Date;
+  dtend: Date;
+  allDay: boolean;
+  organizerEmail?: string;
+  organizerName?: string;
+  attendeeEmail: string;
+  attendeeDisplayName?: string;
+  partstat: InvitationStatus;
+  method: string;
+  ics: string;
+  timezone?: string;
+  talkUrl?: string;
+  isRecurring: boolean;
+  rrule?: string;
+  alarmMinutes?: number;
 };
 
 export type ViewMode = 'month' | 'week' | 'workweek' | '3days' | 'day' | 'schedule';

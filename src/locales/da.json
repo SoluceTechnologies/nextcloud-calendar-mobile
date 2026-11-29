@@ -212,7 +212,14 @@
     "attachments": "Vedhæftede filer",
     "attachmentUntitled": "Vedhæftet fil",
     "attachmentOpenError": "Kunne ikke åbne denne vedhæftede fil",
-    "attachmentTooLarge": "Denne vedhæftede fil er for stor til at blive åbnet"
+    "attachmentTooLarge": "Denne vedhæftede fil er for stor til at blive åbnet",
+    "participationAccepted": "Du deltager",
+    "participationTentative": "Du deltager måske",
+    "participationDeclined": "Du har afvist",
+    "participationNeedsAction": "Afventer svar",
+    "myParticipation": "Min deltagelse",
+    "invitationBadge": "Invitation",
+    "invitationFrom": "Invitation fra {{name}}"
   },
   "import": {
     "title": "Importér begivenhed",
@@ -479,5 +486,21 @@
     "offlineNote": "Offline – viser kun lokale resultater",
     "serverFailed": "Der kunne ikke oprettes forbindelse til serveren – viser kun lokale resultater",
     "openFailed": "Begivenheden kunne ikke åbnes"
+  },
+  "invitations": {
+    "title": "Invitationer",
+    "noInvitations": "Ingen ventende invitationer.",
+    "accept": "Accepter",
+    "decline": "Afvis",
+    "tentative": "Måske",
+    "accepted": "Accepteret",
+    "declined": "Afvist",
+    "organizer": "Fra",
+    "selectCalendar": "Føj til kalender",
+    "loading": "Indlæser invitationer…",
+    "error": "Kunne ikke indlæse invitationer.",
+    "calendar": "Kalender",
+    "from": "Fra {{name}}",
+    "responseFailed": "Kunne ikke svare på invitationen."
   }
 }

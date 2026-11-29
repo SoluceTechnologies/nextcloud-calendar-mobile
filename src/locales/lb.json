@@ -212,7 +212,14 @@
     "attachments": "Unhäng",
     "attachmentUntitled": "Unhank",
     "attachmentOpenError": "Dësen Unhank konnt net opgemaach ginn",
-    "attachmentTooLarge": "Dësen Unhank ass ze grouss fir opgemaach ze ginn"
+    "attachmentTooLarge": "Dësen Unhank ass ze grouss fir opgemaach ze ginn",
+    "participationAccepted": "Du hues zougesot",
+    "participationTentative": "Du hues vläicht zougesot",
+    "participationDeclined": "Du hues ofgelehnt",
+    "participationNeedsAction": "Äntwert am Gaang",
+    "myParticipation": "Meng Participatioun",
+    "invitationBadge": "Invitatioun",
+    "invitationFrom": "Invitatioun vun {{name}}"
   },
   "import": {
     "title": "Evenement importéieren",
@@ -479,5 +486,21 @@
     "offlineNote": "Offline — et ginn nëmme lokal Resultater ugewisen",
     "serverFailed": "De Server konnt net erreecht ginn — et ginn nëmme lokal Resultater ugewisen",
     "openFailed": "Dëst Evenement konnt net opgemaach ginn"
+  },
+  "invitations": {
+    "title": "Invitationen",
+    "noInvitations": "Keng invitationen am Gaang.",
+    "accept": "Akzeptéieren",
+    "decline": "Olehnen",
+    "tentative": "Vläicht",
+    "accepted": "Akzeptéiert",
+    "declined": "Ofgelehnt",
+    "organizer": "Vun",
+    "selectCalendar": "An de Kalender setzen",
+    "loading": "Invitationen lueden…",
+    "error": "Invitationen konnten net geluede ginn.",
+    "calendar": "Kalender",
+    "from": "Vun {{name}}",
+    "responseFailed": "Konnt net op d'Invitation äntweren."
   }
 }

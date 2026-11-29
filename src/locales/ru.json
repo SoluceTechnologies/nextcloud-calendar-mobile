@@ -212,7 +212,14 @@
     "status": "Статус",
     "statusConfirmed": "Подтверждено",
     "statusTentative": "Предварительно",
-    "statusCancelled": "Отменено"
+    "statusCancelled": "Отменено",
+    "myParticipation": "My participation",
+    "participationAccepted": "You are going",
+    "participationTentative": "You might go",
+    "participationDeclined": "You declined",
+    "participationNeedsAction": "No response yet",
+    "invitationBadge": "Приглашение",
+    "invitationFrom": "Приглашение от {{name}}"
   },
   "import": {
     "title": "Import Event",
@@ -479,5 +486,21 @@
     "offlineNote": "Нет подключения — показаны только локальные результаты",
     "serverFailed": "Не удалось связаться с сервером — показаны только локальные результаты",
     "openFailed": "Не удалось открыть это событие"
+  },
+  "invitations": {
+    "title": "Invitations",
+    "noInvitations": "No pending invitations.",
+    "accept": "Accept",
+    "decline": "Decline",
+    "tentative": "Maybe",
+    "accepted": "Accepted",
+    "declined": "Declined",
+    "organizer": "From",
+    "selectCalendar": "Add to calendar",
+    "loading": "Loading invitations…",
+    "error": "Could not load invitations.",
+    "calendar": "Calendar",
+    "from": "From {{name}}",
+    "responseFailed": "Could not respond to the invitation."
   }
 }
