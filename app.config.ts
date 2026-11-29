@@ -9,7 +9,7 @@ if (![major, minor, patch].every(Number.isInteger)) {
     );
 }
 
-const versionCode = 11201;
+const versionCode = 11202;
 
 if (versionCode !== major * 10000 + minor * 100 + patch) {
     throw new Error(
