@@ -1,4 +1,4 @@
-import { DEMO_CALENDARS, TALK_URL, demoItems, mondayOf, toIcs } from '../../scripts/demo/seed';
+import { DEMO_CALENDARS, TALK_URL, demoItems, mondayOf, seed, toIcs } from '../../scripts/demo/seed';
 
 const monday = new Date(2026, 10, 23);
 const items = demoItems(monday, 'http://localhost:8080', 'alex');
@@ -43,4 +43,22 @@ test('status, availability, attachment and tasks reach the ics', () => {
   expect(tasks).toHaveLength(3);
   tasks.forEach((task) => expect(toIcs(task)).toMatch(/BEGIN:VTODO[\s\S]*DTSTART/));
   expect(toIcs(bySummary('Book Lisbon hotel'))).toContain('STATUS:COMPLETED');
+});
+
+test('seed keeps existing calendars so their sync tokens only grow', async () => {
+  const requests: { method: string; url: string }[] = [];
+  const originalFetch = global.fetch;
+  global.fetch = jest.fn(async (url: string, init: { method: string }) => {
+    requests.push({ method: init.method, url });
+    const status = init.method === 'MKCALENDAR' ? 405 : 201;
+    return { ok: status < 300, status, text: async () => '' } as Response;
+  }) as unknown as typeof fetch;
+  try {
+    await seed('http://localhost:8080', 'alex', 'secret');
+  } finally {
+    global.fetch = originalFetch;
+  }
+  const calendarUrls = DEMO_CALENDARS.map((calendar) => `http://localhost:8080/remote.php/dav/calendars/alex/${calendar.slug}/`);
+  expect(requests.filter((request) => request.method === 'DELETE' && calendarUrls.includes(request.url))).toHaveLength(0);
+  expect(requests.filter((request) => request.method === 'PROPPATCH').map((request) => request.url)).toEqual(calendarUrls);
 });

@@ -30,7 +30,7 @@ demo-shots-ios:
       xcrun simctl shutdown "$udid"
     fi
     xcrun simctl bootstatus "$udid" -b >/dev/null
-    xcrun simctl get_app_container "$udid" com.soluce.nextcloud-calendar >/dev/null 2>&1 || xcrun simctl install "$udid" "$app"
+    xcrun simctl install "$udid" "$app"
     trap 'xcrun simctl status_bar "$udid" clear' EXIT
     xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
     captures=$(mktemp -d)

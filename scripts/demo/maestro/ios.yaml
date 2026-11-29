@@ -5,6 +5,17 @@ appId: com.soluce.nextcloud-calendar
     visible:
       id: calendar-fab-new
     timeout: 30000
+- tapOn: Settings
+- tapOn:
+    id: settings-appearance
+- tapOn:
+    id: settings-theme-system
+- tapOn: Settings
+- tapOn:
+    id: settings-calendar
+- tapOn: Reset
+- tapOn:
+    point: 28%,94%
 - runFlow: ios-week.yaml
 - extendedWaitUntil:
     visible: "Design review.*"

@@ -182,6 +182,16 @@ export function toIcs(item: DemoItem): string {
   return `${lines.join('\r\n')}\r\n`;
 }
 
+function proppatchBody(calendar: DemoCalendar): string {
+  return `<?xml version="1.0" encoding="utf-8"?>
+<d:propertyupdate xmlns:d="DAV:" xmlns:x1="http://apple.com/ns/ical/">
+  <d:set><d:prop>
+    <d:displayname>${calendar.name}</d:displayname>
+    <x1:calendar-color>${calendar.color}</x1:calendar-color>
+  </d:prop></d:set>
+</d:propertyupdate>`;
+}
+
 function mkcalendarBody(calendar: DemoCalendar): string {
   return `<?xml version="1.0" encoding="utf-8"?>
 <c:mkcalendar xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:x1="http://apple.com/ns/ical/">
@@ -196,7 +206,7 @@ function mkcalendarBody(calendar: DemoCalendar): string {
 export async function seed(baseUrl: string, user: string, password: string): Promise<void> {
   const authorization = `Basic ${Buffer.from(`${user}:${password}`).toString('base64')}`;
   const send = async (method: string, url: string, accepted: number[], body?: string, contentType?: string) => {
-    const headers: Record<string, string> = { Authorization: authorization, 'X-NC-CalDAV-No-Trashbin': '1' };
+    const headers: Record<string, string> = { Authorization: authorization };
     if (contentType) headers['Content-Type'] = contentType;
     const response = await fetch(url, { method, headers, body });
     if (!response.ok && !accepted.includes(response.status)) {
@@ -207,8 +217,8 @@ export async function seed(baseUrl: string, user: string, password: string): Pro
   const demoFolder = `${baseUrl}/remote.php/dav/files/${user}/Demo`;
 
   for (const calendar of DEMO_CALENDARS) {
-    await send('DELETE', `${calendarHome}/${calendar.slug}/`, [404]);
-    await send('MKCALENDAR', `${calendarHome}/${calendar.slug}/`, [], mkcalendarBody(calendar), 'application/xml; charset=utf-8');
+    await send('MKCALENDAR', `${calendarHome}/${calendar.slug}/`, [405], mkcalendarBody(calendar), 'application/xml; charset=utf-8');
+    await send('PROPPATCH', `${calendarHome}/${calendar.slug}/`, [], proppatchBody(calendar), 'application/xml; charset=utf-8');
   }
   await send('MKCOL', demoFolder, [405]);
   await send('PUT', `${demoFolder}/${REPORT_FILENAME}`, [], REPORT_PDF, 'application/pdf');
