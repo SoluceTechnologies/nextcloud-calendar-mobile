@@ -9,7 +9,7 @@ import i18n from '@/utils/i18n';
 import { eventDeepLink } from '@/features/widget/core/types';
 
 import { alertBody } from './alertContent';
-import { ALERT_TALK_CATEGORY, registerTalkAlertCategory } from './talkAlert';
+import { ALERT_TALK_CATEGORY, registerTalkAlertCategory } from '@/features/notifications/talkAlert';
 import { alertTimes } from './alerts';
 
 const CHANNEL_ID = 'event-alerts';

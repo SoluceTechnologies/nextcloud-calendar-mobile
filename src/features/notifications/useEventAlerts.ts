@@ -42,6 +42,7 @@ export function useEventAlerts(): void {
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
   const timedAlerts = useSettingsStore((s) => s.timedAlerts);
   const allDayAlerts = useSettingsStore((s) => s.allDayAlerts);
+  const talkCallReminder = useSettingsStore((s) => s.talkCallReminder);
   const notifDisabledCalendarIds = useCalendarStore((s) => s.notifDisabledCalendarIds);
 
   useEffect(() => {
@@ -70,5 +71,5 @@ export function useEventAlerts(): void {
       appSub.remove();
       respSub.remove();
     };
-  }, [activeAccountId, timedAlerts, allDayAlerts, notifDisabledCalendarIds]);
+  }, [activeAccountId, timedAlerts, allDayAlerts, talkCallReminder, notifDisabledCalendarIds]);
 }

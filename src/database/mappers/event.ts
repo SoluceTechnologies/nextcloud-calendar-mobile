@@ -3,6 +3,7 @@ import { dedupeAttendees } from '@/utils/attendees';
 import { taskIsCompleted } from '@/utils/vtodo';
 
 import Event from '../models/Event';
+import { extractTalkUrl } from '@/utils/talkLink';
 
 function parseAttendees(raw?: string): Attendee[] {
   if (!raw) return [];
@@ -62,7 +63,10 @@ export function mapEventToShared(event: Event): CalendarEvent {
     eventColor: event.eventColor ?? undefined,
     attendees: parseAttendees(event.attendees),
     organizerEmail: event.organizerEmail ?? undefined,
-    talkUrl: event.talkUrl ?? undefined,
+    // Rows synced before Talk-link extraction existed carry no stored link: re-derive it
+    // lazily from the stored location/description (CONFERENCE lines are not persisted,
+    // but the web convention puts the URL in LOCATION or DESCRIPTION anyway).
+    talkUrl: event.talkUrl ?? extractTalkUrl(event.location ?? undefined, event.description ?? undefined) ?? undefined,
     geo: parseGeo(event.geo ?? undefined),
     isRecurring: !!event.isRecurring,
     rrule: event.rrule ?? undefined,

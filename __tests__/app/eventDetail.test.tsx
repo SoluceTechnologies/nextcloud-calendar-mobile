@@ -160,3 +160,58 @@ describe('EventDetailScreen attachments', () => {
     expect(openAttachment).toHaveBeenCalledWith(att, account, '/c/e1.ics');
   });
 });
+
+describe('EventDetailScreen Talk link sharing', () => {
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    await i18n.changeLanguage('en');
+    useAccountStore.setState({ activeAccountId: 'acc-1' });
+  });
+
+  it('offers to mail the link to every attendee and falls back to the share sheet', async () => {
+    const { Share, Linking, Alert } = require('react-native');
+    const shareSpy = jest.spyOn(Share, 'share').mockResolvedValue({});
+    const linkingSpy = jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error('no mail client'));
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    mockEvent = event({
+      talkUrl: 'https://cloud.example.com/call/abc123',
+      attendees: [
+        { email: 'bob@example.com', displayName: 'Bob' },
+        { email: 'carol@example.com' },
+      ],
+    });
+
+    const { getByTestId } = render(<EventDetailScreen />, { wrapper });
+    fireEvent.press(getByTestId('event-detail-share-talk'));
+
+    expect(alertSpy).toHaveBeenCalled();
+    const buttons = alertSpy.mock.calls[0][2];
+    const mailAction = buttons.find((b: { text?: string }) => b.text === 'Send to attendees');
+    expect(mailAction).toBeTruthy();
+    mailAction.onPress();
+    expect(linkingSpy).toHaveBeenCalledWith(
+      expect.stringContaining('mailto:?bcc='),
+    );
+    expect(linkingSpy.mock.calls[0][0]).toContain(encodeURIComponent('bob@example.com,carol@example.com'));
+    // mail composer unavailable → falls back to the generic share sheet
+    await new Promise((r) => setTimeout(r, 0));
+    expect(shareSpy).toHaveBeenCalledWith({
+      message: expect.stringContaining('https://cloud.example.com/call/abc123'),
+    });
+  });
+
+  it('goes straight to the share sheet when the event has no attendees', () => {
+    const { Share, Alert } = require('react-native');
+    const shareSpy = jest.spyOn(Share, 'share').mockResolvedValue({});
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    mockEvent = event({ talkUrl: 'https://cloud.example.com/call/abc123', attendees: [] });
+
+    const { getByTestId } = render(<EventDetailScreen />, { wrapper });
+    fireEvent.press(getByTestId('event-detail-share-talk'));
+
+    expect(shareSpy).toHaveBeenCalledWith({
+      message: expect.stringContaining('https://cloud.example.com/call/abc123'),
+    });
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
+});
