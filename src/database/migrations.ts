@@ -12,6 +12,15 @@ export const migrations = schemaMigrations({
       ],
     },
     {
+      toVersion: 16,
+      steps: [
+        addColumns({
+          table: 'events',
+          columns: [{ name: 'timezone', type: 'string', isOptional: true }],
+        }),
+      ],
+    },
+    {
       toVersion: 14,
       steps: [
         addColumns({

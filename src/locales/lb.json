@@ -212,7 +212,9 @@
     "attachments": "Unhäng",
     "attachmentUntitled": "Unhank",
     "attachmentOpenError": "Dësen Unhank konnt net opgemaach ginn",
-    "attachmentTooLarge": "Dësen Unhank ass ze grouss fir opgemaach ze ginn"
+    "attachmentTooLarge": "Dësen Unhank ass ze grouss fir opgemaach ze ginn",
+    "timezone": "Zäitzon",
+    "timezoneSearch": "Zäitzonen sichen"
   },
   "import": {
     "title": "Evenement importéieren",

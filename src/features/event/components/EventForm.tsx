@@ -14,6 +14,8 @@ import { useTimeFormat } from '@/hooks/useTimeFormat';
 import { getNativePickerLocale } from '@/utils/i18n';
 import { AlertPicker } from './AlertPicker';
 import { RecurrencePicker } from './RecurrencePicker';
+import { TimezonePicker } from './TimezonePicker';
+import { isValidTimeZone, resolveAccountTimezone, wallDateToUtc, zonedUtcToWallDate } from '@/utils/timezone';
 import { Stack, Typography, TextField, DateField, Chip, Toggle, Select } from '@/ui/components';
 import type { SelectOption } from '@/ui/components';
 import type { CalendarMeta, Attendee, CreateEventInput, RecurrenceRule, TalkRoomType, Account, EventTransp, EventStatus } from '@/types';
@@ -35,6 +37,7 @@ export interface InitialValues {
   extraLines?: string[];
   transp?: EventTransp;
   status?: EventStatus;
+  timezone?: string;
 }
 
 interface Props {
@@ -45,7 +48,7 @@ interface Props {
   onSubmit: (input: CreateEventInput) => void;
   initialValues?: InitialValues;
   disableCalendarChange?: boolean;
-  account?: Pick<Account, 'id' | 'baseUrl' | 'username' | 'appPassword'> | null;
+  account?: Pick<Account, 'id' | 'baseUrl' | 'username' | 'appPassword' | 'timezone'> | null;
 }
 
 export interface EventFormHandle {
@@ -78,9 +81,26 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
     initialValues?.calendarId ?? defaultWritableCalendarId(writableCalendars, storedDefault);
   const [calendarId, setCalendarId] = useState(defaultCalendarId);
   const [allDay, setAllDay] = useState(initialValues?.allDay ?? false);
-  const [dtstart, setDtstart] = useState(initialValues?.dtstart ?? defaultDate ?? new Date());
+
+  // Timed events are edited as wall-clock times in the event's own zone:
+  // dtstart/dtend below hold the zone's wall time as a device-local Date, and
+  // are converted back to real instants on submit. The zone defaults to the
+  // event's TZID, else the effective account/device zone — never a raw
+  // `account.timezone`, which may be '' and would desync fields from zone.
+  const initialTimezone = (() => {
+    const fromEvent = initialValues?.timezone;
+    return fromEvent && isValidTimeZone(fromEvent) ? fromEvent : resolveAccountTimezone(account);
+  })();
+  const [timezone, setTimezone] = useState(initialTimezone);
+  const asWallDate = (d: Date) =>
+    initialValues?.allDay ? d : zonedUtcToWallDate(d, initialTimezone);
+  const [dtstart, setDtstart] = useState(
+    initialValues?.dtstart ? asWallDate(initialValues.dtstart) : (defaultDate ?? new Date())
+  );
   const [dtend, setDtend] = useState(
-    initialValues?.dtend ?? (defaultDate ? dayjs(defaultDate).add(1, 'hour').toDate() : dayjs().add(1, 'hour').toDate())
+    initialValues?.dtend
+      ? asWallDate(initialValues.dtend)
+      : (defaultDate ? dayjs(defaultDate).add(1, 'hour').toDate() : dayjs().add(1, 'hour').toDate())
   );
   const [description, setDescription] = useState(initialValues?.description ?? '');
   const [location, setLocation] = useState(initialValues?.location ?? '');
@@ -207,11 +227,15 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
     if (willAlert) void requestAlertPermission();
 
     onSubmit({
-      summary: summary.trim(), calendarId, dtstart, dtend, allDay,
+      summary: summary.trim(), calendarId,
+      dtstart: allDay ? dtstart : wallDateToUtc(dtstart, timezone),
+      dtend: allDay ? dtend : wallDateToUtc(dtend, timezone),
+      allDay,
       description, location, attendees, withTalkRoom, talkRoomType,
       organizerEmail, organizerName, rrule, alarms, transp, status,
       uid: initialValues?.uid,
       extraLines: initialValues?.extraLines,
+      timezone: allDay ? undefined : timezone,
     });
   }
 
@@ -353,6 +377,10 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
           {startBlock}
           {endBlock}
         </Stack>
+
+        {!allDay && (
+          <TimezonePicker value={timezone} onChange={setTimezone} />
+        )}
 
         {Platform.OS === 'android' && androidStep !== null && (
           <DateTimePicker
