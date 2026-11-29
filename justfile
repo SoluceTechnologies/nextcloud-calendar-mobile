@@ -72,6 +72,9 @@ demo-gif input name:
     echo ".github/assets/{{name}}.gif: $size bytes"
     [ "$size" -le 2097152 ] || { echo "Over 2 MB: trim the recording or lower the fps" >&2; exit 1; }
 
+demo-banner:
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --hide-scrollbars --window-size=880,440 --force-device-scale-factor=2 --screenshot="$PWD/.github/assets/banner.png" "file://$PWD/scripts/demo/banner.html"
+
 seed *args:
     bash ./scripts/seed-nextcloud.sh "$@"
 
