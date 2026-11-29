@@ -471,6 +471,13 @@ export function syncVisibleRange(
         lane.running = job;
         startVisibleSync(lane, job);
     } else {
+        // A queued force sync (e.g. post-restore) must not silently vanish when a routine
+        // refresh displaces it: the surviving job inherits force so it bypasses the
+        // delta-sync throttle and the data actually refreshes.
+        if (lane.pending?.request.force && !job.request.force) {
+            job.request.force = true;
+            job.key = visibleSyncKey(job.request);
+        }
         lane.pending?.resolve();
         lane.pending = job;
     }
