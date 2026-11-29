@@ -316,16 +316,27 @@ function masterVevent(comp: ICAL.Component): ICAL.Component | undefined {
   return vevents.find((v: ICAL.Component) => !v.getFirstPropertyValue('recurrence-id')) ?? vevents[0];
 }
 
-function recurrenceIdKey(vevent: ICAL.Component): number | undefined {
-  const value = vevent.getFirstProperty('recurrence-id')?.getFirstValue();
-  return value instanceof ICAL.Time ? value.toUnixTime() : undefined;
+// Recurrence instances are matched lexically — value type, wall time and TZID — rather
+// than by resolved instant. ICAL.js only resolves a TZID when the object embeds its
+// VTIMEZONE, so two copies of the SAME recurrence id can resolve to different instants
+// when only one object carries the definition; a resolved-instant comparison would then
+// miss the existing override and duplicate it. The lexical form is stable because a
+// recurrence-id echoes the series master's dtstart representation, which never changes.
+function recurrenceIdKey(vevent: ICAL.Component): string | undefined {
+  const prop = vevent.getFirstProperty('recurrence-id');
+  if (!prop) return undefined;
+  const value = prop.getFirstValue();
+  if (!(value instanceof ICAL.Time)) return undefined;
+  const tzidParam = prop.getParameter('tzid');
+  const tz = typeof tzidParam === 'string' && tzidParam ? tzidParam : '';
+  return `${value.isDate ? 'date' : 'datetime'}|${value.toString()}|${tz}`;
 }
 
 // iTIP scope rule: a REQUEST carrying a series master invites the whole series, but a
 // masterless REQUEST (typically a moved occurrence) covers only the listed recurrence
 // instances. Replying must not change participation on instances the invitation never
 // covered — the reply scope is derived here and applied to every patched resource.
-function requestRecurrenceScope(rawIcs: string): number[] | undefined {
+function requestRecurrenceScope(rawIcs: string): string[] | undefined {
   try {
     const comp = new ICAL.Component(parseIcsToJcal(rawIcs));
     const vevents = comp.getAllSubcomponents('vevent');
@@ -333,7 +344,7 @@ function requestRecurrenceScope(rawIcs: string): number[] | undefined {
     if (hasMaster) return undefined;
     const keys = vevents
       .map((v: ICAL.Component) => recurrenceIdKey(v))
-      .filter((k): k is number => typeof k === 'number');
+      .filter((k): k is string => typeof k === 'string');
     return keys.length > 0 ? keys : undefined;
   } catch {
     return undefined;
@@ -377,11 +388,42 @@ function updateProdid(comp: ICAL.Component): void {
   }
 }
 
+function referencedTzids(vevent: ICAL.Component): string[] {
+  const tzids = new Set<string>();
+  for (const prop of vevent.getAllProperties()) {
+    const tzid = prop.getParameter('tzid');
+    if (typeof tzid === 'string' && tzid) tzids.add(tzid);
+  }
+  return [...tzids];
+}
+
+// An imported override can reference a timezone defined only in the source REQUEST.
+// Without the definition, readers treat its wall times as floating and can display the
+// occurrence hours away from the intended instant — the referenced VTIMEZONE components
+// are merged into the destination unless it already defines the same TZID.
+function mergeReferencedTimezones(
+  destComp: ICAL.Component,
+  sourceComp: ICAL.Component,
+  imported: ICAL.Component,
+): void {
+  const needed = referencedTzids(imported);
+  if (needed.length === 0) return;
+  const present = new Set(
+    destComp.getAllSubcomponents('vtimezone').map((v: ICAL.Component) => v.getFirstPropertyValue('tzid')),
+  );
+  for (const vtz of sourceComp.getAllSubcomponents('vtimezone')) {
+    const tzid = vtz.getFirstPropertyValue('tzid');
+    if (typeof tzid !== 'string' || !needed.includes(tzid) || present.has(tzid)) continue;
+    destComp.addSubcomponent(new ICAL.Component(vtz.jCal));
+    present.add(tzid);
+  }
+}
+
 function buildUpdatedCalendarIcs(
   rawIcs: string,
   targetEmail: string,
   response: InvitationResponse,
-  scope?: { recurrenceIds: number[]; importFromIcs: string },
+  scope?: { recurrenceIds: string[]; importFromIcs: string },
 ): string {
   const jcal = parseIcsToJcal(rawIcs);
   const comp = new ICAL.Component(jcal);
@@ -400,7 +442,7 @@ function buildUpdatedCalendarIcs(
     const key = recurrenceIdKey(vevent);
     return key !== undefined && scope.recurrenceIds.includes(key);
   };
-  const coveredKeys = new Set<number>();
+  const coveredKeys = new Set<string>();
   for (const vevent of vevents) {
     if (!inScope(vevent)) continue;
     const key = recurrenceIdKey(vevent);
@@ -422,6 +464,7 @@ function buildUpdatedCalendarIcs(
         const clone = new ICAL.Component(candidate.jCal);
         updateAttendeePartstat(clone, targetEmail, response);
         updateDtstamp(clone);
+        mergeReferencedTimezones(comp, requestComp, clone);
         comp.addSubcomponent(clone);
       }
     }
@@ -449,7 +492,7 @@ async function patchAttendeeWithRetry(
   initial: { ics: string; etag?: string },
   targetEmail: string,
   response: InvitationResponse,
-  scope?: { recurrenceIds: number[]; importFromIcs: string },
+  scope?: { recurrenceIds: string[]; importFromIcs: string },
 ): Promise<string> {
   let current = initial;
   for (let attempt = 0; attempt < 2; attempt += 1) {

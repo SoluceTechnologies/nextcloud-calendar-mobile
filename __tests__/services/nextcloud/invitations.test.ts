@@ -598,3 +598,65 @@ describe('respondToInvitation — review round 2', () => {
     expect(putCall[1].headers['If-Match']).toBe('"etag-escaped"');
   });
 });
+
+describe('respondToInvitation — review round 3', () => {
+  const parisVtimezone =
+    'BEGIN:VTIMEZONE\r\nTZID:Europe/Paris\r\nBEGIN:STANDARD\r\nDTSTART:19701025T030000\r\nRRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\nTZOFFSETFROM:+0200\r\nTZOFFSETTO:+0100\r\nTZNAME:CET\r\nEND:STANDARD\r\nBEGIN:DAYLIGHT\r\nDTSTART:19700329T020000\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\nTZOFFSETFROM:+0100\r\nTZOFFSETTO:+0200\r\nTZNAME:CEST\r\nEND:DAYLIGHT\r\nEND:VTIMEZONE\r\n';
+
+  const masterRecurring = (partstat: string) =>
+    `BEGIN:VEVENT\r\nUID:invite-001\r\nDTSTAMP:20260827T120000Z\r\nSEQUENCE:2\r\nDTSTART;TZID=Europe/Paris:20260828T140000\r\nDTEND;TZID=Europe/Paris:20260828T150000\r\nRRULE:FREQ=WEEKLY\r\nSUMMARY:Weekly meeting\r\nORGANIZER;CN=Alice:mailto:alice@example.com\r\nATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;RSVP=FALSE;PARTSTAT=${partstat};CN=Bob:mailto:bob@example.com\r\nEND:VEVENT\r\n`;
+
+  const overrideVevent = (partstat: string) =>
+    `BEGIN:VEVENT\r\nUID:invite-001\r\nRECURRENCE-ID;TZID=Europe/Paris:20260904T140000\r\nDTSTAMP:20260827T120000Z\r\nSEQUENCE:2\r\nDTSTART;TZID=Europe/Paris:20260904T160000\r\nDTEND;TZID=Europe/Paris:20260904T170000\r\nSUMMARY:Weekly meeting (moved)\r\nORGANIZER;CN=Alice:mailto:alice@example.com\r\nATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;RSVP=FALSE;PARTSTAT=${partstat};CN=Bob:mailto:bob@example.com\r\nEND:VEVENT\r\n`;
+
+  it('updates the existing override instead of duplicating it when only one object embeds the timezone', async () => {
+    // The REQUEST carries the VTIMEZONE definition, the attendee's copy does not — the
+    // app itself writes zoned overrides without embedding definitions. Resolved-instinct
+    // matching would compute different instants for the same recurrence id and append a
+    // duplicate override instead of updating the existing one.
+    const invitation = parseInvitation({
+      ics: `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//EN\r\nMETHOD:REQUEST\r\n${parisVtimezone}${overrideVevent('NEEDS-ACTION')}END:VCALENDAR`,
+      href: 'https://cloud.example.com/remote.php/dav/calendars/bob/inbox/invite-001.ics',
+    }, account)!;
+    const copyWithoutTz = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//EN\r\n${masterRecurring('ACCEPTED')}${overrideVevent('ACCEPTED')}END:VCALENDAR`;
+    const href = '/remote.php/dav/calendars/bob/personal/invite-001.ics';
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, status: 207, text: async () => multistatusWithEvent(href, copyWithoutTz) })
+      .mockResolvedValueOnce({ ok: true, status: 204 })
+      .mockResolvedValueOnce({ ok: true, status: 204 });
+
+    await respondToInvitation(account, invitation, 'declined', targetCalendar, [targetCalendar]);
+
+    const body = (mockFetch.mock.calls[1][1].body as string).replace(/\r?\n[ \t]/g, '');
+    // Exactly ONE override for that recurrence id — updated, not duplicated.
+    expect(body.match(/RECURRENCE-ID/g)).toHaveLength(1);
+    expect(body.slice(body.indexOf('RECURRENCE-ID'))).toContain('PARTSTAT=DECLINED');
+  });
+
+  it('merges the timezone definition referenced by an imported override', async () => {
+    // Realistic shape: the REQUEST embeds the Europe/Paris definition, the attendee's
+    // copy has only the series master (no VTIMEZONE). The imported override must carry
+    // the definition along — otherwise readers treat its wall times as floating and can
+    // display the occurrence hours away from the intended instant.
+    const invitation = parseInvitation({
+      ics: `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//EN\r\nMETHOD:REQUEST\r\n${parisVtimezone}${overrideVevent('NEEDS-ACTION')}END:VCALENDAR`,
+      href: 'https://cloud.example.com/remote.php/dav/calendars/bob/inbox/invite-001.ics',
+    }, account)!;
+    const copyMasterOnly = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//EN\r\n${masterRecurring('ACCEPTED')}END:VCALENDAR`;
+    const href = '/remote.php/dav/calendars/bob/personal/invite-001.ics';
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, status: 207, text: async () => multistatusWithEvent(href, copyMasterOnly) })
+      .mockResolvedValueOnce({ ok: true, status: 204 })
+      .mockResolvedValueOnce({ ok: true, status: 204 });
+
+    await respondToInvitation(account, invitation, 'declined', targetCalendar, [targetCalendar]);
+
+    const body = (mockFetch.mock.calls[1][1].body as string).replace(/\r?\n[ \t]/g, '');
+    expect(body).toContain('RECURRENCE-ID');
+    expect(body).toContain('BEGIN:VTIMEZONE');
+    expect(body).toContain('TZID:Europe/Paris');
+    expect(body).toContain('TZOFFSETTO:+0100');
+  });
+});
