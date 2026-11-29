@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from 'expo-router';
 import { TalkToggle } from './TalkToggle';
 import { AttendeesField } from './AttendeesField';
+import { AttachmentsField } from './AttachmentsField';
 import { requestAlertPermission } from '@/features/notifications/scheduleAlerts';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { defaultWritableCalendarId, isWritableCalendar } from '@/utils/calendars';
@@ -14,9 +15,12 @@ import { useTimeFormat } from '@/hooks/useTimeFormat';
 import { getNativePickerLocale } from '@/utils/i18n';
 import { AlertPicker } from './AlertPicker';
 import { RecurrencePicker } from './RecurrencePicker';
-import { Stack, Typography, TextField, DateField, Chip, Toggle, Select } from '@/ui/components';
+import { Stack, Typography, TextField, DateField, Button, Chip, Toggle, Select } from '@/ui/components';
 import type { SelectOption } from '@/ui/components';
-import type { CalendarMeta, Attendee, CreateEventInput, RecurrenceRule, TalkRoomType, Account, EventTransp, EventStatus } from '@/types';
+import type {
+  CalendarMeta, Attendee, CreateEventInput, EventAttachment, PendingAttachment,
+  RecurrenceRule, TalkRoomType, Account, EventTransp, EventStatus,
+} from '@/types';
 
 dayjs.extend(localizedFormat);
 
@@ -35,6 +39,7 @@ export interface InitialValues {
   extraLines?: string[];
   transp?: EventTransp;
   status?: EventStatus;
+  attachments?: EventAttachment[];
 }
 
 interface Props {
@@ -45,7 +50,7 @@ interface Props {
   onSubmit: (input: CreateEventInput) => void;
   initialValues?: InitialValues;
   disableCalendarChange?: boolean;
-  account?: Pick<Account, 'id' | 'baseUrl' | 'username' | 'appPassword'> | null;
+  account?: Pick<Account, 'id' | 'baseUrl' | 'username' | 'appPassword' | 'davUserId'> | null;
 }
 
 export interface EventFormHandle {
@@ -91,6 +96,9 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
   const [alarms, setAlarms] = useState<number[] | undefined>(initialValues?.alarms);
   const [transp, setTransp] = useState<EventTransp>(initialValues?.transp ?? 'opaque');
   const [status, setStatus] = useState<EventStatus>(initialValues?.status ?? 'confirmed');
+  const [removedAttachments, setRemovedAttachments] = useState<EventAttachment[]>([]);
+  const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
+  const [remoteAttachments, setRemoteAttachments] = useState<EventAttachment[]>([]);
   const [titleError, setTitleError] = useState<string | null>(null);
   const [calendarError, setCalendarError] = useState<string | null>(null);
   const [endError, setEndError] = useState<string | null>(null);
@@ -212,6 +220,9 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
       organizerEmail, organizerName, rrule, alarms, transp, status,
       uid: initialValues?.uid,
       extraLines: initialValues?.extraLines,
+      pendingAttachments: pendingAttachments.length ? pendingAttachments : undefined,
+      remoteAttachments: remoteAttachments.length ? remoteAttachments : undefined,
+      removedAttachments: removedAttachments.length ? removedAttachments : undefined,
     });
   }
 
@@ -442,6 +453,34 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
           account={account}
           onInputLayout={(e) => onFieldLayout('attendee', e)}
           onInputFocus={() => scrollToField('attendee')}
+        />
+
+        <AttachmentsField
+          existing={(initialValues?.attachments ?? []).filter(
+            (a) => !removedAttachments.includes(a),
+          )}
+          pending={pendingAttachments}
+          remote={remoteAttachments}
+          account={account}
+          onAdd={(f) => setPendingAttachments((prev) => [...prev, f])}
+          onAddRemote={(att) =>
+            // Skip if the same file is already attached to the event.
+            setRemoteAttachments((prev) =>
+              prev.some((r) => r.uri === att.uri) ||
+              (initialValues?.attachments ?? []).some(
+                (e) => e.uri === att.uri && !removedAttachments.includes(e),
+              )
+                ? prev
+                : [...prev, att],
+            )
+          }
+          onRemoveExisting={(a) => setRemovedAttachments((prev) => [...prev, a])}
+          onRemovePending={(i) =>
+            setPendingAttachments((prev) => prev.filter((_, idx) => idx !== i))
+          }
+          onRemoveRemote={(i) =>
+            setRemoteAttachments((prev) => prev.filter((_, idx) => idx !== i))
+          }
         />
 
         <TalkToggle

@@ -64,6 +64,16 @@ export type EventAttachment = {
     filename?: string;
     fmttype?: string;
     size?: number;
+    /** Nextcloud file id — written as X-NC-FILE-ID so the web app can preview. */
+    fileId?: number;
+};
+
+/** A file picked on the device, buffered until the event is saved. */
+export type PendingAttachment = {
+    name: string;
+    contentBase64: string;
+    mimeType?: string;
+    size?: number;
 };
 
 export type TalkRoomType = 'public' | 'private';
@@ -126,6 +136,14 @@ export type CreateEventInput = {
     extraLines?: string[];
     transp?: EventTransp;
     status?: EventStatus;
+    /** Device files to upload to Nextcloud and attach on save. */
+    pendingAttachments?: PendingAttachment[];
+    /** Files already on Nextcloud to attach by URI on save (no upload). */
+    remoteAttachments?: EventAttachment[];
+    /** Write new attachments as public `/s/<token>` links (for events with attendees). */
+    shareAttachments?: boolean;
+    /** Existing ATTACH properties to strip on save (edit only). */
+    removedAttachments?: EventAttachment[];
 };
 
 export type CalendarAppStatus = 'unknown' | 'available' | 'unconfigured';

@@ -1,4 +1,5 @@
 import { Alert, Linking } from 'react-native';
+import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import {
@@ -19,12 +20,19 @@ import {
   type TrustedResponse,
 } from '@/services/shared/trustedFetch';
 import { fetchEventIcs } from '@/services/nextcloud/caldav';
+import {
+  internalFileId,
+  isFileLinkUri,
+  publicShareToken,
+  resolveInternalFile,
+  shareDownloadUrl,
+} from '@/services/nextcloud/fileLinks';
 import { utf8ToBase64 } from '@/services/shared/base64';
 import { base64Fingerprint, extractEventAttachments } from '@/utils/caldav-parse';
 import i18n from '@/utils/i18n';
-import type { Account, EventAttachment } from '@/types';
+import type { Account, EventAttachment, PendingAttachment } from '@/types';
 
-const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const ATTACHMENT_CACHE_TTL_MS = 60 * 60 * 1000;
 
 const EXT = {
@@ -79,7 +87,12 @@ export function attachmentDisplayName(att: EventAttachment): string {
 }
 
 export function isOpenableAttachment(att: EventAttachment): boolean {
-  return !!att.base64 || !!att.inline || /^https?:/i.test(att.uri ?? '');
+  return (
+    !!att.base64 ||
+    !!att.inline ||
+    /^https?:/i.test(att.uri ?? '') ||
+    isFileLinkUri(att.uri) // relative /f/<id> or /s/<token> written by the web app
+  );
 }
 
 function originOf(url: string): string {
@@ -96,7 +109,7 @@ function isSameOrigin(att: EventAttachment, account: Account | null): boolean {
   return !!origin && !!account && origin === originOf(account.baseUrl);
 }
 
-function decodedBase64Bytes(b64: string): number {
+export function decodedBase64Bytes(b64: string): number {
   const padding = b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0;
   return Math.max(0, Math.floor(b64.length * 3 / 4) - padding);
 }
@@ -169,30 +182,21 @@ async function openBase64Attachment(att: EventAttachment): Promise<void> {
   await shareFile(fileUri, att);
 }
 
-async function openUriAttachment(
+function authHeader(account: Account): string {
+  return `Basic ${utf8ToBase64(`${account.username}:${account.appPassword}`)}`;
+}
+
+async function downloadAndShare(
+  url: string,
   att: EventAttachment,
-  account: Account | null,
+  auth?: string,
 ): Promise<void> {
-  const uri = att.uri!;
-
-  if (att.size && att.size > MAX_ATTACHMENT_BYTES) {
-    Alert.alert(i18n.t('event.attachmentTooLarge'));
-    return;
-  }
-
-  if (!isSameOrigin(att, account)) {
-    await Linking.openURL(uri);
-    return;
-  }
-
-  const authHeaders = {
-    Authorization: `Basic ${utf8ToBase64(`${account!.username}:${account!.appPassword}`)}`,
-  };
+  const headers: Record<string, string> = auth ? { Authorization: auth } : {};
 
   try {
-    const head = await trustedFetch(uri, {
+    const head = await trustedFetch(url, {
       method: 'HEAD',
-      headers: authHeaders,
+      headers,
       timeoutMs: 15000,
     });
     const len = Number(head.headers.get('content-length'));
@@ -205,8 +209,8 @@ async function openUriAttachment(
 
   let res: TrustedResponse;
   try {
-    res = await trustedFetch(uri, {
-      headers: authHeaders,
+    res = await trustedFetch(url, {
+      headers,
       timeoutMs: 30000,
       maxBodyBytes: MAX_ATTACHMENT_BYTES,
     });
@@ -219,6 +223,12 @@ async function openUriAttachment(
   }
   if (!res.ok) {
     throw new Error(`attachment-download-${res.status}`);
+  }
+  // An HTML body means a login/redirect page (expired session, password-gated
+  // share, unresolved /f/ link) — never the file itself.
+  const contentType = res.headers.get('content-type') ?? '';
+  if (/text\/html/i.test(contentType)) {
+    throw new Error('attachment-download-html');
   }
   const contentLength = Number(res.headers.get('content-length'));
   if (Number.isFinite(contentLength) && contentLength > MAX_ATTACHMENT_BYTES) {
@@ -237,6 +247,60 @@ async function openUriAttachment(
   await shareFile(fileUri, att);
 }
 
+async function openUriAttachment(
+  att: EventAttachment,
+  account: Account | null,
+): Promise<void> {
+  const uri = att.uri!;
+
+  if (att.size && att.size > MAX_ATTACHMENT_BYTES) {
+    Alert.alert(i18n.t('event.attachmentTooLarge'));
+    return;
+  }
+
+  // `/f/<id>` links (what the web app writes) resolve to the real DAV path
+  // before downloading — a plain GET would return the Files UI HTML page.
+  const fileId = account ? internalFileId(account, uri) : null;
+  if (fileId != null && account) {
+    const resolved = await resolveInternalFile(account, fileId);
+    if (!resolved) throw new Error('attachment-file-not-found');
+    const enriched: EventAttachment = {
+      ...att,
+      filename: att.filename ?? resolved.filename,
+      fmttype: att.fmttype ?? resolved.mime,
+      size: att.size ?? resolved.size,
+    };
+    if (enriched.size && enriched.size > MAX_ATTACHMENT_BYTES) {
+      Alert.alert(i18n.t('event.attachmentTooLarge'));
+      return;
+    }
+    await downloadAndShare(resolved.davUrl, enriched, authHeader(account));
+    return;
+  }
+
+  // Public share links serve the file anonymously via /s/<token>/download.
+  const shareToken = account ? publicShareToken(account, uri) : null;
+  if (shareToken && account) {
+    await downloadAndShare(shareDownloadUrl(account, shareToken), att);
+    return;
+  }
+
+  // Public/external links: hand off to the system browser.
+  if (!isSameOrigin(att, account)) {
+    if (!/^https?:/i.test(uri)) throw new Error('attachment-unresolvable-uri');
+    await Linking.openURL(uri);
+    return;
+  }
+
+  // Same-host (private Nextcloud) files need the app credentials — plain
+  // browser links would get a 401 without a web session.
+  await downloadAndShare(uri, att, authHeader(account!));
+}
+
+/**
+ * Recurrence occurrences store only attachment metadata (see caldav-parse):
+ * re-fetch the event ICS to recover the embedded payload, then open it.
+ */
 async function openInlineAttachment(
   att: EventAttachment,
   account: Account | null,
@@ -270,11 +334,87 @@ export async function openAttachment(
       await openBase64Attachment(att);
     } else if (att.inline) {
       await openInlineAttachment(att, account, href);
-    } else if (att.uri && /^https?:/i.test(att.uri)) {
+    } else if (att.uri && (/^https?:/i.test(att.uri) || isFileLinkUri(att.uri))) {
       await openUriAttachment(att, account);
     }
   } catch (error) {
     console.warn('[attachments] open failed', error);
     Alert.alert(i18n.t('event.attachmentOpenError'));
   }
+}
+
+/**
+ * How an attachment written on an event with attendees should be shared.
+ * `'public'` → create an OCS public link and write its `/s/<token>` URL so
+ * attendees (including external emails) can open the file. `'private'` →
+ * keep the authenticated DAV URL, only readable by the owner.
+ */
+export type AttachmentShareMode = 'public' | 'private';
+
+/**
+ * Asks how attachments added to an event *with attendees* should be shared —
+ * mirroring the Nextcloud web app, which warns before exposing the file.
+ * Resolves null when the user cancels (the caller should abort).
+ */
+/**
+ * Opens the device document picker and reads the chosen file as base64.
+ * Returns null when the user cancels, the file exceeds the size limit, or
+ * reading fails (the user-facing alert is already shown in those cases).
+ */
+export async function pickDeviceAttachment(): Promise<PendingAttachment | null> {
+  try {
+    const result = await DocumentPicker.getDocumentAsync({
+      type: '*/*',
+      copyToCacheDirectory: true,
+      multiple: false,
+    });
+    if (result.canceled || !result.assets?.[0]) return null;
+    const asset = result.assets[0];
+    // `asset.size` may be missing — stat the cached copy rather than buffering
+    // an oversized payload just to measure it.
+    const size =
+      asset.size ??
+      (await FileSystem.getInfoAsync(asset.uri).then((i) => (i.exists ? i.size : undefined)));
+    if (size !== undefined && size > MAX_ATTACHMENT_BYTES) {
+      Alert.alert(i18n.t('event.attachmentTooLarge'));
+      return null;
+    }
+    const contentBase64 = await FileSystem.readAsStringAsync(asset.uri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    // A stale or picker-misreported size still gets caught on the payload.
+    if (decodedBase64Bytes(contentBase64) > MAX_ATTACHMENT_BYTES) {
+      Alert.alert(i18n.t('event.attachmentTooLarge'));
+      return null;
+    }
+    return {
+      name: asset.name,
+      contentBase64,
+      mimeType: asset.mimeType,
+      size,
+    };
+  } catch (error) {
+    console.warn('[attachments] pick/read failed', error);
+    Alert.alert(i18n.t('event.attachmentAddError'));
+    return null;
+  }
+}
+
+export function askAttachmentShareMode(): Promise<AttachmentShareMode | null> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (v: AttachmentShareMode | null) => {
+      if (!settled) { settled = true; resolve(v); }
+    };
+    Alert.alert(
+      i18n.t('event.attachmentShareTitle'),
+      i18n.t('event.attachmentSharePrompt'),
+      [
+        { text: i18n.t('common.cancel'), style: 'cancel', onPress: () => done(null) },
+        { text: i18n.t('event.attachmentSharePrivate'), onPress: () => done('private') },
+        { text: i18n.t('event.attachmentSharePublic'), onPress: () => done('public') },
+      ],
+      { cancelable: true, onDismiss: () => done(null) },
+    );
+  });
 }
