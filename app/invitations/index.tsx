@@ -34,7 +34,10 @@ export default function InvitationsScreen() {
   const [responding, setResponding] = useState<Set<string>>(new Set());
 
   const writableCalendars = useMemo(
-    () => calendars.filter((c) => !c.isReadOnly && c.supportsEvents !== false),
+    // Shared calendars are excluded: a reply copy belongs in the attendee's own
+    // calendar home — writing it into someone else's shared calendar edits their
+    // resource instead of sending an attendee reply.
+    () => calendars.filter((c) => !c.isReadOnly && c.supportsEvents !== false && c.isShared !== true),
     [calendars],
   );
 

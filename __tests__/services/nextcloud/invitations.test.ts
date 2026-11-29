@@ -468,3 +468,133 @@ describe('updateAttendeeStatus', () => {
     );
   });
 });
+
+describe('respondToInvitation — review round 2', () => {
+  const masterRecurring = (partstat: string) =>
+    `BEGIN:VEVENT\r\nUID:invite-001\r\nDTSTAMP:20260827T120000Z\r\nSEQUENCE:2\r\nDTSTART;TZID=Europe/Paris:20260828T140000\r\nDTEND;TZID=Europe/Paris:20260828T150000\r\nRRULE:FREQ=WEEKLY\r\nSUMMARY:Weekly meeting\r\nORGANIZER;CN=Alice:mailto:alice@example.com\r\nATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;RSVP=FALSE;PARTSTAT=${partstat};CN=Bob:mailto:bob@example.com\r\nEND:VEVENT\r\n`;
+
+  const overrideVevent = (partstat: string) =>
+    `BEGIN:VEVENT\r\nUID:invite-001\r\nRECURRENCE-ID;TZID=Europe/Paris:20260904T140000\r\nDTSTAMP:20260827T120000Z\r\nSEQUENCE:2\r\nDTSTART;TZID=Europe/Paris:20260904T160000\r\nDTEND;TZID=Europe/Paris:20260904T170000\r\nSUMMARY:Weekly meeting (moved)\r\nORGANIZER;CN=Alice:mailto:alice@example.com\r\nATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;RSVP=FALSE;PARTSTAT=${partstat};CN=Bob:mailto:bob@example.com\r\nEND:VEVENT\r\n`;
+
+  const copyIcs = (masterPartstat: string, overridePartstat?: string) =>
+    `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//EN\r\n${masterRecurring(masterPartstat)}${overridePartstat ? overrideVevent(overridePartstat) : ''}END:VCALENDAR`;
+
+  // A masterless REQUEST: the organizer moved a single occurrence and asks only for
+  // that instance. No series master is included.
+  const singleOccurrenceInvitation = () => parseInvitation({
+    ics: `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//EN\r\nMETHOD:REQUEST\r\n${overrideVevent('NEEDS-ACTION')}END:VCALENDAR`,
+    href: 'https://cloud.example.com/remote.php/dav/calendars/bob/inbox/invite-001.ics',
+  }, account)!;
+
+  it('declining one occurrence leaves the series master participation untouched', async () => {
+    const invitation = singleOccurrenceInvitation();
+    const href = '/remote.php/dav/calendars/bob/personal/invite-001.ics';
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, status: 207, text: async () => multistatusWithEvent(href, copyIcs('ACCEPTED', 'ACCEPTED')) })
+      .mockResolvedValueOnce({ ok: true, status: 204 }) // PUT
+      .mockResolvedValueOnce({ ok: true, status: 204 }); // DELETE inbox
+
+    await respondToInvitation(account, invitation, 'declined', targetCalendar, [targetCalendar]);
+
+    const body = (mockFetch.mock.calls[1][1].body as string).replace(/\r?\n[ \t]/g, '');
+    // The override is declined…
+    const overrideIdx = body.indexOf('RECURRENCE-ID');
+    expect(overrideIdx).toBeGreaterThan(-1);
+    expect(body.slice(overrideIdx)).toContain('PARTSTAT=DECLINED');
+    // …but the series master keeps Bob's ACCEPTED state — he only declined this instance.
+    const masterIdx = body.indexOf('RRULE');
+    expect(masterIdx).toBeGreaterThan(-1);
+    expect(body.slice(masterIdx, overrideIdx)).toContain('PARTSTAT=ACCEPTED');
+  });
+
+  it('imports the requested override into the copy when the server never reflected it', async () => {
+    const invitation = singleOccurrenceInvitation();
+    const href = '/remote.php/dav/calendars/bob/personal/invite-001.ics';
+
+    mockFetch
+      // The copy has only the series master — no override for the moved instance.
+      .mockResolvedValueOnce({ ok: true, status: 207, text: async () => multistatusWithEvent(href, copyIcs('ACCEPTED')) })
+      .mockResolvedValueOnce({ ok: true, status: 204 })
+      .mockResolvedValueOnce({ ok: true, status: 204 });
+
+    await respondToInvitation(account, invitation, 'declined', targetCalendar, [targetCalendar]);
+
+    const body = (mockFetch.mock.calls[1][1].body as string).replace(/\r?\n[ \t]/g, '');
+    // The override is imported with the reply state attached.
+    expect(body).toContain('RECURRENCE-ID');
+    expect(body).toContain('PARTSTAT=DECLINED');
+    // Master untouched.
+    expect(body.slice(body.indexOf('RRULE'), body.indexOf('RECURRENCE-ID'))).toContain('PARTSTAT=ACCEPTED');
+  });
+
+  it('refuses to create when a calendar lookup failed, preserving the inbox message', async () => {
+    const invitation = makeInvitation();
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, status: 207, text: async () => emptyMultistatus }) // personal: empty
+      .mockResolvedValueOnce({ ok: false, status: 403, text: async () => 'forbidden' }); // work: lookup fails
+
+    await expect(
+      respondToInvitation(account, invitation, 'accepted', targetCalendar, [targetCalendar, workCalendar]),
+    ).rejects.toThrow(/could not verify every calendar/);
+
+    // Neither a possibly-duplicating create nor the inbox deletion may happen.
+    expect(mockFetch.mock.calls.some((c) => c[1].method === 'PUT')).toBe(false);
+    expect(mockFetch.mock.calls.some((c) => c[1].method === 'DELETE')).toBe(false);
+  });
+
+  it('never searches shared calendars and creates in the own target instead', async () => {
+    const invitation = makeInvitation();
+    const sharedCalendar: CalendarMeta = {
+      ...workCalendar,
+      displayName: 'Team (shared by alice)',
+      isShared: true,
+    };
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, status: 207, text: async () => emptyMultistatus }) // personal only
+      .mockResolvedValueOnce({ ok: true, status: 201 }) // PUT create
+      .mockResolvedValueOnce({ ok: true, status: 204 }); // DELETE inbox
+
+    await respondToInvitation(account, invitation, 'accepted', targetCalendar, [targetCalendar, sharedCalendar]);
+
+    // No REPORT ever hits the shared calendar: a match there would be the owner's resource.
+    expect(mockFetch.mock.calls.some(
+      (c) => typeof c[0] === 'string' && c[0].includes('/work/') && c[1].method === 'REPORT',
+    )).toBe(false);
+    // The reply copy is created in Bob's own target calendar.
+    const putCall = mockFetch.mock.calls[1];
+    expect(putCall[0]).toBe('https://cloud.example.com/remote.php/dav/calendars/bob/personal/invite-001.ics');
+  });
+
+  it('refuses a shared calendar as the create destination', async () => {
+    const invitation = makeInvitation();
+    const sharedTarget: CalendarMeta = { ...targetCalendar, isShared: true };
+
+    await expect(
+      respondToInvitation(account, invitation, 'accepted', sharedTarget, [sharedTarget]),
+    ).rejects.toThrow(/shared calendar/);
+
+    expect(mockFetch.mock.calls.some((c) => c[1].method === 'PUT')).toBe(false);
+  });
+
+  it('decodes XML-escaped quotes in the copy ETag before sending If-Match', async () => {
+    const invitation = makeInvitation();
+    const href = '/remote.php/dav/calendars/bob/personal/invite-001.ics';
+
+    mockFetch
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 207,
+        text: async () => multistatusWithEvent(href, makeCalendarEventIcs(), '&quot;etag-escaped&quot;'),
+      })
+      .mockResolvedValueOnce({ ok: true, status: 204 })
+      .mockResolvedValueOnce({ ok: true, status: 204 });
+
+    await respondToInvitation(account, invitation, 'accepted', targetCalendar, [targetCalendar]);
+
+    const putCall = mockFetch.mock.calls[1];
+    expect(putCall[1].headers['If-Match']).toBe('"etag-escaped"');
+  });
+});

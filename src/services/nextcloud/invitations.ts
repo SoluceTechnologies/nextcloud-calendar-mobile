@@ -54,7 +54,11 @@ async function findExistingEventInCalendar(
     headers: { Depth: '1', 'Content-Type': 'application/xml' },
     body: uidQueryBody(uid),
   });
-  if (!res.ok && res.status !== 207) return undefined;
+  // A failed lookup is NOT an empty result: treating it as one would let the reply flow
+  // create a duplicate while the real copy lives in the calendar that failed to answer.
+  if (!res.ok && res.status !== 207) {
+    throw httpErrorFrom(res, 'findExistingEventInCalendar');
+  }
   const xml = await res.text();
   const calendarSlug = calendar.url.replace(/\/$/, '').split('/').pop() ?? '';
   for (const chunk of splitResponses(xml)) {
@@ -72,8 +76,9 @@ async function findExistingEventInCalendar(
     const etagMatch = chunk.match(/<d:getetag>([^<]+)<\/d:getetag>/);
     return {
       href: absUrl(account, hrefMatch[1]),
-      // The entity-tag is kept verbatim (including quotes): If-Match expects exactly that.
-      etag: etagMatch?.[1],
+      // The entity-tag is unescaped but otherwise kept verbatim (including the quotes
+      // themselves): If-Match expects exactly that form.
+      etag: etagMatch?.[1] ? decodeXmlEntities(etagMatch[1]) : undefined,
       ics,
       calendar,
     };
@@ -85,19 +90,32 @@ async function findExistingEventInCalendar(
 // differ from the calendar the user targets here. Searching every writable calendar
 // avoids both a duplicate copy (the original stays pending elsewhere) and a reply that
 // never reaches the organizer because no copy was found.
+interface ExistingEventSearch {
+  match?: ExistingEventCopy;
+  failures: number;
+}
+
 async function findExistingEvent(
   account: Account,
   calendars: CalendarMeta[],
   uid: string,
   preferCalendar?: CalendarMeta,
-): Promise<ExistingEventCopy | undefined> {
+): Promise<ExistingEventSearch> {
   const ordered = preferCalendar
     ? [preferCalendar, ...calendars.filter((c) => c.id !== preferCalendar.id)]
     : calendars;
-  const results = await Promise.all(
-    ordered.map((cal) => findExistingEventInCalendar(account, cal, uid).catch(() => undefined)),
+  const settled = await Promise.allSettled(
+    ordered.map((cal) => findExistingEventInCalendar(account, cal, uid)),
   );
-  return results.find((r) => r !== undefined);
+  let failures = 0;
+  for (const result of settled) {
+    if (result.status === 'rejected') failures += 1;
+  }
+  const match = settled
+    .filter((r): r is PromiseFulfilledResult<ExistingEventCopy | undefined> => r.status === 'fulfilled')
+    .map((r) => r.value)
+    .find((v) => v !== undefined);
+  return { match, failures };
 }
 
 function inboxUrl(account: Account): string {
@@ -298,6 +316,30 @@ function masterVevent(comp: ICAL.Component): ICAL.Component | undefined {
   return vevents.find((v: ICAL.Component) => !v.getFirstPropertyValue('recurrence-id')) ?? vevents[0];
 }
 
+function recurrenceIdKey(vevent: ICAL.Component): number | undefined {
+  const value = vevent.getFirstProperty('recurrence-id')?.getFirstValue();
+  return value instanceof ICAL.Time ? value.toUnixTime() : undefined;
+}
+
+// iTIP scope rule: a REQUEST carrying a series master invites the whole series, but a
+// masterless REQUEST (typically a moved occurrence) covers only the listed recurrence
+// instances. Replying must not change participation on instances the invitation never
+// covered — the reply scope is derived here and applied to every patched resource.
+function requestRecurrenceScope(rawIcs: string): number[] | undefined {
+  try {
+    const comp = new ICAL.Component(parseIcsToJcal(rawIcs));
+    const vevents = comp.getAllSubcomponents('vevent');
+    const hasMaster = vevents.some((v: ICAL.Component) => !v.getFirstPropertyValue('recurrence-id'));
+    if (hasMaster) return undefined;
+    const keys = vevents
+      .map((v: ICAL.Component) => recurrenceIdKey(v))
+      .filter((k): k is number => typeof k === 'number');
+    return keys.length > 0 ? keys : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function updateAttendeePartstat(vevent: ICAL.Component, targetEmail: string, response: InvitationResponse): void {
   const props = vevent.getAllProperties('attendee');
   const needle = targetEmail.toLowerCase();
@@ -339,21 +381,52 @@ function buildUpdatedCalendarIcs(
   rawIcs: string,
   targetEmail: string,
   response: InvitationResponse,
+  scope?: { recurrenceIds: number[]; importFromIcs: string },
 ): string {
   const jcal = parseIcsToJcal(rawIcs);
   const comp = new ICAL.Component(jcal);
-  const vevents = comp.getAllSubcomponents('vevent');
+  let vevents = comp.getAllSubcomponents('vevent');
   if (!vevents.length) throw new Error('No VEVENT found in ICS');
 
   removeMethod(comp);
-  // Patch the reply state on the master AND every override: all instances share the
-  // same ATTENDEE set, and a series-level reply must be consistent everywhere.
+  // Series replies patch the master AND every override: all instances share the same
+  // ATTENDEE set, and a series-level reply must be consistent everywhere. When the
+  // REQUEST covers only specific recurrence instances (masterless), patching is limited
+  // to the matching overrides so the rest of the series keeps its participation state.
   // SEQUENCE is deliberately left untouched — per RFC 5546 §3.2.3 a REPLY carries the
   // SEQUENCE of the REQUEST it answers (unlike organizer updates in useMutateEvent).
+  const inScope = (vevent: ICAL.Component): boolean => {
+    if (!scope) return true;
+    const key = recurrenceIdKey(vevent);
+    return key !== undefined && scope.recurrenceIds.includes(key);
+  };
+  const coveredKeys = new Set<number>();
   for (const vevent of vevents) {
+    if (!inScope(vevent)) continue;
+    const key = recurrenceIdKey(vevent);
+    if (key !== undefined) coveredKeys.add(key);
     updateAttendeePartstat(vevent, targetEmail, response);
     updateDtstamp(vevent);
   }
+
+  if (scope) {
+    // The server normally reflects a moved-occurrence REQUEST into the attendee's copy,
+    // but when the override never landed the instance is imported from the invitation so
+    // the reply still has something to attach to.
+    const missing = scope.recurrenceIds.filter((k) => !coveredKeys.has(k));
+    if (missing.length > 0) {
+      const requestComp = new ICAL.Component(parseIcsToJcal(scope.importFromIcs));
+      for (const candidate of requestComp.getAllSubcomponents('vevent')) {
+        const key = recurrenceIdKey(candidate);
+        if (key === undefined || !missing.includes(key)) continue;
+        const clone = new ICAL.Component(candidate.jCal);
+        updateAttendeePartstat(clone, targetEmail, response);
+        updateDtstamp(clone);
+        comp.addSubcomponent(clone);
+      }
+    }
+  }
+
   updateProdid(comp);
 
   return ICAL.stringify(comp.jCal);
@@ -376,10 +449,11 @@ async function patchAttendeeWithRetry(
   initial: { ics: string; etag?: string },
   targetEmail: string,
   response: InvitationResponse,
+  scope?: { recurrenceIds: number[]; importFromIcs: string },
 ): Promise<string> {
   let current = initial;
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const updatedIcs = buildUpdatedCalendarIcs(current.ics, targetEmail, response);
+    const updatedIcs = buildUpdatedCalendarIcs(current.ics, targetEmail, response, scope);
     try {
       // If-Match turns the read-modify-write into a compare-and-swap: a concurrent
       // organizer update can no longer be silently overwritten by this reply.
@@ -403,17 +477,41 @@ export async function respondToInvitation(
   targetCalendar: CalendarMeta | undefined,
   calendars?: CalendarMeta[],
 ): Promise<void> {
-  const searchCalendars = calendars ?? (targetCalendar ? [targetCalendar] : []);
-  const existing = await findExistingEvent(account, searchCalendars, invitation.uid, targetCalendar);
+  // Only the attendee's OWN calendars can hold their copy: Nextcloud's scheduling
+  // delivery never writes into shared calendars, and a UID match in one is the owner's
+  // resource — patching it would edit the organizer's (or another sharee's) event
+  // instead of sending an attendee reply.
+  const own = (c: CalendarMeta) => c.isShared !== true;
+  const searchCalendars = (calendars ?? (targetCalendar ? [targetCalendar] : [])).filter(own);
+  const scopeIds = requestRecurrenceScope(invitation.ics);
+  const scope = scopeIds ? { recurrenceIds: scopeIds, importFromIcs: invitation.ics } : undefined;
 
-  if (existing) {
-    await patchAttendeeWithRetry(account, existing.href, existing, invitation.attendeeEmail, response);
+  const search = await findExistingEvent(
+    account,
+    searchCalendars,
+    invitation.uid,
+    targetCalendar && own(targetCalendar) ? targetCalendar : undefined,
+  );
+
+  if (search.match) {
+    await patchAttendeeWithRetry(
+      account, search.match.href, search.match, invitation.attendeeEmail, response, scope,
+    );
   } else {
+    // Creation is only safe when absence is verified: a lookup that failed (transport or
+    // HTTP) leaves doubt about a copy in that calendar, and creating here would duplicate
+    // the meeting while the pending original stays behind.
+    if (search.failures > 0) {
+      throw new Error('respondToInvitation: could not verify every calendar, response not sent');
+    }
     // No copy anywhere: create one with the reply state already set. The server's iTIP
     // broker generates the REPLY to the organizer on attendee writes — this is the only
     // server-supported path (the scheduling outbox rejects client REPLY posts), and it
     // applies uniformly to accept, tentative and decline.
     if (!targetCalendar) throw new Error('respondToInvitation: no target calendar available');
+    if (!own(targetCalendar)) {
+      throw new Error('respondToInvitation: cannot file the reply copy into a shared calendar');
+    }
     const eventIcs = buildAcceptedEventIcs(invitation, response);
     const url = buildEventHref(targetCalendar, invitation.uid);
     const putRes = await davFetch(url, account, {
