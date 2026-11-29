@@ -103,7 +103,13 @@ export default function CalendarScreen() {
     (event: CalendarEvent) => { navGuard(() => router.push(`/event/${encodeURIComponent(event.uid)}`)); },
     [router, navGuard]
   );
+  // Day-level surfaces (month grid cells) mean the calendar date itself, so the editor
+  // must not re-express the seed in the event zone — the dayLevel flag carries that intent.
   const handlePressCell = useCallback(
+    (d: Date) => { navGuard(() => router.push({ pathname: '/event/new', params: { date: d.toISOString(), dayLevel: '1' } })); },
+    [router, navGuard]
+  );
+  const handlePressSlot = useCallback(
     (d: Date) => { navGuard(() => router.push({ pathname: '/event/new', params: { date: d.toISOString() } })); },
     [router, navGuard]
   );
@@ -238,7 +244,7 @@ export default function CalendarScreen() {
             commitZoom={commitZoom}
             initialScrollHour={nowHour}
             onPageChange={handleGridPageChange}
-            onPressSlot={handlePressCell}
+            onPressSlot={handlePressSlot}
             onPressEvent={handlePressGridEvent}
             onPressAllDayEvent={handlePressEventFromMonth}
             onMoveEvent={handleMoveEvent}

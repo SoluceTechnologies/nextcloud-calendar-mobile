@@ -43,6 +43,8 @@ export interface InitialValues {
 interface Props {
   calendars: CalendarMeta[];
   defaultDate?: Date;
+  /** True when creation came from a day-level surface (month cell): the seed is the calendar date itself. */
+  dayLevelSeed?: boolean;
   organizerEmail: string;
   organizerName: string;
   onSubmit: (input: CreateEventInput) => void;
@@ -59,6 +61,7 @@ type AndroidPickerStep = null | { target: 'start' | 'end'; step: 'date' | 'time'
 
 export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
   calendars, defaultDate, organizerEmail, organizerName, onSubmit,
+  dayLevelSeed = false,
   initialValues, disableCalendarChange = false, account,
 }: Props, ref) {
   const theme = useTheme();
@@ -100,8 +103,8 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
   // month grid) means the calendar date itself: converting it could shift the event to
   // the adjacent day, so the digits are kept as tapped.
   const initialStart = initialValues?.dtstart ?? defaultDate ?? new Date();
-  const isDayLevelSeed = !initialValues?.dtstart
-    && initialStart.getHours() === 0 && initialStart.getMinutes() === 0 && initialStart.getSeconds() === 0;
+  // Day-level taps carry an explicit flag — a midnight timed slot keeps full conversion.
+  const isDayLevelSeed = !initialValues?.dtstart && dayLevelSeed;
   const seedWall = (d: Date) => (isDayLevelSeed ? d : asWallDate(d));
   const [dtstart, setDtstart] = useState(() => seedWall(initialStart));
   const [dtend, setDtend] = useState(() =>

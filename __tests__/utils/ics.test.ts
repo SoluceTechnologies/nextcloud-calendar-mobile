@@ -481,6 +481,28 @@ END:VEVENT`;
 
     expect(out.match(/BEGIN:VTIMEZONE/g)).toHaveLength(1);
   });
+
+  it('merges a timezone only once when the override carries duplicate definitions', () => {
+    const masterWithVtz = wrap(vtz('Europe/Paris'), master);
+    const vtzBlock = vtz('America/New_York').split('\r\n');
+    // a malformed-but-possible input: the override ICS repeats the same VTIMEZONE
+    const foreignOverride = buildExceptionIcs({
+      ...base,
+      uid: 'weekly-1',
+      summary: 'Moved to NY',
+      timezone: 'America/New_York',
+      recurrenceId: new Date('2026-08-26T12:00:00Z'),
+      recurrenceIdTzid: 'Europe/Paris',
+      dtstart: new Date('2026-08-26T14:00:00Z'),
+      dtend: new Date('2026-08-26T15:00:00Z'),
+      calendarLines: vtzBlock,
+    });
+
+    const out = upsertOverride(masterWithVtz, foreignOverride);
+
+    expect(out.match(/TZID:America\/New_York\r/g)?.length).toBe(1);
+    expect(out.match(/BEGIN:VTIMEZONE/g)).toHaveLength(2);
+  });
 });
 
 describe('buildExceptionIcs', () => {

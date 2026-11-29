@@ -15,7 +15,7 @@ import { goBackOrHome } from '@/utils/navigationGuard';
 import type { CreateEventInput } from '@/types';
 
 export default function NewEventScreen() {
-  const { date } = useLocalSearchParams<{ date?: string }>();
+  const { dayLevel,  date } = useLocalSearchParams<{ date?: string; dayLevel?: string }>();
   const router = useRouter();
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -74,6 +74,7 @@ export default function NewEventScreen() {
           ref={formRef}
           calendars={calendars}
           defaultDate={defaultDate}
+          dayLevelSeed={dayLevel === '1'}
           organizerEmail={organizerEmail}
           organizerName={organizerName}
           onSubmit={handleSubmit}
