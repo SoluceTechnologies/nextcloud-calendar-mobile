@@ -15,7 +15,7 @@ import { getNativePickerLocale } from '@/utils/i18n';
 import { AlertPicker } from './AlertPicker';
 import { RecurrencePicker } from './RecurrencePicker';
 import { TimezonePicker } from './TimezonePicker';
-import { isValidTimeZone, resolveAccountTimezone, wallDateToUtc, zonedUtcToWallDate } from '@/utils/timezone';
+import { wallSeedDate, isValidTimeZone, resolveAccountTimezone, wallDateToUtc, zonedUtcToWallDate } from '@/utils/timezone';
 import { Stack, Typography, TextField, DateField, Chip, Toggle, Select } from '@/ui/components';
 import type { SelectOption } from '@/ui/components';
 import type { CalendarMeta, Attendee, CreateEventInput, RecurrenceRule, TalkRoomType, Account, EventTransp, EventStatus } from '@/types';
@@ -105,7 +105,8 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
   const initialStart = initialValues?.dtstart ?? defaultDate ?? new Date();
   // Day-level taps carry an explicit flag — a midnight timed slot keeps full conversion.
   const isDayLevelSeed = !initialValues?.dtstart && dayLevelSeed;
-  const seedWall = (d: Date) => (isDayLevelSeed ? d : asWallDate(d));
+  const seedWall = (d: Date) =>
+    wallSeedDate(d, initialTimezone, isDayLevelSeed || !!initialValues?.allDay);
   const [dtstart, setDtstart] = useState(() => seedWall(initialStart));
   const [dtend, setDtend] = useState(() =>
     initialValues?.dtend

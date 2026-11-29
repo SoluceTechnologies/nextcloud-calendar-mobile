@@ -57,6 +57,17 @@ export function zonedUtcToWallDate(instant: Date, tz: string): Date {
 }
 
 /**
+ * Wall-clock seed for a freshly tapped slot or an edited event. When the digits are
+ * already wall digits — a day-level tap (month grid, agenda date) or an all-day event —
+ * they are kept as tapped. A timed grid slot is a device-zone instant and is re-expressed
+ * as wall time in the event zone, so the event lands inside the tapped slot even when
+ * device and event zones differ.
+ */
+export function wallSeedDate(seed: Date, timezone: string, alreadyWallDigits: boolean): Date {
+    return alreadyWallDigits ? seed : zonedUtcToWallDate(seed, timezone);
+}
+
+/**
  * Inverse of zonedUtcToWallDate: interprets the device-local wall components of
  * `wall` as a wall time in `tz` and returns the corresponding instant.
  */

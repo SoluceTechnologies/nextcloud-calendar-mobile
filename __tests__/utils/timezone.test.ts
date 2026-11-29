@@ -1,6 +1,6 @@
 import {
   zonedWallTimeToUtc, getTimezoneOffsetMinutes,
-  zonedUtcToWallDate, wallDateToUtc, resolveAccountTimezone,
+  zonedUtcToWallDate, wallDateToUtc, resolveAccountTimezone, wallSeedDate,
 } from '@/utils/timezone';
 import { buildIcs } from '@/utils/ics';
 import { parseIcsItem } from '@/utils/caldav-parse';
@@ -150,5 +150,40 @@ describe('round-trip: write then read', () => {
     for (let i = 1; i < occ.length; i++) {
       expect(occ[i].dtstart.getTime() - occ[i - 1].dtstart.getTime()).toBe(7 * 86_400_000);
     }
+  });
+});
+
+describe('wallSeedDate (tapped-slot seeds)', () => {
+  it('keeps the chosen calendar date for day-level taps across differing zones', () => {
+    // Month-grid tap on July 1st: the digits ARE the chosen date — converting them
+    // into another zone would shift the event to the adjacent day.
+    const seed = new Date(2026, 6, 1, 0, 0, 0); // device-local midnight, July 1st
+    const out = wallSeedDate(seed, 'America/New_York', true);
+    expect([out.getFullYear(), out.getMonth(), out.getDate()]).toEqual([2026, 6, 1]);
+    expect(out.getTime()).toBe(seed.getTime());
+  });
+
+  it('keeps the chosen instant for midnight timed-grid taps', () => {
+    // Grid tap at 00:00 in the device zone (Europe/Paris summer = UTC+2): the instant
+    // is 22:00Z the day before. Re-expressed in the event zone it must still be the
+    // same instant — even though its wall digits are no longer midnight.
+    const seed = new Date('2026-06-30T22:00:00Z'); // 2026-07-01T00:00 in Europe/Paris
+    const out = wallSeedDate(seed, 'America/New_York', false);
+    expect(wallDateToUtc(out, 'America/New_York').getTime()).toBe(seed.getTime());
+    // 22:00Z is 18:00 in New York (EDT) — the digits moved off midnight, proving
+    // the conversion ran rather than being mistaken for a day-level seed.
+    expect(out.getHours()).toBe(18);
+  });
+
+  it('keeps the chosen instant when device and event zones coincide', () => {
+    const seed = new Date('2026-08-01T09:30:00Z');
+    const out = wallSeedDate(seed, 'Europe/Berlin', false);
+    expect(wallDateToUtc(out, 'Europe/Berlin').getTime()).toBe(seed.getTime());
+  });
+
+  it('keeps digits untouched for all-day events regardless of zone', () => {
+    const seed = new Date(2026, 6, 1, 0, 0, 0);
+    const out = wallSeedDate(seed, 'Asia/Tokyo', true);
+    expect(out.getTime()).toBe(seed.getTime());
   });
 });
