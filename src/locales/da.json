@@ -217,7 +217,9 @@
     "participationTentative": "Du deltager måske",
     "participationDeclined": "Du har afvist",
     "participationNeedsAction": "Afventer svar",
-    "myParticipation": "Min deltagelse"
+    "myParticipation": "Min deltagelse",
+    "invitationBadge": "Invitation",
+    "invitationFrom": "Invitation fra {{name}}"
   },
   "import": {
     "title": "Importér begivenhed",

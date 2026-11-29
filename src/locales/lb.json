@@ -217,7 +217,9 @@
     "participationTentative": "Du hues vläicht zougesot",
     "participationDeclined": "Du hues ofgelehnt",
     "participationNeedsAction": "Äntwert am Gaang",
-    "myParticipation": "Meng Participatioun"
+    "myParticipation": "Meng Participatioun",
+    "invitationBadge": "Invitatioun",
+    "invitationFrom": "Invitatioun vun {{name}}"
   },
   "import": {
     "title": "Evenement importéieren",
