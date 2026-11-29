@@ -1,0 +1,104 @@
+appId: com.soluce.nextcloud-calendar
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: calendar-fab-new
+    timeout: 30000
+- runFlow: ios-week.yaml
+- extendedWaitUntil:
+    visible: "Design review.*"
+    timeout: 90000
+- takeScreenshot: week
+
+- tapOn: Month
+- waitForAnimationToEnd
+- takeScreenshot: month
+
+- tapOn: Agenda
+- waitForAnimationToEnd
+- takeScreenshot: agenda
+
+- runFlow: ios-week.yaml
+- tapOn:
+    point: 7%,9%
+- extendedWaitUntil:
+    visible: Tasks
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: drawer
+- tapOn:
+    point: 90%,50%
+- waitForAnimationToEnd
+
+- tapOn: "Design review.*"
+- extendedWaitUntil:
+    visible:
+      id: event-detail-join
+    timeout: 15000
+- takeScreenshot: event
+
+- stopApp
+- launchApp
+- runFlow: ios-week.yaml
+- tapOn: "Quarterly report review.*"
+- extendedWaitUntil:
+    visible: Attachments
+    timeout: 15000
+- takeScreenshot: event-attachment
+
+- stopApp
+- launchApp
+- tapOn:
+    id: calendar-fab-new
+- extendedWaitUntil:
+    visible:
+      id: event-form-title
+    timeout: 10000
+- tapOn:
+    text: New Event
+    optional: true
+- takeScreenshot: new-event
+
+- stopApp
+- launchApp
+- tapOn: Search
+- tapOn:
+    id: search-input
+- inputText: review
+- extendedWaitUntil:
+    visible:
+      id: result-event-demo-design-review
+    timeout: 15000
+- pressKey: Enter
+- takeScreenshot: search
+
+- tapOn: Settings
+- extendedWaitUntil:
+    visible:
+      id: settings-appearance
+    timeout: 10000
+- takeScreenshot: settings
+
+- tapOn:
+    id: settings-appearance
+- tapOn:
+    id: settings-theme-dark
+- stopApp
+- launchApp
+- runFlow: ios-week.yaml
+- takeScreenshot: week-dark
+- tapOn: "Design review.*"
+- extendedWaitUntil:
+    visible:
+      id: event-detail-join
+    timeout: 15000
+- takeScreenshot: event-dark
+
+- stopApp
+- launchApp
+- tapOn: Settings
+- tapOn:
+    id: settings-appearance
+- tapOn:
+    id: settings-theme-system

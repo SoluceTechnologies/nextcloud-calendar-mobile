@@ -15,6 +15,53 @@ demo:
 demo-stop:
     docker rm -f ncm-demo
 
+demo-shots-ios:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    device="README iPhone 17 Pro"
+    app=$(ls -td "$HOME"/Library/Developer/Xcode/DerivedData/NextcloudCalendar-*/Build/Products/Release-iphonesimulator/NextcloudCalendar.app 2>/dev/null | head -1)
+    [ -n "$app" ] || { echo 'No iOS Release build: npx expo run:ios --configuration Release' >&2; exit 1; }
+    udid=$(xcrun simctl list devices | grep -F "$device (" | grep -oE '[0-9A-F-]{36}' | head -1 || true)
+    if [ -z "$udid" ]; then
+      udid=$(xcrun simctl create "$device" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro com.apple.CoreSimulator.SimRuntime.iOS-26-0)
+      xcrun simctl bootstatus "$udid" -b >/dev/null
+      xcrun simctl spawn "$udid" defaults write -g AppleLanguages -array en-GB
+      xcrun simctl spawn "$udid" defaults write -g AppleLocale -string en_GB
+      xcrun simctl shutdown "$udid"
+    fi
+    xcrun simctl bootstatus "$udid" -b >/dev/null
+    xcrun simctl get_app_container "$udid" com.soluce.nextcloud-calendar >/dev/null 2>&1 || xcrun simctl install "$udid" "$app"
+    trap 'xcrun simctl status_bar "$udid" clear' EXIT
+    xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+    captures=$(mktemp -d)
+    maestro --device "$udid" test --test-output-dir "$captures" -e DEMO_URL="$DEMO_URL" -e DEMO_USER="$DEMO_USER" -e DEMO_PASSWORD="$DEMO_PASSWORD" scripts/demo/maestro/ios.yaml
+    find "$captures" -name '*.png' ! -name 'screenshot-*' | while read -r capture; do
+      sips --resampleWidth 690 "$capture" --out ".github/assets/$(basename "$capture")" >/dev/null
+      echo ".github/assets/$(basename "$capture")"
+    done
+
+demo-shots-android:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    apk=android/app/build/outputs/apk/release/app-release.apk
+    [ -f "$apk" ] || { echo "No release APK at $apk: just e2e-build" >&2; exit 1; }
+    adb wait-for-device
+    adb install -r "$apk" >/dev/null
+    system_ui_demo() { adb shell am broadcast -a com.android.systemui.demo -e command "$@" >/dev/null; }
+    adb shell settings put global sysui_demo_allowed 1
+    system_ui_demo enter
+    system_ui_demo clock -e hhmm 0941
+    system_ui_demo battery -e level 100 -e plugged false
+    system_ui_demo network -e wifi show -e level 4 -e mobile hide
+    system_ui_demo notifications -e visible false
+    trap 'system_ui_demo exit' EXIT
+    captures=$(mktemp -d)
+    maestro --device "$(adb get-serialno)" test --test-output-dir "$captures" -e DEMO_USER="$DEMO_USER" -e DEMO_PASSWORD="$DEMO_PASSWORD" scripts/demo/maestro/android.yaml
+    find "$captures" -name '*.png' ! -name 'screenshot-*' | while read -r capture; do
+      sips --resampleWidth 690 "$capture" --out ".github/assets/$(basename "$capture")" >/dev/null
+      echo ".github/assets/$(basename "$capture")"
+    done
+
 seed *args:
     bash ./scripts/seed-nextcloud.sh "$@"
 

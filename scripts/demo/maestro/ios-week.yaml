@@ -1,0 +1,16 @@
+appId: com.soluce.nextcloud-calendar
+---
+- tapOn: Week
+- tapOn: Today
+- repeat:
+    times: 3
+    commands:
+      - swipe:
+          start: 5%, 30%
+          end: 5%, 95%
+          duration: 300
+- swipe:
+    start: 5%, 85%
+    end: 5%, 37%
+    duration: 2500
+- waitForAnimationToEnd
