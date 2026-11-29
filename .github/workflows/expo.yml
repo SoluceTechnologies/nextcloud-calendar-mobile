@@ -67,6 +67,49 @@ jobs:
       - name: Build AAB on the runner
         run: eas build --local --profile production --platform android --non-interactive --output ./app-release.aab
 
+      - name: Submit AAB to Google Play
+        run: eas submit --profile production --platform android --non-interactive --path ./app-release.aab
+
+  apk:
+    name: Android APK build (${{ inputs.version }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "lts/*"
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Setup Expo & EAS
+        uses: expo/expo-github-action@c7b66a9c327a43a8fa7c0158e7f30d6040d2481e # v8.2.1
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+          packager: npm
+
+      - name: Use JDK 17 and free runner disk space
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost
+          df -h /
+
+      - name: Strip tracked native dirs so EAS runs a managed prebuild
+        run: rm -rf android ios
+
       - name: Build APK on the runner
         run: eas build --local --profile apk --platform android --non-interactive --output "./NextcloudCalendar-v${{ inputs.version }}.apk"
 
@@ -75,9 +118,6 @@ jobs:
         with:
           name: android-apk
           path: ./NextcloudCalendar-v${{ inputs.version }}.apk
-
-      - name: Submit AAB to Google Play
-        run: eas submit --profile production --platform android --non-interactive --path ./app-release.aab
 
   ios:
     name: iOS build & submit (${{ inputs.version }})

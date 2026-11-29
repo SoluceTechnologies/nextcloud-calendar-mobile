@@ -1,0 +1,29 @@
+appId: com.soluce.nextcloudcalendar
+---
+- runFlow: ../../../e2e/maestro/shared/reset.yaml
+- runFlow:
+    file: ../../../e2e/maestro/shared/login.yaml
+    env:
+      NC_URL: http://10.0.2.2:8080
+      NC_USER: ${DEMO_USER}
+      NC_PASS: ${DEMO_PASSWORD}
+- tapOn:
+    id: tab-settings
+- tapOn:
+    id: settings-calendar
+- tapOn: Monday
+- tapOn: 24-hour
+- tapOn:
+    id: tab-calendar
+- runFlow: android-week.yaml
+- extendedWaitUntil:
+    visible: "Design review.*"
+    timeout: 90000
+- takeScreenshot: android-week
+
+- tapOn: "Design review.*"
+- extendedWaitUntil:
+    visible:
+      id: event-detail-join
+    timeout: 15000
+- takeScreenshot: android-event

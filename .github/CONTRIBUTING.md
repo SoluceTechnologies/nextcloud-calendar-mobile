@@ -422,6 +422,26 @@ maestro test e2e/maestro/event/create-timed.yaml -e TITLE='E2E test'
 
 ---
 
+## Demo data and README captures
+
+The README banner, screenshots and GIFs come from a local Nextcloud with fictional data.
+
+```bash
+just demo                  # Nextcloud in Docker on :8080, seeded with the demo week (alex / Demo-Calendar-2026); run again to reset
+just demo-shots-ios        # 11 iOS screenshots into .github/assets (Maestro, "README iPhone 17 Pro" simulator)
+just demo-shots-android    # android-week and android-event (Maestro, booted emulator, release APK from just e2e-build)
+just demo-gif <mp4> <name> # recording → .github/assets/<name>.gif, fails above 2 MB
+just demo-banner           # scripts/demo/banner.html → .github/assets/banner.png (headless Chrome)
+just demo-stop             # remove the server
+```
+
+- iOS needs a Release build (`npx expo run:ios --configuration Release`). `just demo-shots-ios` creates the simulator and installs the build the first time; sign in to `http://localhost:8080` once by hand, Maestro cannot move focus between the setup fields on iOS.
+- `android-widgets.png` is manual: month widget on the home screen, Android demo mode for the 09:41 status bar, `adb exec-out screencap -p`, then `sips --resampleWidth 690`.
+- GIFs are recorded with `xcrun simctl io <udid> recordVideo` while you drive the gestures. Start scrolls on the hour rail: a swipe that starts on an event moves it. Cut pauses with ffmpeg before `just demo-gif`, and run `just demo` afterwards: it rewrites every demo event, so the app picks the original times back up on its next sync.
+- Data, dates and people live in `scripts/demo/seed.ts`, dated from the Monday of the current week.
+
+---
+
 ## Reporting issues
 
 1. **Search existing issues** first to avoid duplicates.
