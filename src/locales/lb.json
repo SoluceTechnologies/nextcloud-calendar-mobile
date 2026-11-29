@@ -12,7 +12,8 @@
     "errorServer": "De Server ass momentan net erreechbar. Probéier et wgl. méi spéit nach eng Kéier.",
     "errorRateLimited": "Ze vill Ufroen. Waart wgl. e Moment a probéier et nach eng Kéier.",
     "errorRateLimitedRetry": "Ze vill Ufroen. Probéier et wgl. a(n) {{seconds}} s nach eng Kéier.",
-    "back": "Zeréck"
+    "back": "Zeréck",
+    "retry": "Nachémol probéieren"
   },
   "tabs": {
     "calendar": "Kalenner",
@@ -85,7 +86,8 @@
     "calendarVisibility": "{{name}} uweisen",
     "importIcs": ".ics-Fichier importéieren",
     "workweek": "Aarbechtswoch",
-    "showCompletedTasks": "Ofgeschloss Aufgabe weisen"
+    "showCompletedTasks": "Ofgeschloss Aufgabe weisen",
+    "drawerTrash": "Rezent geläscht"
   },
   "task": {
     "pending": "Aufgab",
@@ -479,5 +481,22 @@
     "offlineNote": "Offline — et ginn nëmme lokal Resultater ugewisen",
     "serverFailed": "De Server konnt net erreecht ginn — et ginn nëmme lokal Resultater ugewisen",
     "openFailed": "Dëst Evenement konnt net opgemaach ginn"
+  },
+  "trashbin": {
+    "title": "Rezent geläscht",
+    "sectionTitle": "Rezent geläscht",
+    "empty": "Keng geläschten Elementer",
+    "unavailable": "D'Poubelle ass op dësem Server net disponibel",
+    "errorLoad": "Poubelle konnt net geluede ginn",
+    "errorRestore": "Element konnt net restauréiert ginn",
+    "errorDelete": "Element konnt net geläscht ginn",
+    "restore": "Restauréieren",
+    "deletePermanently": "Endgülteg läschen",
+    "confirmDeleteTitle": "Endgülteg läschen?",
+    "confirmDeleteMsg": "\"{{title}}\" gëtt definitiv geläscht.",
+    "untitled": "Ouni Titel",
+    "deletedAtLabel": "Geläscht",
+    "refresh": "Aktualiséieren",
+    "hint": "Geläschte Evenementer a Aufgabe kënnen hei restauréiert ginn, bis de Server opraimt."
   }
 }

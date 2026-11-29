@@ -12,7 +12,8 @@
     "errorServer": "De server is tijdelijk niet beschikbaar. Probeer het later opnieuw.",
     "errorRateLimited": "Te veel verzoeken. Wacht even en probeer het opnieuw.",
     "errorRateLimitedRetry": "Te veel verzoeken. Probeer het opnieuw over {{seconds}}s.",
-    "back": "Terug"
+    "back": "Terug",
+    "retry": "Opnieuw proberen"
   },
   "tabs": {
     "calendar": "Agenda",
@@ -85,7 +86,8 @@
     "calendarNotifications": "Meldingen van {{name}}",
     "calendarVisibility": "{{name}} tonen",
     "importIcs": ".ics-bestand importeren",
-    "showCompletedTasks": "Voltooide taken weergeven"
+    "showCompletedTasks": "Voltooide taken weergeven",
+    "drawerTrash": "Recent verwijderd"
   },
   "task": {
     "pending": "Taak",
@@ -479,5 +481,22 @@
     "offlineNote": "Offline — alleen lokale resultaten",
     "serverFailed": "Server niet bereikbaar — alleen lokale resultaten",
     "openFailed": "Kan deze afspraak niet openen"
+  },
+  "trashbin": {
+    "title": "Recent verwijderd",
+    "sectionTitle": "Verwijderde afspraken & taken",
+    "empty": "Prullenbak is leeg",
+    "unavailable": "Prullenbak is niet beschikbaar op deze server",
+    "errorLoad": "Kon prullenbak niet laden",
+    "errorRestore": "Kon item niet herstellen",
+    "errorDelete": "Kon item niet verwijderen",
+    "restore": "Herstellen",
+    "deletePermanently": "Definitief verwijderen",
+    "confirmDeleteTitle": "Definitief verwijderen?",
+    "confirmDeleteMsg": "\"{{title}}\" wordt definitief verwijderd.",
+    "untitled": "Zonder titel",
+    "deletedAtLabel": "Verwijderd op {{date}}",
+    "refresh": "Vernieuwen",
+    "hint": "Items worden hersteld naar hun oorspronkelijke agenda."
   }
 }

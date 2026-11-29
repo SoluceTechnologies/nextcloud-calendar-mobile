@@ -237,6 +237,40 @@ describe('syncVisibleRange — throttle', () => {
     expect(mockSyncCollection).toHaveBeenCalledTimes(1);
   });
 
+  it('force bypasses the minimum interval', async () => {
+    const { db } = makeDb();
+    mockGetDb.mockReturnValue(db);
+
+    await syncVisibleRange(account, [calendar], start, end);
+    await syncVisibleRange(account, [calendar], start, end, true, true);
+
+    expect(mockSyncCollection).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps force alive when a routine sync displaces a queued force sync', async () => {
+    const { db } = makeDb();
+    mockGetDb.mockReturnValue(db);
+
+    let releaseFirst!: () => void;
+    const gate = new Promise<{ changed: never[]; deleted: never[]; newToken: string; reset: boolean }>(
+      (res) => { releaseFirst = () => res({ changed: [], deleted: [], newToken: 't2', reset: false }); },
+    );
+    mockSyncCollection.mockImplementationOnce(() => gate);
+
+    const first = syncVisibleRange(account, [calendar], start, end);
+    await flushMicrotasks();
+    const forceSync = syncVisibleRange(account, [calendar], start, end, true, true);
+    await flushMicrotasks();
+    const routine = syncVisibleRange(account, [calendar], start, end);
+    await flushMicrotasks();
+    releaseFirst();
+    await Promise.all([first, forceSync, routine]);
+
+    // Without force surviving the displacement, the routine sync would be throttled
+    // (the first delta completed moments before) and syncCollection would run only once.
+    expect(mockSyncCollection).toHaveBeenCalledTimes(2);
+  });
+
   it('allows a new sync after the interval elapsed', async () => {
     const { db } = makeDb();
     mockGetDb.mockReturnValue(db);

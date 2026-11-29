@@ -12,7 +12,8 @@
     "errorServer": "Il server è temporaneamente non disponibile. Riprova più tardi.",
     "errorRateLimited": "Troppe richieste. Attendi un momento e riprova.",
     "errorRateLimitedRetry": "Troppe richieste. Riprova tra {{seconds}} s.",
-    "back": "Indietro"
+    "back": "Indietro",
+    "retry": "Riprova"
   },
   "tabs": {
     "calendar": "Calendario",
@@ -85,7 +86,8 @@
     "calendarNotifications": "Notifiche di {{name}}",
     "calendarVisibility": "Mostra {{name}}",
     "importIcs": "Importa file .ics",
-    "showCompletedTasks": "Mostra attività completate"
+    "showCompletedTasks": "Mostra attività completate",
+    "drawerTrash": "Eliminati di recente"
   },
   "task": {
     "pending": "Attività",
@@ -479,5 +481,22 @@
     "offlineNote": "Offline — vengono mostrati solo i risultati locali",
     "serverFailed": "Impossibile raggiungere il server — vengono mostrati solo i risultati locali",
     "openFailed": "Impossibile aprire questo evento"
+  },
+  "trashbin": {
+    "title": "Eliminati di recente",
+    "sectionTitle": "Eventi e attività eliminati",
+    "empty": "Il cestino è vuoto",
+    "unavailable": "Il cestino non è disponibile su questo server",
+    "errorLoad": "Impossibile caricare il cestino",
+    "errorRestore": "Impossibile ripristinare questo elemento",
+    "errorDelete": "Impossibile eliminare questo elemento",
+    "restore": "Ripristina",
+    "deletePermanently": "Elimina definitivamente",
+    "confirmDeleteTitle": "Eliminare definitivamente?",
+    "confirmDeleteMsg": "«{{title}}» sarà eliminato definitivamente.",
+    "untitled": "Senza titolo",
+    "deletedAtLabel": "Eliminato il {{date}}",
+    "refresh": "Aggiorna",
+    "hint": "Gli elementi vengono ripristinati nel calendario originale."
   }
 }

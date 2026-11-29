@@ -12,7 +12,8 @@
     "errorServer": "Lo servidor es temporàriament indisponible. Tornatz ensajar mai tard.",
     "errorRateLimited": "Tròp de requèstas. Esperatz un moment e tornatz ensajar.",
     "errorRateLimitedRetry": "Tròp de requèstas. Tornatz ensajar qu’aquí {{seconds}}s.",
-    "back": "Tornar"
+    "back": "Tornar",
+    "retry": "Tornar ensajar"
   },
   "tabs": {
     "calendar": "Calendari",
@@ -85,7 +86,8 @@
     "calendarNotifications": "Notificacions per {{name}}",
     "calendarVisibility": "Afichar {{name}}",
     "importIcs": "Importar un fichièr .ics",
-    "showCompletedTasks": "Mostrar los prètzfets acabats"
+    "showCompletedTasks": "Mostrar los prètzfets acabats",
+    "drawerTrash": "Suprimits recentament"
   },
   "task": {
     "pending": "Prètzfet",
@@ -458,5 +460,22 @@
     "offlineNote": "Fòra linha — resultats locals solament",
     "serverFailed": "Servidor injonhible — resultats locals solament",
     "openFailed": "Impossible de dobrir aqueste eveniment"
+  },
+  "trashbin": {
+    "title": "Suprimits recentament",
+    "sectionTitle": "Eveniments e prèctefacas suprimits",
+    "empty": "L'escobilhièr es void",
+    "unavailable": "L'escobilhièr es pas disponible sus aqueste servidor",
+    "errorLoad": "Impossible de cargar l'escobilhièr",
+    "errorRestore": "Impossible de restablir aqueste element",
+    "errorDelete": "Impossible de suprimir aqueste element",
+    "restore": "Restablir",
+    "deletePermanently": "Suprimir definitivament",
+    "confirmDeleteTitle": "Suprimir definitivament ?",
+    "confirmDeleteMsg": "« {{title}} » serà suprimit definitivament.",
+    "untitled": "Sens títol",
+    "deletedAtLabel": "Suprimit lo {{date}}",
+    "refresh": "Actualizar",
+    "hint": "Los elements son restablits dins lor calendièr d'origina."
   }
 }

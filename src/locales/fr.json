@@ -12,7 +12,8 @@
     "errorServer": "Le serveur est temporairement indisponible. Réessayez plus tard.",
     "errorRateLimited": "Trop de requêtes. Patientez un instant puis réessayez.",
     "errorRateLimitedRetry": "Trop de requêtes. Réessayez dans {{seconds}} s.",
-    "back": "Retour"
+    "back": "Retour",
+    "retry": "Réessayer"
   },
   "tabs": {
     "calendar": "Calendrier",
@@ -85,7 +86,8 @@
     "calendarNotifications": "Notifications de {{name}}",
     "calendarVisibility": "Afficher {{name}}",
     "importIcs": "Importer un fichier .ics",
-    "showCompletedTasks": "Afficher les tâches terminées"
+    "showCompletedTasks": "Afficher les tâches terminées",
+    "drawerTrash": "Supprimés récemment"
   },
   "task": {
     "pending": "Tâche",
@@ -479,5 +481,22 @@
     "offlineNote": "Hors ligne — résultats locaux uniquement",
     "serverFailed": "Serveur injoignable — résultats locaux uniquement",
     "openFailed": "Impossible d'ouvrir cet événement"
+  },
+  "trashbin": {
+    "title": "Supprimés récemment",
+    "sectionTitle": "Événements et tâches supprimés",
+    "empty": "La corbeille est vide",
+    "unavailable": "La corbeille n'est pas disponible sur ce serveur",
+    "errorLoad": "Impossible de charger la corbeille",
+    "errorRestore": "Impossible de restaurer cet élément",
+    "errorDelete": "Impossible de supprimer cet élément",
+    "restore": "Restaurer",
+    "deletePermanently": "Supprimer définitivement",
+    "confirmDeleteTitle": "Supprimer définitivement ?",
+    "confirmDeleteMsg": "« {{title}} » sera supprimé définitivement.",
+    "untitled": "Sans titre",
+    "deletedAtLabel": "Supprimé le {{date}}",
+    "refresh": "Actualiser",
+    "hint": "Les éléments sont restaurés dans leur calendrier d'origine."
   }
 }

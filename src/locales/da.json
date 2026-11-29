@@ -12,7 +12,8 @@
     "errorServer": "Serveren er midlertidigt utilgængelig. Prøv igen senere.",
     "errorRateLimited": "For mange forespørgsler. Vent et øjeblik, og prøv igen.",
     "errorRateLimitedRetry": "For mange forespørgsler. Prøv igen om {{seconds}} s.",
-    "back": "Tilbage"
+    "back": "Tilbage",
+    "retry": "Prøv igen"
   },
   "tabs": {
     "calendar": "Kalender",
@@ -85,7 +86,8 @@
     "calendarVisibility": "Vis {{name}}",
     "importIcs": "Importér .ics-fil",
     "workweek": "Arbejdsuge",
-    "showCompletedTasks": "Vis fuldførte opgaver"
+    "showCompletedTasks": "Vis fuldførte opgaver",
+    "drawerTrash": "Senest slettede"
   },
   "task": {
     "pending": "Opgave",
@@ -479,5 +481,22 @@
     "offlineNote": "Offline – viser kun lokale resultater",
     "serverFailed": "Der kunne ikke oprettes forbindelse til serveren – viser kun lokale resultater",
     "openFailed": "Begivenheden kunne ikke åbnes"
+  },
+  "trashbin": {
+    "title": "Senest slettede",
+    "sectionTitle": "Senest slettede",
+    "empty": "Ingen slettede elementer",
+    "unavailable": "Papirkurven er ikke tilgængelig på denne server",
+    "errorLoad": "Kunne ikke indlæse papirkurven",
+    "errorRestore": "Kunne ikke gendanne elementet",
+    "errorDelete": "Kunne ikke slette elementet",
+    "restore": "Gendan",
+    "deletePermanently": "Slet permanent",
+    "confirmDeleteTitle": "Slet permanent?",
+    "confirmDeleteMsg": "\"{{title}}\" slettes permanent.",
+    "untitled": "Uden titel",
+    "deletedAtLabel": "Slettet",
+    "refresh": "Opdater",
+    "hint": "Slettede begivenheder og opgaver kan gendannes her, indtil serveren rydder op."
   }
 }
