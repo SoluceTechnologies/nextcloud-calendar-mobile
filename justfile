@@ -62,6 +62,16 @@ demo-shots-android:
       echo ".github/assets/$(basename "$capture")"
     done
 
+demo-gif input name:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    frames=$(mktemp -d)
+    ffmpeg -loglevel error -i "{{input}}" -vf "fps=20,scale=400:-1:flags=lanczos" "$frames/frame%04d.png"
+    gifski --quiet --width 400 --quality 80 --fps 20 -o ".github/assets/{{name}}.gif" "$frames"/frame*.png
+    size=$(stat -f%z ".github/assets/{{name}}.gif")
+    echo ".github/assets/{{name}}.gif: $size bytes"
+    [ "$size" -le 2097152 ] || { echo "Over 2 MB: trim the recording or lower the fps" >&2; exit 1; }
+
 seed *args:
     bash ./scripts/seed-nextcloud.sh "$@"
 
