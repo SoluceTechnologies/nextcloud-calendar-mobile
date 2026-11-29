@@ -67,18 +67,13 @@ export function wallDateToUtc(wall: Date, tz: string): Date {
     tz,
   );
 }
-/**
- * Wall digits of a device-local wall Date as a UTC timestamp: the digits are tz-agnostic
- * numbers, so arithmetic on this value never picks up the DEVICE zone's own DST jumps.
- */
-function wallDigitMs(d: Date): number {
-  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds());
-}
-
-/** Inverse of wallDigitMs: a device-local wall Date carrying the given digits. */
-function wallDigitsToLocalDate(digitMs: number): Date {
-  const u = new Date(digitMs);
-  return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate(), u.getUTCHours(), u.getUTCMinutes(), u.getUTCSeconds());
+/** Wall-clock digits of `instant` in `tz` as a UTC timestamp — pure digits, no device zone involved. */
+function zonedWallDigitMs(instant: Date, tz: string): number {
+  const parts = offsetFormatter(tz).formatToParts(instant);
+  const g = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? '0');
+  let hour = g('hour');
+  if (hour === 24) hour = 0;
+  return Date.UTC(g('year'), g('month') - 1, g('day'), hour, g('minute'), g('second'));
 }
 
 /**
@@ -88,13 +83,20 @@ function wallDigitsToLocalDate(digitMs: number): Date {
  * occurrence's own season — a fixed UTC delta would drift across divergent DST calendars.
  */
 export function shiftWallInstant(instant: Date, deltaMs: number, tz: string): Date {
-  const digits = wallDigitMs(zonedUtcToWallDate(instant, tz)) + deltaMs;
-  return wallDateToUtc(wallDigitsToLocalDate(digits), tz);
+  // Digits are read straight from Intl parts and shifted as a UTC timestamp — never
+  // through a device-local Date, whose constructor silently normalizes times that fall
+  // inside the DEVICE zone's own DST gap (e.g. 02:30 on spring-forward night).
+  const u = new Date(zonedWallDigitMs(instant, tz) + deltaMs);
+  return zonedWallTimeToUtc(
+    u.getUTCFullYear(), u.getUTCMonth() + 1, u.getUTCDate(),
+    u.getUTCHours(), u.getUTCMinutes(), u.getUTCSeconds(),
+    tz,
+  );
 }
 
 /** Wall-clock difference between two instants as seen in `tz`, immune to device-zone DST. */
 export function wallDiffMs(later: Date, earlier: Date, tz: string): number {
-  return wallDigitMs(zonedUtcToWallDate(later, tz)) - wallDigitMs(zonedUtcToWallDate(earlier, tz));
+  return zonedWallDigitMs(later, tz) - zonedWallDigitMs(earlier, tz);
 }
 
 

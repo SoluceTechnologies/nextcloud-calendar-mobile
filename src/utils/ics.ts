@@ -388,11 +388,14 @@ export function upsertOverride(masterIcs: string, overrideIcs: string): string {
             .map((m) => m[0].match(/^TZID:([^\r\n]+)/m)?.[1])
             .filter(Boolean),
     );
+    const seen = new Set(masterTzids);
     const missingVtimezones = [...overrideIcs.matchAll(/BEGIN:VTIMEZONE[\s\S]*?END:VTIMEZONE\r?\n?/g)]
         .map((m) => m[0])
         .filter((block) => {
             const tzid = block.match(/^TZID:([^\r\n]+)/m)?.[1];
-            return tzid && !masterTzids.has(tzid);
+            if (!tzid || seen.has(tzid)) return false;
+            seen.add(tzid);
+            return true;
         })
         .map((block) => block.replace(/\r?\n?$/, '\r\n'))
         .join('');

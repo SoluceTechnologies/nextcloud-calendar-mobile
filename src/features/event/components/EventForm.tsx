@@ -94,15 +94,20 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
   const [timezone, setTimezone] = useState(initialTimezone);
   const asWallDate = (d: Date) =>
     initialValues?.allDay ? d : zonedUtcToWallDate(d, initialTimezone);
-  // New events: the tapped grid slot is a device-zone instant — re-express it as wall
+  // New events: a timed grid slot is a device-zone instant — re-express it as wall
   // time in the event zone, otherwise the event lands outside the slot the user tapped
-  // whenever the two zones differ.
+  // whenever the two zones differ. A day-level tap (midnight device wall, e.g. from the
+  // month grid) means the calendar date itself: converting it could shift the event to
+  // the adjacent day, so the digits are kept as tapped.
   const initialStart = initialValues?.dtstart ?? defaultDate ?? new Date();
-  const [dtstart, setDtstart] = useState(() => asWallDate(initialStart));
+  const isDayLevelSeed = !initialValues?.dtstart
+    && initialStart.getHours() === 0 && initialStart.getMinutes() === 0 && initialStart.getSeconds() === 0;
+  const seedWall = (d: Date) => (isDayLevelSeed ? d : asWallDate(d));
+  const [dtstart, setDtstart] = useState(() => seedWall(initialStart));
   const [dtend, setDtend] = useState(() =>
     initialValues?.dtend
       ? asWallDate(initialValues.dtend)
-      : dayjs(asWallDate(initialStart)).add(1, 'hour').toDate()
+      : dayjs(seedWall(initialStart)).add(1, 'hour').toDate()
   );
   const [description, setDescription] = useState(initialValues?.description ?? '');
   const [location, setLocation] = useState(initialValues?.location ?? '');

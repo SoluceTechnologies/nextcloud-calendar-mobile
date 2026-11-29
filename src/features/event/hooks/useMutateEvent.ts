@@ -318,7 +318,7 @@ export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
       const { dtstart, dtend } = inputDates(input);
       // Wall-clock deltas are computed per branch, once the series zone is known:
       // the zone the user edited in defines what 'move to 11:00' means for the master.
-      const deltasFor = (tz: string | null) => seriesDeltas(event, dtstart, dtend, input.allDay ? null : tz);
+      const deltasFor = (tz: string | null) => seriesDeltas(event, dtstart, dtend, tz);
       const shiftsWholeSeries = event.isRecurring && scope === 'all';
       const calendarChanged = !event.isRecurring && input.calendarId !== event.calendarId;
       const targetCal = calendarChanged ? calendars.find((c) => c.id === input.calendarId) : undefined;
@@ -348,7 +348,8 @@ export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
           // Optimistic cache shift — overwritten by the server sync that follows; the
           // authoritative wall-clock shift is recomputed per branch once the series
           // master zone is read. The input zone is already enough for a close preview.
-          const { deltaStart, deltaEnd } = deltasFor(inputTimezone(input) ?? null);
+          const deviceTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+          const { deltaStart, deltaEnd } = deltasFor(input.allDay ? deviceTz : (inputTimezone(input) ?? null));
           marked = await shiftSeriesDates(account.id, base, deltaStart, deltaEnd, datesOnly ? {} : nonTemporalPatch);
         } else {
           marked = await patchByUid(account.id, event.uid, {
@@ -377,10 +378,11 @@ export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
             if (event.isRecurring) {
               const bounds = extractDtstartDtend(masterIcs);
               if (!bounds) throw new Error('Cannot read the series master to shift it');
-              const shiftTz = inputTimezone(input) ?? tz;
+              const deviceTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+              const shiftTz = input.allDay ? deviceTz : (inputTimezone(input) ?? tz);
               const { deltaStart, deltaEnd } = deltasFor(shiftTz);
               const shift = (d: Date, delta: number) =>
-                !input.allDay && shiftTz && isValidTimeZone(shiftTz)
+                shiftTz && isValidTimeZone(shiftTz)
                   ? shiftWallInstant(d, delta, shiftTz)
                   : new Date(d.getTime() + delta);
               newStart = shift(bounds.dtstart, deltaStart);
@@ -402,8 +404,13 @@ export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
               const bounds = extractDtstartDtend(masterIcs);
               if (!bounds) throw new Error('Cannot read the series master to shift it');
               uid = seriesBaseUid(event.uid);
-              const { deltaStart, deltaEnd } = deltasFor(inputTimezone(input) ?? masterTzid(masterIcs) ?? timezone);
-              masterInput = shiftedMasterInput(scheduled, bounds, deltaStart, deltaEnd, inputTimezone(input) ?? masterTzid(masterIcs) ?? timezone);
+              // All-day series shift by whole calendar days: digit-space wall math in the
+              // device zone keeps midnight-to-midnight deltas at exact 24h multiples even
+              // across the device DST transitions that would skew raw instant arithmetic.
+              const deviceTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+              const shiftTz = input.allDay ? deviceTz : (inputTimezone(input) ?? masterTzid(masterIcs) ?? timezone);
+              const { deltaStart, deltaEnd } = deltasFor(shiftTz);
+              masterInput = shiftedMasterInput(scheduled, bounds, deltaStart, deltaEnd, shiftTz);
             } else {
               try {
                 const masterIcs = await fetchEventIcs(account, event.href);
