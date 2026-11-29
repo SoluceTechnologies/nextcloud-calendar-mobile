@@ -10,6 +10,7 @@ default:
 
 demo:
     bash ./scripts/demo/server.sh
+    node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON ./scripts/demo/seed.ts
 
 demo-stop:
     docker rm -f ncm-demo

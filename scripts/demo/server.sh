@@ -25,6 +25,10 @@ until curl -fsS "$DEMO_URL/status.php" 2>/dev/null | grep -q '"installed":true';
   sleep 3
 done
 
+docker exec -u www-data "$container" php occ config:app:set dav rateLimitCalendarCreation --value=1000 >/dev/null
+docker exec -u www-data "$container" php occ config:app:set dav generateBirthdayCalendar --value=no >/dev/null
+curl -sS -o /dev/null -u "$DEMO_USER:$DEMO_PASSWORD" -H 'X-NC-CalDAV-No-Trashbin: 1' -X DELETE \
+  "$DEMO_URL/remote.php/dav/calendars/$DEMO_USER/contact_birthdays/"
 curl -fsS -o /dev/null -u "$DEMO_USER:$DEMO_PASSWORD" -H 'OCS-APIRequest: true' -X PUT \
   --data-urlencode key=displayname --data-urlencode 'value=Alex Morgan' \
   "$DEMO_URL/ocs/v1.php/cloud/users/$DEMO_USER"
