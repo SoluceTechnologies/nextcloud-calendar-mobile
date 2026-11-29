@@ -27,6 +27,17 @@ function rowKey(r: Event): string {
     return eventKey(r.accountId, r.calendarId, r.uid);
 }
 
+function batchLogged(db: { batch: (ops: never[]) => Promise<void> }, ops: never[], label: string): Promise<void> | undefined {
+    if (ops.length === 0) return undefined;
+    const t0 = Date.now();
+    return db.batch(ops).then(() => {
+        const ms = Date.now() - t0;
+        if (ms > 300 || ops.length > 50) {
+            console.warn(`[batchLogged] ${label}: ${ops.length} ops in ${ms}ms`);
+        }
+    }) as Promise<void>;
+}
+
 export function prepareCreateEvent(events: Collection<Event>, ev: CalendarEvent) {
     return events.prepareCreate((r: Event) => writeEvent(r, ev));
 }
@@ -197,7 +208,7 @@ async function syncCalendarsUncoordinated(account: Account): Promise<CalendarMet
             for (const ev of orphans) ops.push(ev.prepareMarkAsDeleted());
         }
 
-        if (ops.length > 0) await db.batch(ops);
+        await batchLogged(db, ops as never[], 'syncCalendars');
     }, 20000, 'syncCalendars');
 
     return remote;
@@ -315,7 +326,7 @@ export async function syncEvents(
             }
         }
 
-        if (ops.length > 0) await db.batch(ops);
+        await batchLogged(db, ops as never[], 'syncEvents');
     }, 30000, 'syncEvents');
 }
 
@@ -516,10 +527,12 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
     let result: SyncCollectionResult = await syncCollection(
         account, calendar, forceFull ? '' : storedToken,
     );
+    let usedEmptyToken = forceFull;
     if (result.reset) {
         result = await syncCollection(account, calendar, '');
+        usedEmptyToken = true;
     }
-    const fullSync = result.reset || forceFull || !storedToken;
+    const fullSync = usedEmptyToken || !storedToken;
 
     if (fullSync) {
         const fetched = await fetchEvents(account, calendar, horizon.start, horizon.end);
@@ -532,18 +545,35 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
                 .query(Q.where('account_id', account.id), Q.where('calendar_id', calendar.id))
                 .fetch();
             const pending = pendingKeys();
+            const remoteByKey = new Map<string, CalendarEvent>();
+            for (const ev of fetched) {
+                remoteByKey.set(eventKey(ev.accountId, ev.calendarId, ev.uid), ev);
+            }
+            const claimedKeys = new Set<string>();
             for (const r of existing) {
                 if (pending.has(rowKey(r))) continue;
-                if (r.start < endMs && r.end > startMs) {
-                    ops.push(r.prepareMarkAsDeleted());
+                const k = rowKey(r);
+                const remote = remoteByKey.get(k);
+                if (!remote || claimedKeys.has(k)) {
+                    if (r.start < endMs && r.end > startMs) {
+                        ops.push(r.prepareMarkAsDeleted());
+                    }
+                    continue;
+                }
+                claimedKeys.add(k);
+                if (!eventUnchanged(r, remote)) {
+                    ops.push(r.prepareUpdate((rec: Event) => writeEvent(rec, remote)));
                 }
             }
             for (const ev of fetched) {
-                if (pending.has(eventKey(ev.accountId, ev.calendarId, ev.uid))) continue;
-                ops.push(prepareCreateEvent(events, ev));
+                const k = eventKey(ev.accountId, ev.calendarId, ev.uid);
+                if (pending.has(k)) continue;
+                if (!claimedKeys.has(k) && remoteByKey.get(k) === ev) {
+                    ops.push(prepareCreateEvent(events, ev));
+                }
             }
             pushSyncTokenOp(ops, calendars, row, calendar, account, result.newToken, now);
-            if (ops.length > 0) await db.batch(ops);
+            await batchLogged(db, ops as never[], 'syncDelta-full');
         }, 30000, 'syncCalendarDelta');
         return;
     }
@@ -599,7 +629,7 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
         }
         pushSyncTokenOp(ops, calendars, row, calendar, account, result.newToken, now);
 
-        if (ops.length > 0) await db.batch(ops);
+        await batchLogged(db, ops as never[], 'syncDelta-incremental');
     }, 30000, 'syncCalendarDelta');
 }
 
