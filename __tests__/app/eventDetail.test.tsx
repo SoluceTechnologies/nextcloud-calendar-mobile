@@ -185,10 +185,10 @@ describe('EventDetailScreen Talk link sharing', () => {
     fireEvent.press(getByTestId('event-detail-share-talk'));
 
     expect(alertSpy).toHaveBeenCalled();
-    const buttons = alertSpy.mock.calls[0][2];
-    const mailAction = buttons.find((b: { text?: string }) => b.text === 'Send to attendees');
+    const buttons = alertSpy.mock.calls[0][2] as { text?: string; onPress?: () => void }[];
+    const mailAction = buttons.find((b) => b.text === 'Send to attendees');
     expect(mailAction).toBeTruthy();
-    mailAction.onPress();
+    mailAction!.onPress!();
     expect(linkingSpy).toHaveBeenCalledWith(
       expect.stringContaining('mailto:?bcc='),
     );
