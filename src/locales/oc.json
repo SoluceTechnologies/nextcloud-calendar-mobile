@@ -207,7 +207,12 @@
     "status": "Estat",
     "statusConfirmed": "Confirmat",
     "statusTentative": "Provisional",
-    "statusCancelled": "Anullat"
+    "statusCancelled": "Anullat",
+    "myParticipation": "Ma participacion",
+    "participationAccepted": "I anatz",
+    "participationTentative": "Benlèu que i anatz",
+    "participationDeclined": "Avètz refusat",
+    "participationNeedsAction": "Encara cap de responsa"
   },
   "import": {
     "title": "Importar un eveniment",
@@ -458,5 +463,21 @@
     "offlineNote": "Fòra linha — resultats locals solament",
     "serverFailed": "Servidor injonhible — resultats locals solament",
     "openFailed": "Impossible de dobrir aqueste eveniment"
+  },
+  "invitations": {
+    "title": "Convitaments",
+    "noInvitations": "Cap de convitament en espèra.",
+    "accept": "Acceptar",
+    "decline": "Refusar",
+    "tentative": "Benlèu",
+    "accepted": "Acceptat",
+    "declined": "Refusat",
+    "organizer": "De",
+    "selectCalendar": "Apondre al calendari",
+    "loading": "Cargament dels convitaments…",
+    "error": "Impossible de cargar los convitaments.",
+    "calendar": "Calendari",
+    "from": "De {{name}}",
+    "responseFailed": "Impossible de respondre al convitament."
   }
 }

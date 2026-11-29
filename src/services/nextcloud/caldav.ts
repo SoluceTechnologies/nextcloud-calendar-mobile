@@ -419,6 +419,20 @@ export async function fetchEventsForCalendars(
   };
 }
 
+export interface EventObject {
+  ics: string;
+  etag?: string;
+}
+
+export async function fetchEventObject(account: Account, href: string): Promise<EventObject> {
+  const res = await davFetch(href, account, {
+    method: 'GET',
+    headers: { Accept: 'text/calendar' },
+  });
+  if (!res.ok) throw httpErrorFrom(res, 'fetchEventObject');
+  return { ics: await res.text(), etag: res.headers?.get('ETag') ?? undefined };
+}
+
 export async function fetchEventIcs(account: Account, href: string): Promise<string> {
   const res = await davFetch(href, account, {
     method: 'GET',
@@ -454,11 +468,15 @@ export async function putEvent(
 export async function updateEvent(
   account: Account,
   href: string,
-  ics: string
+  ics: string,
+  etag?: string
 ): Promise<void> {
   const res = await davFetch(href, account, {
     method: 'PUT',
-    headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
+    headers: {
+      'Content-Type': 'text/calendar; charset=utf-8',
+      ...(etag ? { 'If-Match': etag } : {}),
+    },
     body: ics,
   });
   if (!res.ok) {

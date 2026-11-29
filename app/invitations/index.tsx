@@ -69,7 +69,8 @@ export default function InvitationsScreen() {
         activeAccount,
         invitation,
         response,
-        response === 'declined' ? calendars[0] : defaultCalendar!,
+        defaultCalendar,
+        writableCalendars,
       );
       refresh();
     } catch (e) {

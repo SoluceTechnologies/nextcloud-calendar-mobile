@@ -2,13 +2,15 @@ import ICAL from 'ical.js';
 
 import type { Account, Attendee, CalendarEvent, CalendarInvitation, CalendarMeta, InvitationResponse } from '@/types';
 import { parseIcsToJcal, parseIcsItem, resolveInstant, extractDtstartTzid } from '@/utils/caldav-parse';
-import { davFetch, splitResponses, decodeXmlEntities, fetchEventIcs, updateEvent } from './caldav';
+import { davFetch, splitResponses, decodeXmlEntities, updateEvent, fetchEventObject, buildEventHref } from '@/services/nextcloud/caldav';
+import { HttpError, httpErrorFrom } from '@/services/shared/errors';
 
 function uidQueryBody(uid: string): string {
   return `<?xml version="1.0" encoding="utf-8" ?>
 <C:calendar-query xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav">
   <D:prop>
     <D:getetag/>
+    <C:calendar-data/>
   </D:prop>
   <C:filter>
     <C:comp-filter name="VCALENDAR">
@@ -22,11 +24,31 @@ function uidQueryBody(uid: string): string {
 </C:calendar-query>`;
 }
 
-async function findExistingEventHref(
+export interface ExistingEventCopy {
+  href: string;
+  etag?: string;
+  ics: string;
+  calendar: CalendarMeta;
+}
+
+function veventUidOf(ics: string): string | undefined {
+  try {
+    const comp = new ICAL.Component(parseIcsToJcal(ics));
+    const vevent = comp.getAllSubcomponents('vevent')
+      .find((v: ICAL.Component) => !v.getFirstPropertyValue('recurrence-id'))
+      ?? comp.getAllSubcomponents('vevent')[0];
+    const uid = vevent?.getFirstPropertyValue('uid');
+    return typeof uid === 'string' && uid ? uid : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function findExistingEventInCalendar(
   account: Account,
   calendar: CalendarMeta,
   uid: string,
-): Promise<string | undefined> {
+): Promise<ExistingEventCopy | undefined> {
   const res = await davFetch(calendar.url, account, {
     method: 'REPORT',
     headers: { Depth: '1', 'Content-Type': 'application/xml' },
@@ -34,13 +56,48 @@ async function findExistingEventHref(
   });
   if (!res.ok && res.status !== 207) return undefined;
   const xml = await res.text();
+  const calendarSlug = calendar.url.replace(/\/$/, '').split('/').pop() ?? '';
   for (const chunk of splitResponses(xml)) {
     const hrefMatch = chunk.match(/<d:href>([^<]+)<\/d:href>/);
-    if (hrefMatch?.[1] && !hrefMatch[1].replace(/\/$/, '').endsWith(calendar.url.replace(/\/$/, '').split('/').pop() ?? '')) {
-      return absUrl(account, hrefMatch[1]);
-    }
+    if (!hrefMatch?.[1]) continue;
+    // Skip the collection itself, which some servers echo back in the response.
+    if (hrefMatch[1].replace(/\/$/, '').endsWith(calendarSlug)) continue;
+    // SabreDAV's text-match is substring containment: a UID like "meeting-2026"
+    // also matches "meeting-2026-copy". Verify the candidate's real UID exactly
+    // before selecting it — updating a partial match would overwrite another event.
+    const dataMatch = chunk.match(/<cal:calendar-data[^>]*>([\s\S]*?)<\/cal:calendar-data>/);
+    if (!dataMatch?.[1]) continue;
+    const ics = decodeXmlEntities(dataMatch[1].trim());
+    if (veventUidOf(ics) !== uid) continue;
+    const etagMatch = chunk.match(/<d:getetag>([^<]+)<\/d:getetag>/);
+    return {
+      href: absUrl(account, hrefMatch[1]),
+      // The entity-tag is kept verbatim (including quotes): If-Match expects exactly that.
+      etag: etagMatch?.[1],
+      ics,
+      calendar,
+    };
   }
   return undefined;
+}
+
+// Nextcloud files incoming invitations into a calendar of its own choosing, which may
+// differ from the calendar the user targets here. Searching every writable calendar
+// avoids both a duplicate copy (the original stays pending elsewhere) and a reply that
+// never reaches the organizer because no copy was found.
+async function findExistingEvent(
+  account: Account,
+  calendars: CalendarMeta[],
+  uid: string,
+  preferCalendar?: CalendarMeta,
+): Promise<ExistingEventCopy | undefined> {
+  const ordered = preferCalendar
+    ? [preferCalendar, ...calendars.filter((c) => c.id !== preferCalendar.id)]
+    : calendars;
+  const results = await Promise.all(
+    ordered.map((cal) => findExistingEventInCalendar(account, cal, uid).catch(() => undefined)),
+  );
+  return results.find((r) => r !== undefined);
 }
 
 function inboxUrl(account: Account): string {
@@ -302,43 +359,6 @@ function buildUpdatedCalendarIcs(
   return ICAL.stringify(comp.jCal);
 }
 
-function setMethod(comp: ICAL.Component, method: string): void {
-  const existing = comp.getFirstProperty('method');
-  if (existing) {
-    existing.setValue(method);
-  } else {
-    comp.addPropertyWithValue('method', method);
-  }
-}
-
-function buildReplyIcsFromRaw(
-  rawIcs: string,
-  targetEmail: string,
-  response: InvitationResponse,
-): string {
-  const jcal = parseIcsToJcal(rawIcs);
-  const comp = new ICAL.Component(jcal);
-  const master = masterVevent(comp);
-  if (!master) throw new Error('No VEVENT found in ICS');
-
-  // iTIP REPLY (RFC 5546 §3.2.3) carries the master VEVENT only, with the replier's
-  // ATTENDEE line as the sole ATTENDEE — SEQUENCE stays as sent by the REQUEST.
-  for (const vevent of comp.getAllSubcomponents('vevent')) {
-    if (vevent !== master) comp.removeSubcomponent(vevent);
-  }
-  for (const prop of master.getAllProperties('attendee')) {
-    const email = ((prop.getFirstValue() as string | null) ?? '').replace(/^mailto:/i, '').toLowerCase();
-    if (email !== targetEmail.toLowerCase()) master.removeProperty(prop);
-  }
-
-  setMethod(comp, 'REPLY');
-  updateAttendeePartstat(master, targetEmail, response);
-  updateDtstamp(master);
-  updateProdid(comp);
-
-  return ICAL.stringify(comp.jCal);
-}
-
 function buildAcceptedEventIcs(
   invitation: CalendarInvitation,
   response: InvitationResponse,
@@ -346,46 +366,76 @@ function buildAcceptedEventIcs(
   return buildUpdatedCalendarIcs(invitation.ics, invitation.attendeeEmail, response);
 }
 
+// Patch only the attendee response on the server's CURRENT copy of the event. Building
+// the replacement from the inbox message instead would silently drop anything the copy
+// carries beyond the invitation — the attendee's own reminders (VALARM) and any organizer
+// update that landed after the invitation was delivered.
+async function patchAttendeeWithRetry(
+  account: Account,
+  href: string,
+  initial: { ics: string; etag?: string },
+  targetEmail: string,
+  response: InvitationResponse,
+): Promise<string> {
+  let current = initial;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const updatedIcs = buildUpdatedCalendarIcs(current.ics, targetEmail, response);
+    try {
+      // If-Match turns the read-modify-write into a compare-and-swap: a concurrent
+      // organizer update can no longer be silently overwritten by this reply.
+      await updateEvent(account, href, updatedIcs, current.etag);
+      return updatedIcs;
+    } catch (error) {
+      const status = error instanceof HttpError ? error.status : undefined;
+      if (status !== 412 || attempt === 1) throw error;
+      // Precondition failed: the resource changed under us. Re-read once and reapply
+      // the response on the fresh copy rather than clobbering the newer version.
+      current = await fetchEventObject(account, href);
+    }
+  }
+  throw new Error('patchAttendeeWithRetry: unreachable');
+}
+
 export async function respondToInvitation(
   account: Account,
   invitation: CalendarInvitation,
   response: InvitationResponse,
-  targetCalendar: CalendarMeta,
+  targetCalendar: CalendarMeta | undefined,
+  calendars?: CalendarMeta[],
 ): Promise<void> {
-  const existingHref = await findExistingEventHref(account, targetCalendar, invitation.uid);
+  const searchCalendars = calendars ?? (targetCalendar ? [targetCalendar] : []);
+  const existing = await findExistingEvent(account, searchCalendars, invitation.uid, targetCalendar);
 
-  if (response === 'declined' && !existingHref) {
-    // Nothing to PUT the reply on (the event is not in a calendar yet): deliver the
-    // REPLY through the scheduling outbox instead of creating a declined copy.
-    const replyIcs = buildReplyIcsFromRaw(invitation.ics, invitation.attendeeEmail, response);
-    const outboxUrl = `${account.baseUrl}/remote.php/dav/calendars/${encodeURIComponent(account.davUserId)}/outbox/`;
-    const postRes = await davFetch(outboxUrl, account, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
-      body: replyIcs,
+  if (existing) {
+    await patchAttendeeWithRetry(account, existing.href, existing, invitation.attendeeEmail, response);
+  } else {
+    // No copy anywhere: create one with the reply state already set. The server's iTIP
+    // broker generates the REPLY to the organizer on attendee writes — this is the only
+    // server-supported path (the scheduling outbox rejects client REPLY posts), and it
+    // applies uniformly to accept, tentative and decline.
+    if (!targetCalendar) throw new Error('respondToInvitation: no target calendar available');
+    const eventIcs = buildAcceptedEventIcs(invitation, response);
+    const url = buildEventHref(targetCalendar, invitation.uid);
+    const putRes = await davFetch(url, account, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'text/calendar; charset=utf-8',
+        // Create-only: never replace a resource that already exists at the generated URL.
+        'If-None-Match': '*',
+      },
+      body: eventIcs,
     });
-    if (!postRes.ok && postRes.status !== 403 && postRes.status !== 404) {
-      console.warn(`[respondToInvitation] outbox POST HTTP ${postRes.status}`);
+    if (!putRes.ok) {
+      throw httpErrorFrom(putRes, 'respondToInvitation PUT');
     }
-    await davFetch(invitation.href, account, { method: 'DELETE' });
-    return;
   }
 
-  // A single PUT of the calendar object is enough: the server's iTIP broker generates
-  // the REPLY to the organizer on attendee writes (create with PARTSTAT set, or update).
-  // No scheduling outbox POST — it would double-notify the organizer.
-  const eventIcs = buildAcceptedEventIcs(invitation, response);
-  const url = existingHref ?? `${targetCalendar.url}${encodeURIComponent(invitation.uid)}.ics`;
-  const putRes = await davFetch(url, account, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
-    body: eventIcs,
-  });
-  if (!putRes.ok) {
-    throw new Error(`respondToInvitation PUT HTTP ${putRes.status}`);
+  // The inbox message is deleted only after the response actually reached the server —
+  // otherwise a failure would silently drop the reply the organizer never receives.
+  const delRes = await davFetch(invitation.href, account, { method: 'DELETE' });
+  if (!delRes.ok && delRes.status !== 404) {
+    console.warn(`[respondToInvitation] inbox DELETE HTTP ${delRes.status}`);
   }
-
-  await davFetch(invitation.href, account, { method: 'DELETE' });
 }
 
 export async function updateAttendeeStatus(
@@ -393,8 +443,8 @@ export async function updateAttendeeStatus(
   event: CalendarEvent,
   response: InvitationResponse,
 ): Promise<Attendee[] | undefined> {
-  const rawIcs = await fetchEventIcs(account, event.href);
-  const comp = new ICAL.Component(parseIcsToJcal(rawIcs));
+  const current = await fetchEventObject(account, event.href);
+  const comp = new ICAL.Component(parseIcsToJcal(current.ics));
   const vevent = masterVevent(comp);
   if (!vevent) throw new Error('No VEVENT found in event');
 
@@ -403,8 +453,9 @@ export async function updateAttendeeStatus(
 
   // Declining writes PARTSTAT=DECLINED like any other reply: the resource is kept so the
   // response can still change later (web parity), and the server schedules the REPLY.
-  const updatedIcs = buildUpdatedCalendarIcs(rawIcs, targetAttendee.email, response);
-  await updateEvent(account, event.href, updatedIcs);
+  const updatedIcs = await patchAttendeeWithRetry(
+    account, event.href, current, targetAttendee.email, response,
+  );
 
   const parsed = parseIcsItem(
     { ics: updatedIcs, href: event.href },

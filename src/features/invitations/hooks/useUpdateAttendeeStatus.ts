@@ -24,7 +24,11 @@ export function useUpdateAttendeeStatus(account: Account | null) {
             ? { ...att, partstat: response }
             : att
         );
-        await patchByUid(account.id, seriesBaseUid(event.uid), { attendees: attendeesToWrite });
+        // The server write has already succeeded at this point: this patch only updates
+        // the local cache. It must NOT mark the rows pending — nothing will ever release
+        // that marker, and sync would skip this event's future updates and deletions
+        // forever while still advancing its sync token.
+        await patchByUid(account.id, seriesBaseUid(event.uid), { attendees: attendeesToWrite }, { trackPending: false });
       } catch (error) {
         Alert.alert(
           i18n.t('invitations.error'),

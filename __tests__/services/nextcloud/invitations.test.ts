@@ -1,5 +1,5 @@
-import { parseInvitation, fetchInvitations, respondToInvitation, updateAttendeeStatus } from '../../../src/services/nextcloud/invitations';
-import type { Account, CalendarEvent, CalendarMeta } from '../../../src/types';
+import { parseInvitation, fetchInvitations, respondToInvitation, updateAttendeeStatus } from '@/services/nextcloud/invitations';
+import type { Account, CalendarEvent, CalendarMeta } from '@/types';
 
 const account: Account = {
   id: 'acc-1',
@@ -21,8 +21,18 @@ const targetCalendar: CalendarMeta = {
   slug: 'personal',
 };
 
+const workCalendar: CalendarMeta = {
+  id: 'https://cloud.example.com/remote.php/dav/calendars/bob/work/',
+  accountId: 'acc-1',
+  displayName: 'Work',
+  color: '#388e3c',
+  ctag: '1',
+  url: 'https://cloud.example.com/remote.php/dav/calendars/bob/work/',
+  slug: 'work',
+};
+
 const mockFetch = jest.fn();
-(globalThis as any).fetch = mockFetch;
+globalThis.fetch = mockFetch as unknown as typeof fetch;
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -51,12 +61,33 @@ const existingEvent: CalendarEvent = {
   isRecurring: false,
 };
 
+function multistatusWithEvent(href: string, ics: string, etag?: string): string {
+  return `<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
+  <d:response>
+    <d:href>${href}</d:href>
+    <d:propstat>
+      <d:prop>
+        ${etag ? `<d:getetag>${etag}</d:getetag>` : ''}
+        <cal:calendar-data>${ics}</cal:calendar-data>
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+</d:multistatus>`;
+}
+
+const emptyMultistatus = '<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav"></d:multistatus>';
+
+function makeInvitation() {
+  return parseInvitation({
+    ics: makeInvitationIcs(),
+    href: 'https://cloud.example.com/remote.php/dav/calendars/bob/inbox/invite-001.ics',
+  }, account)!;
+}
+
 describe('parseInvitation', () => {
   it('parses a REQUEST invitation and extracts the target attendee', () => {
-    const invitation = parseInvitation({
-      ics: makeInvitationIcs(),
-      href: 'https://cloud.example.com/remote.php/dav/calendars/bob/inbox/invite-001.ics',
-    }, account);
+    const invitation = makeInvitation();
 
     expect(invitation).toBeDefined();
     expect(invitation?.uid).toBe('invite-001');
@@ -114,7 +145,7 @@ describe('fetchInvitations', () => {
   it('returns an empty array when the inbox is empty', async () => {
     mockFetch.mockResolvedValue({
       status: 207,
-      text: async () => '<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav"></d:multistatus>',
+      text: async () => emptyMultistatus,
     });
 
     const invitations = await fetchInvitations(account);
@@ -124,23 +155,21 @@ describe('fetchInvitations', () => {
 });
 
 describe('respondToInvitation', () => {
-  it('PUTs the accepted event into the target calendar and DELETEs the inbox item', async () => {
-    const invitation = parseInvitation({
-      ics: makeInvitationIcs(),
-      href: 'https://cloud.example.com/remote.php/dav/calendars/bob/inbox/invite-001.ics',
-    }, account)!;
+  it('creates the accepted event in the target calendar with If-None-Match and DELETEs the inbox item', async () => {
+    const invitation = makeInvitation();
 
     mockFetch
-      .mockResolvedValueOnce({ ok: true, status: 207, text: async () => '<d:multistatus xmlns:d="DAV:"></d:multistatus>' }) // REPORT: no existing event
-      .mockResolvedValueOnce({ ok: true, status: 201 }) // PUT
+      .mockResolvedValueOnce({ ok: true, status: 207, text: async () => emptyMultistatus }) // REPORT: no existing event
+      .mockResolvedValueOnce({ ok: true, status: 201 }) // PUT create
       .mockResolvedValueOnce({ ok: true, status: 204 }); // DELETE inbox item
 
-    await respondToInvitation(account, invitation, 'accepted', targetCalendar);
+    await respondToInvitation(account, invitation, 'accepted', targetCalendar, [targetCalendar]);
 
     expect(mockFetch).toHaveBeenCalledTimes(3);
     const putCall = mockFetch.mock.calls[1];
     expect(putCall[0]).toBe('https://cloud.example.com/remote.php/dav/calendars/bob/personal/invite-001.ics');
     expect(putCall[1].method).toBe('PUT');
+    expect(putCall[1].headers['If-None-Match']).toBe('*');
     const putBody = putCall[1].body as string;
     const unfolded = putBody.replace(/\r?\n[ \t]/g, '');
     expect(unfolded).toContain('PARTSTAT=ACCEPTED');
@@ -154,31 +183,44 @@ describe('respondToInvitation', () => {
     expect(deleteCall[1].method).toBe('DELETE');
   });
 
-  it('decline PUTs PARTSTAT=DECLINED on the existing copy and removes the inbox item', async () => {
-    const invitation = parseInvitation({
-      ics: makeInvitationIcs(),
-      href: 'https://cloud.example.com/remote.php/dav/calendars/bob/inbox/invite-001.ics',
-    }, account)!;
+  it('patches the current server copy when it exists, preserving content the inbox copy lacks', async () => {
+    const invitation = makeInvitation();
+    // The server copy carries a VALARM reminder the user added — the inbox copy does not.
+    const serverIcs = makeCalendarEventIcs('BEGIN:VALARM\r\nTRIGGER:-PT15M\r\nACTION:DISPLAY\r\nEND:VALARM\r\n');
+    const href = '/remote.php/dav/calendars/bob/personal/invite-001.ics';
 
     mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 207,
-        text: async () => `<d:multistatus xmlns:d="DAV:">
-          <d:response>
-            <d:href>/remote.php/dav/calendars/bob/personal/invite-001.ics</d:href>
-          </d:response>
-        </d:multistatus>`,
-      }) // REPORT: existing calendar event
+      .mockResolvedValueOnce({ ok: true, status: 207, text: async () => multistatusWithEvent(href, serverIcs, '"etag-1"') })
+      .mockResolvedValueOnce({ ok: true, status: 204 }) // PUT patch
+      .mockResolvedValueOnce({ ok: true, status: 204 }); // DELETE inbox
+
+    await respondToInvitation(account, invitation, 'accepted', targetCalendar, [targetCalendar]);
+
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+    const putCall = mockFetch.mock.calls[1];
+    expect(putCall[0]).toBe('https://cloud.example.com/remote.php/dav/calendars/bob/personal/invite-001.ics');
+    expect(putCall[1].method).toBe('PUT');
+    // Compare-and-swap: the copy's ETag guards the update against concurrent edits.
+    expect(putCall[1].headers['If-Match']).toBe('"etag-1"');
+    const unfolded = (putCall[1].body as string).replace(/\r?\n[ \t]/g, '');
+    expect(unfolded).toContain('PARTSTAT=ACCEPTED');
+    // Regression: the user's reminder must survive the reply — the inbox copy has none.
+    expect(unfolded).toContain('BEGIN:VALARM');
+    expect(unfolded).toContain('TRIGGER:-PT15M');
+  });
+
+  it('decline PATCHes PARTSTAT=DECLINED on the existing copy and removes the inbox item', async () => {
+    const invitation = makeInvitation();
+    const href = '/remote.php/dav/calendars/bob/personal/invite-001.ics';
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, status: 207, text: async () => multistatusWithEvent(href, makeCalendarEventIcs()) })
       .mockResolvedValueOnce({ ok: true, status: 204 }) // PUT DECLINED
       .mockResolvedValueOnce({ ok: true, status: 204 }); // DELETE inbox item
 
-    await respondToInvitation(account, invitation, 'declined', targetCalendar);
-
-    expect(mockFetch).toHaveBeenCalledTimes(3);
+    await respondToInvitation(account, invitation, 'declined', targetCalendar, [targetCalendar]);
 
     const putCall = mockFetch.mock.calls[1];
-    expect(putCall[0]).toBe('https://cloud.example.com/remote.php/dav/calendars/bob/personal/invite-001.ics');
     expect(putCall[1].method).toBe('PUT');
     const putBody = (putCall[1].body as string).replace(/\r?\n[ \t]/g, '');
     expect(putBody).toContain('PARTSTAT=DECLINED');
@@ -190,37 +232,110 @@ describe('respondToInvitation', () => {
     expect(deleteCall[1].method).toBe('DELETE');
   });
 
-  it('decline without an existing copy sends a stripped REPLY via the scheduling outbox', async () => {
-    const invitation = parseInvitation({
-      ics: makeInvitationIcs(
-        'ATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;RSVP=TRUE;PARTSTAT=NEEDS-ACTION;CN=Carol:mailto:carol@example.com\r\n',
-      ),
-      href: 'https://cloud.example.com/remote.php/dav/calendars/bob/inbox/invite-001.ics',
-    }, account)!;
+  it('decline without an existing copy creates a declined copy — no outbox POST', async () => {
+    const invitation = makeInvitation();
 
     mockFetch
-      .mockResolvedValueOnce({ ok: true, status: 207, text: async () => '<d:multistatus xmlns:d="DAV:"></d:multistatus>' }) // REPORT: no existing event
-      .mockResolvedValueOnce({ ok: true, status: 200 }) // outbox POST
-      .mockResolvedValueOnce({ ok: true, status: 204 }); // DELETE inbox item
+      .mockResolvedValueOnce({ ok: true, status: 207, text: async () => emptyMultistatus })
+      .mockResolvedValueOnce({ ok: true, status: 201 }) // PUT create declined copy
+      .mockResolvedValueOnce({ ok: true, status: 204 }); // DELETE inbox
 
-    await respondToInvitation(account, invitation, 'declined', targetCalendar);
+    await respondToInvitation(account, invitation, 'declined', targetCalendar, [targetCalendar]);
 
-    expect(mockFetch).toHaveBeenCalledTimes(3);
+    // The scheduling outbox rejects client REPLY posts: the reply goes through the
+    // server-supported PUT path instead, uniformly for every response type.
+    expect(mockFetch.mock.calls.some((c) => c[1].method === 'POST')).toBe(false);
 
-    const postCall = mockFetch.mock.calls[1];
-    expect(postCall[0]).toBe('https://cloud.example.com/remote.php/dav/calendars/bob/outbox/');
-    expect(postCall[1].method).toBe('POST');
-    const replyUnfolded = (postCall[1].body as string).replace(/\r?\n[ \t]/g, '');
-    expect(replyUnfolded).toContain('METHOD:REPLY');
-    expect(replyUnfolded).toContain('PARTSTAT=DECLINED');
-    // RFC 5546 §3.2.3 — only the replier's ATTENDEE line, other attendees stripped.
-    expect(replyUnfolded).toContain('mailto:bob@example.com');
-    expect(replyUnfolded).not.toContain('mailto:carol@example.com');
-    expect((replyUnfolded.match(/ATTENDEE/g) ?? [])).toHaveLength(1);
+    const putCall = mockFetch.mock.calls[1];
+    expect(putCall[1].method).toBe('PUT');
+    expect(putCall[1].headers['If-None-Match']).toBe('*');
+    const unfolded = (putCall[1].body as string).replace(/\r?\n[ \t]/g, '');
+    expect(unfolded).toContain('PARTSTAT=DECLINED');
+  });
 
-    const deleteCall = mockFetch.mock.calls[2];
-    expect(deleteCall[0]).toBe(invitation.href);
-    expect(deleteCall[1].method).toBe('DELETE');
+  it('rejects substring UID candidates and creates instead of overwriting an unrelated event', async () => {
+    const invitation = makeInvitation();
+    // SabreDAV text-match is substring containment: the query for invite-001 also returns
+    // invite-001-copy. The candidate must NOT be selected for the update.
+    const copyIcs = makeCalendarEventIcs().replace(/invite-001/g, 'invite-001-copy');
+    const copyHref = '/remote.php/dav/calendars/bob/personal/invite-001-copy.ics';
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, status: 207, text: async () => multistatusWithEvent(copyHref, copyIcs) })
+      .mockResolvedValueOnce({ ok: true, status: 201 }) // PUT create at the exact uid url
+      .mockResolvedValueOnce({ ok: true, status: 204 }); // DELETE inbox
+
+    await respondToInvitation(account, invitation, 'accepted', targetCalendar, [targetCalendar]);
+
+    const putCall = mockFetch.mock.calls[1];
+    expect(putCall[1].method).toBe('PUT');
+    // Must create invite-001.ics — never overwrite invite-001-copy.ics.
+    expect(putCall[0]).toBe('https://cloud.example.com/remote.php/dav/calendars/bob/personal/invite-001.ics');
+    expect(putCall[1].headers['If-None-Match']).toBe('*');
+  });
+
+  it('finds the copy in another writable calendar instead of duplicating it in the target', async () => {
+    const invitation = makeInvitation();
+    const workHref = '/remote.php/dav/calendars/bob/work/invite-001.ics';
+
+    mockFetch
+      // personal: empty — work: has the copy (both REPORTs run in parallel)
+      .mockResolvedValueOnce({ ok: true, status: 207, text: async () => emptyMultistatus })
+      .mockResolvedValueOnce({ ok: true, status: 207, text: async () => multistatusWithEvent(workHref, makeCalendarEventIcs()) })
+      .mockResolvedValueOnce({ ok: true, status: 204 }) // PUT patch on the work copy
+      .mockResolvedValueOnce({ ok: true, status: 204 }); // DELETE inbox
+
+    await respondToInvitation(account, invitation, 'accepted', targetCalendar, [targetCalendar, workCalendar]);
+
+    const putCall = mockFetch.mock.calls[2];
+    expect(putCall[0]).toBe('https://cloud.example.com/remote.php/dav/calendars/bob/work/invite-001.ics');
+    expect(putCall[1].method).toBe('PUT');
+    // No create in the target calendar — the existing copy is updated in place.
+    expect(mockFetch.mock.calls.some(
+      (c) => c[1].method === 'PUT' && c[0] === 'https://cloud.example.com/remote.php/dav/calendars/bob/personal/invite-001.ics',
+    )).toBe(false);
+  });
+
+  it('retains the inbox message when the PUT fails', async () => {
+    const invitation = makeInvitation();
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, status: 207, text: async () => emptyMultistatus })
+      .mockResolvedValueOnce({ ok: false, status: 403, text: async () => 'forbidden' }); // PUT fails
+
+    await expect(
+      respondToInvitation(account, invitation, 'accepted', targetCalendar, [targetCalendar]),
+    ).rejects.toThrow();
+
+    // The inbox message must survive a failed response — deleting it would lose the
+    // reply the organizer never received.
+    expect(mockFetch.mock.calls.some((c) => c[1].method === 'DELETE')).toBe(false);
+  });
+
+  it('refetches and reapplies the response once when the PUT hits a 412 conflict', async () => {
+    const invitation = makeInvitation();
+    const href = '/remote.php/dav/calendars/bob/personal/invite-001.ics';
+    const staleIcs = makeCalendarEventIcs();
+    // The organizer moved the meeting: the fresh copy carries a different DTSTART.
+    const freshIcs = makeCalendarEventIcs().replace('20260828T140000', '20260828T160000').replace('20260828T150000', '20260828T170000');
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, status: 207, text: async () => multistatusWithEvent(href, staleIcs, '"etag-old"') })
+      .mockResolvedValueOnce({ ok: false, status: 412, text: async () => 'precondition failed' }) // PUT conflict
+      .mockResolvedValueOnce({ ok: true, status: 200, text: async () => freshIcs, headers: new Headers({ ETag: '"etag-new"' }) }) // refetch GET
+      .mockResolvedValueOnce({ ok: true, status: 204 }) // PUT retry
+      .mockResolvedValueOnce({ ok: true, status: 204 }); // DELETE inbox
+
+    await respondToInvitation(account, invitation, 'accepted', targetCalendar, [targetCalendar]);
+
+    const puts = mockFetch.mock.calls.filter((c) => c[1].method === 'PUT');
+    expect(puts).toHaveLength(2);
+    expect(puts[0][1].headers['If-Match']).toBe('"etag-old"');
+    expect(puts[1][1].headers['If-Match']).toBe('"etag-new"');
+    // The retry carries the fresh copy's content (16:00), not the stale read.
+    const retryBody = (puts[1][1].body as string).replace(/\r?\n[ \t]/g, '');
+    expect(retryBody).toContain('20260828T160000');
+    expect(retryBody).toContain('PARTSTAT=ACCEPTED');
   });
 });
 
@@ -258,6 +373,38 @@ describe('updateAttendeeStatus', () => {
         rsvp: false,
       }),
     ]);
+  });
+
+  it('sends the copy ETag as If-Match when the GET provides one', async () => {
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, text: async () => makeCalendarEventIcs(), headers: new Headers({ ETag: '"etag-x"' }) })
+      .mockResolvedValueOnce({ ok: true, status: 204 });
+
+    await updateAttendeeStatus(account, existingEvent, 'accepted');
+
+    const putCall = mockFetch.mock.calls[1];
+    expect(putCall[1].headers['If-Match']).toBe('"etag-x"');
+  });
+
+  it('refetches once and retries when the PUT conflicts with a concurrent edit', async () => {
+    const freshIcs = makeCalendarEventIcs().replace('SUMMARY:Team meeting', 'SUMMARY:Team meeting (moved)');
+
+    mockFetch
+      .mockResolvedValueOnce({ ok: true, status: 200, text: async () => makeCalendarEventIcs(), headers: new Headers({ ETag: '"etag-1"' }) })
+      .mockResolvedValueOnce({ ok: false, status: 412, text: async () => 'conflict' })
+      .mockResolvedValueOnce({ ok: true, status: 200, text: async () => freshIcs, headers: new Headers({ ETag: '"etag-2"' }) })
+      .mockResolvedValueOnce({ ok: true, status: 204 });
+
+    const nextAttendees = await updateAttendeeStatus(account, existingEvent, 'tentative');
+
+    const puts = mockFetch.mock.calls.filter((c) => c[1].method === 'PUT');
+    expect(puts).toHaveLength(2);
+    expect(puts[1][1].headers['If-Match']).toBe('"etag-2"');
+    const retryBody = (puts[1][1].body as string).replace(/\r?\n[ \t]/g, '');
+    // The retry is built from the fresh copy: the concurrent organizer edit survives.
+    expect(retryBody).toContain('Team meeting (moved)');
+    expect(retryBody).toContain('PARTSTAT=TENTATIVE');
+    expect(nextAttendees?.[0]?.partstat).toBe('tentative');
   });
 
   it('decline PUTs PARTSTAT=DECLINED and keeps the event resource', async () => {
