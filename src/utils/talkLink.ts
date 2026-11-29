@@ -3,9 +3,10 @@ import type ICAL from 'ical.js';
 export const TALK_URL_PATTERN = /\/call\//;
 
 // Talk room tokens are a single trailing path segment — the negative lookahead rejects
-// lookalikes such as Teams direct-call links (…/l/call/0/0?…), which continue past the
-// first segment and would otherwise match truncated, broken URLs.
-const TALK_URL_IN_TEXT = /https?:\/\/[^\s"'<>]+\/call\/[A-Za-z0-9_-]+\/?(?![A-Za-z0-9_/-])/;
+// anything that continues the URL (path segments, query, fragment, percent-encoding),
+// so lookalikes like Teams direct-call links (…/l/call/0/0?…) or nested encoded links
+// never match truncated, broken URLs. Trailing punctuation (. , )) stays a terminator.
+const TALK_URL_IN_TEXT = /https?:\/\/[^\s"'<>]+\/call\/[A-Za-z0-9_-]+\/?(?![A-Za-z0-9_\/%?#&=-])/;
 
 function conferenceUrl(vevent: ICAL.Component | undefined): string | undefined {
   if (!vevent) return undefined;

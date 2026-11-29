@@ -79,6 +79,22 @@ describe('extraction hardening', () => {
     expect(extractTalkUrl(undefined, 'see https://cloud.example.com/call/abc/extra')).toBeUndefined();
   });
 
+  it('rejects percent-encoded nested links that would truncate', () => {
+    expect(extractTalkUrl(undefined, 'join https://x.com/call/abc%2Fdef')).toBeUndefined();
+    expect(extractTalkUrl(undefined, 'join https://x.com/call/abc%20junk')).toBeUndefined();
+  });
+
+  it('rejects query strings and fragments continuing the URL', () => {
+    expect(extractTalkUrl(undefined, 'join https://x.com/call/abc?foo=bar')).toBeUndefined();
+    expect(extractTalkUrl(undefined, 'join https://x.com/call/abc#frag')).toBeUndefined();
+  });
+
+  it('still matches when followed by sentence punctuation', () => {
+    expect(extractTalkUrl(undefined, 'see https://cloud.example.com/call/abc123xy.')).toBe(
+      'https://cloud.example.com/call/abc123xy',
+    );
+  });
+
   it('accepts a trailing slash and strips it', () => {
     expect(extractTalkUrl(undefined, 'room: https://cloud.example.com/call/abc123xy/')).toBe(
       'https://cloud.example.com/call/abc123xy',
