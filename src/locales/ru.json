@@ -213,10 +213,11 @@
     "statusConfirmed": "Подтверждено",
     "statusTentative": "Предварительно",
     "statusCancelled": "Отменено",
-    "rsvpAccepted": "Accepted",
-    "rsvpTentative": "Maybe",
-    "rsvpDeclined": "Declined",
-    "rsvpNoResponse": "No response"
+    "rsvpAccepted": "Принято",
+    "rsvpTentative": "Возможно",
+    "rsvpDeclined": "Отклонено",
+    "rsvpNoResponse": "Нет ответа",
+    "organizer": "Организатор"
   },
   "import": {
     "title": "Import Event",

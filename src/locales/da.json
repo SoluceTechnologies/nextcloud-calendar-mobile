@@ -216,7 +216,8 @@
     "rsvpAccepted": "Accepteret",
     "rsvpDeclined": "Afvist",
     "rsvpTentative": "Foreløbig",
-    "rsvpNoResponse": "Intet svar"
+    "rsvpNoResponse": "Intet svar",
+    "organizer": "Arrangør"
   },
   "import": {
     "title": "Importér begivenhed",

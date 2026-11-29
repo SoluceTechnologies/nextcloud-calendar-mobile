@@ -208,10 +208,11 @@
     "statusConfirmed": "Confirmat",
     "statusTentative": "Provisional",
     "statusCancelled": "Anullat",
-    "rsvpAccepted": "Accepted",
-    "rsvpTentative": "Maybe",
-    "rsvpDeclined": "Declined",
-    "rsvpNoResponse": "No response"
+    "rsvpAccepted": "Acceptat",
+    "rsvpTentative": "Benlèu",
+    "rsvpDeclined": "Refusat",
+    "rsvpNoResponse": "Sens responsa",
+    "organizer": "Organizador"
   },
   "import": {
     "title": "Importar un eveniment",

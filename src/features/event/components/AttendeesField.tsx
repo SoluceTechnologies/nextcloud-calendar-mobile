@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from 'expo-router';
 import { X } from 'lucide-react-native';
 import { ContactAvatar } from './ContactAvatar';
-import { AttendeeAvatar } from './AttendeeAvatar';
+import { AttendeeAvatar } from '@/features/event/components/AttendeeAvatar';
 import { useContactSuggestions } from '@/features/event/hooks/useContactSuggestions';
 import { dedupeAttendees } from '@/utils/attendees';
 import { Stack, Typography, TextField, Button, IconButton, List, Item, Spinner } from '@/ui/components';

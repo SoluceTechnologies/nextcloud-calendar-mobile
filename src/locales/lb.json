@@ -216,7 +216,8 @@
     "rsvpAccepted": "Akzeptéiert",
     "rsvpDeclined": "Refuséiert",
     "rsvpTentative": "Virleefeg",
-    "rsvpNoResponse": "Keng Äntwert"
+    "rsvpNoResponse": "Keng Äntwert",
+    "organizer": "Organisateur"
   },
   "import": {
     "title": "Evenement importéieren",

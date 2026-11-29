@@ -216,7 +216,8 @@
     "rsvpAccepted": "Geaccepteerd",
     "rsvpTentative": "Misschien",
     "rsvpDeclined": "Afgewezen",
-    "rsvpNoResponse": "Geen antwoord"
+    "rsvpNoResponse": "Geen antwoord",
+    "organizer": "Organisator"
   },
   "import": {
     "title": "Afspraak importeren",

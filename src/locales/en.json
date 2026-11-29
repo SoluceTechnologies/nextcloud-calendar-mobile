@@ -216,7 +216,8 @@
     "rsvpAccepted": "Accepted",
     "rsvpTentative": "Maybe",
     "rsvpDeclined": "Declined",
-    "rsvpNoResponse": "No response"
+    "rsvpNoResponse": "No response",
+    "organizer": "Organizer"
   },
   "import": {
     "title": "Import Event",
