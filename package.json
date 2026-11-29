@@ -1,6 +1,6 @@
 {
   "name": "nextcloud-calendar",
-  "version": "1.12.0",
+  "version": "1.12.1",
   "main": "index.ts",
   "expo": {
     "autolinking": {
