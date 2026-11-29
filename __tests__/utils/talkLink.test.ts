@@ -79,20 +79,27 @@ describe('extraction hardening', () => {
     expect(extractTalkUrl(undefined, 'see https://cloud.example.com/call/abc/extra')).toBeUndefined();
   });
 
-  it('rejects percent-encoded nested links that would truncate', () => {
-    expect(extractTalkUrl(undefined, 'join https://x.com/call/abc%2Fdef')).toBeUndefined();
-    expect(extractTalkUrl(undefined, 'join https://x.com/call/abc%20junk')).toBeUndefined();
+  it('extracts the canonical room URL when query, fragment or encoding follows', () => {
+    // Consistent with the location and conference fields, which accept query-bearing
+    // links: the capture ends at the token, yielding the clean room URL.
+    expect(extractTalkUrl(undefined, 'join https://x.com/call/abc?foo=bar')).toBe('https://x.com/call/abc');
+    expect(extractTalkUrl(undefined, 'join https://x.com/call/abc#frag')).toBe('https://x.com/call/abc');
+    expect(extractTalkUrl(undefined, 'join https://x.com/call/abc%2Fdef')).toBe('https://x.com/call/abc');
   });
 
-  it('rejects query strings and fragments continuing the URL', () => {
-    expect(extractTalkUrl(undefined, 'join https://x.com/call/abc?foo=bar')).toBeUndefined();
-    expect(extractTalkUrl(undefined, 'join https://x.com/call/abc#frag')).toBeUndefined();
-  });
-
-  it('still matches when followed by sentence punctuation', () => {
+  it('matches links ending a question or sentence', () => {
+    expect(extractTalkUrl(undefined, 'joining https://cloud.example.com/call/abc123xy?')).toBe(
+      'https://cloud.example.com/call/abc123xy',
+    );
     expect(extractTalkUrl(undefined, 'see https://cloud.example.com/call/abc123xy.')).toBe(
       'https://cloud.example.com/call/abc123xy',
     );
+  });
+
+  it('still rejects Teams direct-call lookalikes', () => {
+    expect(
+      extractTalkUrl(undefined, 'Join https://teams.microsoft.com/l/call/0/0?x=1 now'),
+    ).toBeUndefined();
   });
 
   it('accepts a trailing slash and strips it', () => {

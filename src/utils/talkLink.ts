@@ -2,11 +2,11 @@ import type ICAL from 'ical.js';
 
 export const TALK_URL_PATTERN = /\/call\//;
 
-// Talk room tokens are a single trailing path segment — the negative lookahead rejects
-// anything that continues the URL (path segments, query, fragment, percent-encoding),
-// so lookalikes like Teams direct-call links (…/l/call/0/0?…) or nested encoded links
-// never match truncated, broken URLs. Trailing punctuation (. , )) stays a terminator.
-const TALK_URL_IN_TEXT = /https?:\/\/[^\s"'<>]+\/call\/[A-Za-z0-9_-]+\/?(?![A-Za-z0-9_\/%?#&=-])/;
+// Extraction rule: capture the canonical room URL (token ends the match), then reject
+// only multi-segment continuations like Teams direct-call links (…/call/0/0) — those are
+// never Talk rooms. Everything else (query, fragment, sentence punctuation like . or ?)
+// simply terminates the capture, so the extracted URL is always the clean room URL.
+const TALK_URL_IN_TEXT = /https?:\/\/[^\s"'<>]+\/call\/[A-Za-z0-9_-]+/;
 
 function conferenceUrl(vevent: ICAL.Component | undefined): string | undefined {
   if (!vevent) return undefined;
@@ -20,7 +20,12 @@ function conferenceUrl(vevent: ICAL.Component | undefined): string | undefined {
 function descriptionTalkUrl(description: string | undefined): string | undefined {
   if (!description) return undefined;
   const match = description.match(TALK_URL_IN_TEXT);
-  return match?.[0]?.replace(/\/$/, '');
+  if (!match || match.index === undefined) return undefined;
+  // A path segment after the token (…/call/abc/def) means this is not a Talk room —
+  // e.g. Teams direct-call links. A bare trailing slash is fine.
+  const rest = description.slice(match.index + match[0].length);
+  if (/^\/[A-Za-z0-9_-]/.test(rest)) return undefined;
+  return match[0];
 }
 
 // Web convention (nextcloud/calendar #5395): Talk URL goes to LOCATION when
