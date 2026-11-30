@@ -86,6 +86,50 @@ describe('buildMonthWidgetSnapshot', () => {
     expect(covered.every((d) => d.totalEvents === 1)).toBe(true);
   });
 
+  it('lays out a multi-day event as one spanning segment instead of per-day chips', async () => {
+    mockReadWidgetEvents.mockResolvedValue([
+      ev({
+        uid: 'multi-span',
+        summary: 'Long event',
+        allDay: true,
+        dtstart: new Date(2026, 9, 12),
+        dtend: new Date(2026, 9, 14),
+      }),
+    ]);
+
+    const snap = await buildMonthWidgetSnapshot(NOW, 0);
+
+    expect(snap!.weeks).toHaveLength(6);
+    const week = snap!.weeks![2];
+    const segment = week.segments.find((s) => s.uid === 'multi-span');
+    expect(segment).toMatchObject({
+      title: 'Long event',
+      startColumn: 0,
+      endColumn: 2,
+      lane: 0,
+      continuesLeft: false,
+      continuesRight: false,
+    });
+  });
+
+  it('marks a multi-day event crossing a week boundary as continuing on both sides', async () => {
+    mockReadWidgetEvents.mockResolvedValue([
+      ev({
+        uid: 'cross-week',
+        allDay: true,
+        dtstart: new Date(2026, 9, 10),
+        dtend: new Date(2026, 9, 12),
+      }),
+    ]);
+
+    const snap = await buildMonthWidgetSnapshot(NOW, 0);
+
+    const first = snap!.weeks![1].segments.find((s) => s.uid === 'cross-week');
+    const second = snap!.weeks![2].segments.find((s) => s.uid === 'cross-week');
+    expect(first).toMatchObject({ startColumn: 5, endColumn: 6, continuesRight: true });
+    expect(second).toMatchObject({ startColumn: 0, endColumn: 0, continuesLeft: true });
+  });
+
   it('does not spill a timed event ending exactly at midnight onto the next day', async () => {
     mockReadWidgetEvents.mockResolvedValue([
       ev({

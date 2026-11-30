@@ -2,13 +2,14 @@ import { Appearance } from 'react-native';
 
 import { useSettingsStore } from '@/stores/settingsStore';
 import type { CalendarEvent } from '@/types';
-import { eventDayKeys } from '@/features/calendar/utils/monthLayout';
+import { eventDayKeys, layoutWeek } from '@/features/calendar/utils/monthLayout';
 import { dayKey } from '@/features/calendar/utils/grid';
 
 import { readContactBirthdayCalendarIds, readWidgetEvents } from './readEvents';
 import type { MonthWidgetDay, MonthWidgetSnapshot } from './types';
 
 const DAY_MS = 86_400_000;
+const MONTH_WIDGET_LINES = 3;
 
 export function monthGridStart(monthStart: Date, weekStartsOn: 0 | 1): Date {
   const result = new Date(monthStart.getFullYear(), monthStart.getMonth(), 1);
@@ -47,8 +48,15 @@ export async function buildMonthWidgetSnapshot(
   ]);
   const indexed = eventsByDay(events);
   const today = dayKey(now);
-  const days: MonthWidgetDay[] = Array.from({ length: 42 }, (_, index) => {
-    const date = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + index);
+  const titleFor = (event: CalendarEvent) => formatMonthWidgetEventTitle(
+    event.summary || '(no title)',
+    contactBirthdayCalendarIds.has(event.calendarId),
+  );
+  const dayDates = Array.from(
+    { length: 42 },
+    (_, index) => new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + index),
+  );
+  const days: MonthWidgetDay[] = dayDates.map((date) => {
     const dayEvents = indexed.get(dayKey(date)) ?? [];
     return {
       dateIso: dayKey(date),
@@ -58,13 +66,28 @@ export async function buildMonthWidgetSnapshot(
       isToday: dayKey(date) === today,
       events: dayEvents.slice(0, 4).map((event) => ({
         uid: event.uid,
-        title: formatMonthWidgetEventTitle(
-          event.summary || '(no title)',
-          contactBirthdayCalendarIds.has(event.calendarId),
-        ),
+        title: titleFor(event),
         color: event.color || '#0082C9',
       })),
       totalEvents: dayEvents.length,
+    };
+  });
+  const weeks = Array.from({ length: 6 }, (_, weekIndex) => {
+    const weekDates = dayDates.slice(weekIndex * 7, weekIndex * 7 + 7);
+    const layout = layoutWeek(weekDates, events, MONTH_WIDGET_LINES);
+    return {
+      segments: layout.segments.map((segment) => ({
+        uid: segment.event.uid,
+        startMs: segment.event.dtstart.getTime(),
+        title: titleFor(segment.event),
+        color: segment.event.color || '#0082C9',
+        startColumn: segment.startColumn,
+        endColumn: segment.endColumn,
+        lane: segment.lane,
+        continuesLeft: segment.continuesLeft,
+        continuesRight: segment.continuesRight,
+      })),
+      overflows: layout.overflows,
     };
   });
 
@@ -73,5 +96,6 @@ export async function buildMonthWidgetSnapshot(
     monthOffset,
     scheme: Appearance.getColorScheme() === 'dark' ? 'dark' : 'light',
     days,
+    weeks,
   };
 }

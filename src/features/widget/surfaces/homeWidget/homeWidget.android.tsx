@@ -8,7 +8,7 @@ import {
   TextWidget,
 } from 'react-native-android-widget';
 
-import type { AgendaEventItem, AgendaSnapshot, AgendaTimelineEntry, MonthWidgetDay, MonthWidgetEvent, MonthWidgetSnapshot, WidgetSurface } from '../../core/types';
+import type { AgendaEventItem, AgendaSnapshot, AgendaTimelineEntry, MonthWidgetDay, MonthWidgetEvent, MonthWidgetSegment, MonthWidgetSnapshot, MonthWidgetWeek, WidgetSurface } from '../../core/types';
 import { type AgendaGroup, agendaGroups, agendaHeader, agendaPalette, compactEvents, emptyLabel } from '../../core/agendaView';
 import { onEventColor, widgetPalette, widgetRadius, widgetSpacing, widgetType } from '../../core/theme';
 import {
@@ -258,31 +258,117 @@ function MonthHeaderButton({
   );
 }
 
-function MonthEventChip({ event }: { event: MonthWidgetEvent }) {
+function fallbackMonthWeeks(snapshot: MonthWidgetSnapshot): MonthWidgetWeek[] {
+  return Array.from({ length: 6 }, (_, weekIndex) => {
+    const weekDays = snapshot.days.slice(weekIndex * 7, weekIndex * 7 + 7);
+    const segments: MonthWidgetSegment[] = [];
+    const overflows: { column: number; count: number }[] = [];
+    weekDays.forEach((day, column) => {
+      const totalEvents = day.totalEvents ?? day.events.length;
+      const visibleCount = totalEvents > MONTH_CELL_CHIP_LIMIT + 1 ? MONTH_CELL_CHIP_LIMIT : MONTH_CELL_CHIP_LIMIT + 1;
+      day.events.slice(0, visibleCount).forEach((event: MonthWidgetEvent, lane) => {
+        segments.push({
+          uid: event.uid,
+          startMs: lane,
+          title: event.title,
+          color: event.color,
+          startColumn: column,
+          endColumn: column,
+          lane,
+          continuesLeft: false,
+          continuesRight: false,
+        });
+      });
+      const hiddenCount = totalEvents - Math.min(totalEvents, visibleCount);
+      if (hiddenCount > 0) overflows.push({ column, count: hiddenCount });
+    });
+    return { segments, overflows };
+  });
+}
+
+function MonthSegmentBar({ segment, days }: { segment: MonthWidgetSegment; days: MonthWidgetDay[] }) {
+  const startDay = days[segment.startColumn];
   return (
     <FlexWidget
       style={{
-        width: 'match_parent',
-        backgroundColor: event.color as `#${string}`,
-        borderRadius: 3,
+        flex: segment.endColumn - segment.startColumn + 1,
+        width: 0,
+        height: 14,
+        backgroundColor: segment.color as `#${string}`,
+        borderTopLeftRadius: segment.continuesLeft ? 0 : 3,
+        borderBottomLeftRadius: segment.continuesLeft ? 0 : 3,
+        borderTopRightRadius: segment.continuesRight ? 0 : 3,
+        borderBottomRightRadius: segment.continuesRight ? 0 : 3,
         paddingHorizontal: 3,
         marginTop: 2,
+        marginLeft: segment.continuesLeft ? 0 : 1,
+        marginRight: segment.continuesRight ? 0 : 1,
+        justifyContent: 'center',
       }}
+      {...(startDay ? {
+        clickAction: 'OPEN_URI',
+        clickActionData: { uri: monthWidgetDayUri(startDay.dateIso) },
+      } : {})}
     >
       <TextWidget
-        text={event.title}
+        text={segment.title}
         maxLines={1}
         truncate="END"
-        style={{ fontSize: 10, fontWeight: '500', color: onEventColor(event.color) }}
+        style={{ fontSize: 10, fontWeight: '500', color: onEventColor(segment.color) }}
       />
     </FlexWidget>
   );
 }
 
-function MonthDayCell({ day, palette }: { day: MonthWidgetDay; palette: Palette }) {
-  const totalEvents = day.totalEvents ?? day.events.length;
-  const visibleEvents = day.events.slice(0, totalEvents > MONTH_CELL_CHIP_LIMIT + 1 ? MONTH_CELL_CHIP_LIMIT : MONTH_CELL_CHIP_LIMIT + 1);
-  const hiddenCount = totalEvents - visibleEvents.length;
+function MonthEmptyLaneCell({ day }: { day?: MonthWidgetDay }) {
+  return (
+    <FlexWidget
+      style={{ flex: 1, width: 0, height: 14, marginTop: 2 }}
+      {...(day ? {
+        clickAction: 'OPEN_URI',
+        clickActionData: { uri: monthWidgetDayUri(day.dateIso) },
+      } : {})}
+    />
+  );
+}
+
+function MonthLaneRow({ segments, lane, days }: { segments: MonthWidgetSegment[]; lane: number; days: MonthWidgetDay[] }) {
+  const laneSegments = segments
+    .filter((segment) => segment.lane === lane)
+    .sort((first, second) => first.startColumn - second.startColumn);
+  if (laneSegments.length === 0) return null;
+
+  const children: React.ReactElement[] = [];
+  let column = 0;
+  for (const segment of laneSegments) {
+    while (column < segment.startColumn) {
+      const day = days[column];
+      children.push(<MonthEmptyLaneCell key={`empty-${lane}-${column}`} day={day} />);
+      column++;
+    }
+    children.push(
+      <MonthSegmentBar
+        key={`${segment.uid}-${segment.startMs}-${segment.startColumn}`}
+        segment={segment}
+        days={days}
+      />,
+    );
+    column = segment.endColumn + 1;
+  }
+  while (column < 7) {
+    const day = days[column];
+    children.push(<MonthEmptyLaneCell key={`empty-${lane}-${column}`} day={day} />);
+    column++;
+  }
+
+  return (
+    <FlexWidget style={{ width: 'match_parent', flexDirection: 'row' }}>
+      {children}
+    </FlexWidget>
+  );
+}
+
+function MonthDayCell({ day, hiddenCount, palette }: { day: MonthWidgetDay; hiddenCount: number; palette: Palette }) {
   const numberColor = day.isToday ? palette.onPrimary : day.inMonth ? palette.text : palette.textTertiary;
 
   return (
@@ -313,9 +399,6 @@ function MonthDayCell({ day, palette }: { day: MonthWidgetDay; palette: Palette 
           </FlexWidget>
         )}
       </FlexWidget>
-      {visibleEvents.map((event) => (
-        <MonthEventChip key={event.uid} event={event} />
-      ))}
     </FlexWidget>
   );
 }
@@ -352,6 +435,7 @@ function MonthAndroidWidget({
   }
 
   const currentOffset = snapshot.monthOffset ?? 0;
+  const weeks = snapshot.weeks ?? fallbackMonthWeeks(snapshot);
   const weekdayFormatter = new Intl.DateTimeFormat(useSettingsStore.getState().language, { weekday: 'narrow' });
   const weekdayNames = snapshot.days.slice(0, 7).map((day) => {
     const date = localDate(day.dateIso);
@@ -396,16 +480,28 @@ function MonthAndroidWidget({
         ))}
       </FlexWidget>
 
-      {Array.from({ length: 6 }, (_, week) => (
-        <FlexWidget key={week} style={{ width: 'match_parent', flex: 1, height: 0, flexDirection: 'column' }}>
-          <FlexWidget style={{ width: 'match_parent', height: 1, backgroundColor: gridLine }} />
-          <FlexWidget style={{ width: 'match_parent', flex: 1, height: 0, flexDirection: 'row' }}>
-            {snapshot.days.slice(week * 7, week * 7 + 7).map((day) => (
-              <MonthDayCell key={day.dateIso} day={day} palette={palette} />
+      {Array.from({ length: 6 }, (_, week) => {
+        const weekLayout = weeks[week] ?? { segments: [], overflows: [] };
+        const lanes = [...new Set(weekLayout.segments.map((segment) => segment.lane))].sort((first, second) => first - second);
+        return (
+          <FlexWidget key={week} style={{ width: 'match_parent', flex: 1, height: 0, flexDirection: 'column' }}>
+            <FlexWidget style={{ width: 'match_parent', height: 1, backgroundColor: gridLine }} />
+            <FlexWidget style={{ width: 'match_parent', height: 24, flexDirection: 'row' }}>
+              {snapshot.days.slice(week * 7, week * 7 + 7).map((day, column) => (
+                <MonthDayCell
+                  key={day.dateIso}
+                  day={day}
+                  hiddenCount={weekLayout.overflows.find((overflow) => overflow.column === column)?.count ?? 0}
+                  palette={palette}
+                />
+              ))}
+            </FlexWidget>
+            {lanes.map((lane) => (
+              <MonthLaneRow key={lane} segments={weekLayout.segments} lane={lane} days={snapshot.days.slice(week * 7, week * 7 + 7)} />
             ))}
           </FlexWidget>
-        </FlexWidget>
-      ))}
+        );
+      })}
     </FlexWidget>
   );
 }
