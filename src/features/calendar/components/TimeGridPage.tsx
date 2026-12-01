@@ -65,6 +65,7 @@ function TimeGridPageImpl({
             date={date}
             positioned={layouts[i]}
             hourRowHeight={hourRowHeight}
+            columnWidth={columnWidth}
             now={now}
             onPressSlot={onPressSlot}
             onPressEvent={onPressEvent}

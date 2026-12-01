@@ -15,13 +15,14 @@ interface Props {
   date: Date;
   positioned: PositionedEvent[];
   hourRowHeight: number;
+  columnWidth?: number;
   now: Date;
   onPressSlot: (d: Date) => void;
   onPressEvent: (e: GridEvent) => void;
   dimmedUid?: string;
 }
 
-function DayColumnImpl({ date, positioned, hourRowHeight, now, onPressSlot, onPressEvent, dimmedUid }: Props) {
+function DayColumnImpl({ date, positioned, hourRowHeight, columnWidth, now, onPressSlot, onPressEvent, dimmedUid }: Props) {
   const { colors } = useTheme();
   const isToday = dayjs(now).isSame(date, 'day');
 
@@ -66,6 +67,7 @@ function DayColumnImpl({ date, positioned, hourRowHeight, now, onPressSlot, onPr
             widthPct={widthPct}
             zIndex={zIndex}
             hourRowHeight={hourRowHeight}
+            columnWidth={columnWidth}
             dimmed={dimmedUid === event._event.uid}
             onPress={onPressEvent}
           />

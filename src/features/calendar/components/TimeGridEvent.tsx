@@ -9,6 +9,8 @@ import { contrastFor } from '../utils/eventInk';
 import { useTimeFormat } from '@/hooks/useTimeFormat';
 import { LONG_PRESS_MS } from '../constants';
 
+const MIN_TWO_LINE_TITLE_WIDTH = 72;
+
 interface Props {
   event: GridEvent;
   top: string;
@@ -17,11 +19,12 @@ interface Props {
   widthPct: number;
   zIndex: number;
   hourRowHeight: number;
+  columnWidth?: number;
   dimmed?: boolean;
   onPress: (event: GridEvent) => void;
 }
 
-function TimeGridEventImpl({ event, top, height, leftPct, widthPct, zIndex, hourRowHeight, dimmed, onPress }: Props) {
+function TimeGridEventImpl({ event, top, height, leftPct, widthPct, zIndex, hourRowHeight, columnWidth, dimmed, onPress }: Props) {
   const scale = Math.min(Math.max((hourRowHeight - 30) / 170, 0), 1);
   const titleSize = Math.round(11 + scale * 4);
   const timeSize = Math.round(9 + scale * 2);
@@ -30,6 +33,8 @@ function TimeGridEventImpl({ event, top, height, leftPct, widthPct, zIndex, hour
   const ink = contrastFor(color);
   const { formatTime } = useTimeFormat();
   const durationMin = dayjs(event.end).diff(event.start, 'minute');
+  const eventWidth = columnWidth === undefined ? Infinity : (columnWidth * widthPct) / 100;
+  const titleLines = eventWidth < MIN_TWO_LINE_TITLE_WIDTH ? 1 : 2;
   const isTask = !!event._event.isTask;
   const taskDone = !!event._event.taskCompleted;
 
@@ -80,12 +85,12 @@ function TimeGridEventImpl({ event, top, height, leftPct, widthPct, zIndex, hour
           )}
           <View style={styles.cardText}>
             {durationMin < 30 ? (
-              <Typography variant="body2" weight="600" color={ink.text} style={[{ fontSize: titleSize, lineHeight: Math.round(titleSize * 1.25) }, taskDone && styles.doneText]} numberOfLines={1}>
+              <Typography variant="body2" weight="600" color={ink.text} style={[{ fontSize: titleSize, lineHeight: Math.round(titleSize * 1.25) }, taskDone && styles.doneText]} numberOfLines={1} ellipsizeMode="tail">
                 {event.title}
               </Typography>
             ) : (
               <>
-                <Typography variant="body2" weight="600" color={ink.text} style={[{ fontSize: titleSize, lineHeight: Math.round(titleSize * 1.25) }, taskDone && styles.doneText]} numberOfLines={2}>
+                <Typography variant="body2" weight="600" color={ink.text} style={[{ fontSize: titleSize, lineHeight: Math.round(titleSize * 1.25) }, taskDone && styles.doneText]} numberOfLines={titleLines} ellipsizeMode="tail">
                   {event.title}
                 </Typography>
                 <Typography color={ink.subtext} weight="400" style={{ fontSize: timeSize, lineHeight: Math.round(timeSize * 1.25) }} numberOfLines={1}>
