@@ -204,6 +204,7 @@
     "errorCreateFailed": "Aanmaken van afspraak mislukt",
     "errorUpdateFailed": "Bijwerken van afspraak mislukt",
     "errorDeleteFailed": "Verwijderen van afspraak mislukt",
+    "errorDeleteWillRetry": "Verwijderen van afspraak mislukt; wordt automatisch opnieuw geprobeerd",
     "errorDuplicateFailed": "Dupliceren van afspraak mislukt",
     "alerts": "Herinneringen",
     "availability": "Beschikbaarheid",

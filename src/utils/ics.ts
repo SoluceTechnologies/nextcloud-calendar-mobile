@@ -354,7 +354,9 @@ export function shiftIcsDates(
 export function injectExdate(masterIcs: string, occurrenceDtstart: Date, timezone: string): string {
     const exdateLine = `EXDATE;TZID=${timezone}:${localStamp(occurrenceDtstart, timezone)}`;
     return editMasterVevent(masterIcs, (block) =>
-        block.replace('END:VEVENT', `${exdateLine}\r\nEND:VEVENT`));
+        block.split(/\r?\n/).some((line) => line === exdateLine)
+            ? block
+            : block.replace('END:VEVENT', `${exdateLine}\r\nEND:VEVENT`));
 }
 
 /**

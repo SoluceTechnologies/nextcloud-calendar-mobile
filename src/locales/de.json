@@ -204,6 +204,7 @@
     "errorCreateFailed": "Ereignis konnte nicht erstellt werden",
     "errorUpdateFailed": "Ereignis konnte nicht aktualisiert werden",
     "errorDeleteFailed": "Ereignis konnte nicht gelöscht werden",
+    "errorDeleteWillRetry": "Ereignis konnte nicht gelöscht werden; erneuter Versuch erfolgt automatisch",
     "errorDuplicateFailed": "Ereignis konnte nicht dupliziert werden",
     "alerts": "Erinnerungen",
     "availability": "Verfügbarkeit",

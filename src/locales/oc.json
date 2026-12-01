@@ -199,6 +199,7 @@
     "errorCreateFailed": "La creacion de l'eveniment a pas capitat",
     "errorUpdateFailed": "La mesa a jorn de l'eveniment a pas capitat",
     "errorDeleteFailed": "La supression de l'eveniment a pas capitat",
+    "errorDeleteWillRetry": "La supression de l'eveniment a pas capitat; novèl ensag automatic",
     "errorDuplicateFailed": "La duplicacion de l'eveniment a pas capitat",
     "alerts": "Alèrtas",
     "availability": "Disponibilitat",

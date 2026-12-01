@@ -1,8 +1,23 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb';
 
 export const mySchema = appSchema({
-  version: 15,
+  version: 16,
   tables: [
+    tableSchema({
+      name: 'pending_deletions',
+      columns: [
+        { name: 'account_id', type: 'string', isIndexed: true },
+        { name: 'calendar_id', type: 'string', isIndexed: true },
+        { name: 'href', type: 'string', isIndexed: true },
+        { name: 'base_uid', type: 'string', isIndexed: true },
+        { name: 'scope', type: 'string' },
+        { name: 'occurrence_start', type: 'number', isOptional: true },
+        { name: 'cutoff_date', type: 'string', isOptional: true },
+        { name: 'event_keys', type: 'string' },
+        { name: 'is_recurring', type: 'boolean' },
+        { name: 'created_at', type: 'number' },
+      ],
+    }),
     tableSchema({
       name: 'events',
       columns: [

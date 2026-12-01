@@ -3,12 +3,11 @@ import { Alert } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import dayjs from 'dayjs';
 
-import { putEvent, updateEvent, deleteEvent, moveEvent, fetchEventIcs, buildEventHref } from '@/services/nextcloud/caldav';
+import { putEvent, updateEvent, moveEvent, fetchEventIcs, buildEventHref } from '@/services/nextcloud/caldav';
 import { createTalkRoom } from '@/services/nextcloud/talk';
 import { describeMutationError } from '@/services/shared/errors';
-import { buildIcs, buildAllDayIcs, buildExceptionIcs, cloneEventIcs, injectExdate, truncateRruleUntil, shiftIcsDates, upsertOverride } from '@/utils/ics';
+import { buildIcs, buildAllDayIcs, buildExceptionIcs, cloneEventIcs, truncateRruleUntil, shiftIcsDates, upsertOverride } from '@/utils/ics';
 import { parseIcsObjects, extractDtstartTzid, extractSequence, extractDtstartDtend, extractExtraVeventLines, dropLocationBoundLines } from '@/utils/caldav-parse';
-import { isValidTimeZone } from '@/utils/timezone';
 import { allDayAlarmMinutes } from '@/features/notifications/alerts';
 import { useSettingsStore } from '@/stores/settingsStore';
 import i18n from '@/utils/i18n';
@@ -16,12 +15,18 @@ import {
   insertEvents,
   patchByUid,
   removeWhere,
+  removeWhereWithDeletionJournal,
   restoreSeries,
   snapshotByBase,
   seriesBaseUid,
   shiftSeriesDates,
 } from '@/database/eventWrites';
-import { releasePending } from '@/database/pendingWrites';
+import { deletePendingDeletion } from '@/database/pendingDeletions';
+import { releasePending, releasePendingDeletion } from '@/database/pendingWrites';
+import { getAccounts } from '@/hooks/useAccounts';
+import { commitEventDeletion, PendingDeletionSupersededError, putEventSupersedingDeletion } from '@/features/event/utils/deletionCommit';
+import { schedulePendingDeletionReplay } from '@/features/event/utils/pendingDeletionReplay';
+import { resolveTimezone } from '@/features/event/utils/timezone';
 import { eventKey } from '@/database/sync';
 import { occurrenceSlot } from '@/features/event/occurrenceTarget';
 import type { Account, CalendarMeta, CalendarEvent, CreateEventInput, RecurrenceEditScope } from '@/types';
@@ -71,12 +76,6 @@ export function useAction<V>(run: (value: V) => Promise<void>): {
   );
   const mutate = useCallback((value: V) => { void mutateAsync(value); }, [mutateAsync]);
   return { mutate, mutateAsync, isPending };
-}
-
-function resolveTimezone(account: Account): string {
-  if (account.timezone && isValidTimeZone(account.timezone)) return account.timezone;
-  const deviceTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return isValidTimeZone(deviceTz) ? deviceTz : 'UTC';
 }
 
 function resolveCalendar(calendars: CalendarMeta[], calendarId: string): CalendarMeta | undefined {
@@ -222,7 +221,10 @@ export function useCreateEvent(account: Account, calendars: CalendarMeta[]) {
         const resolved = await resolveLocationAndDescription(account, input);
         const timezone = resolveTimezone(account);
         const ics = buildIcsForInput(uid, input, resolved.location, resolved.description, timezone, 0, input.extraLines);
-        await putEvent(account, calendar, uid, ics);
+        // putEventSupersedingDeletion sérialise le PUT avec les suppressions
+        // en attente sur la même ressource et supersede leur journal : un
+        // réimport ne doit jamais être effacé par un retry de suppression.
+        await putEventSupersedingDeletion(account, calendar, uid, ics);
 
         const real = input.rrule
           ? expandOccurrences(uid, input, calendar, account, resolved)
@@ -410,40 +412,90 @@ export function useDeleteEvent(account: Account) {
   return useAction<{ event: CalendarEvent; scope?: RecurrenceEditScope }>(
     useCallback(async ({ event, scope = 'all' }) => {
       const base = seriesBaseUid(event.uid);
-      let removed: CalendarEvent[] = [];
-      let marked: string[] = [];
+      const occurrenceStart = scope === 'all' ? undefined : occurrenceSlot(event).getTime();
+      const journalDraft = {
+        accountId: account.id,
+        calendarId: event.calendarId,
+        href: event.href,
+        baseUid: base,
+        scope,
+        occurrenceStart,
+        // Pour une série all-day, la date calendaire choisie est persistée
+        // date-only : le cutoff ne doit pas dépendre du fuseau de l'appareil
+        // au moment du commit ou du replay.
+        cutoffDate: event.allDay && scope === 'thisAndFollowing'
+          ? dayjs(occurrenceSlot(event)).format('YYYY-MM-DD')
+          : undefined,
+        isRecurring: !!event.isRecurring,
+      };
+
+      // Retrait local et journal écrits dans le même batch : à partir d'ici la
+      // suppression est une intention durable qui survit au kill de l'app.
+      let removal;
       try {
         if (!event.isRecurring || scope === 'all') {
-          removed = await removeWhere(account.id, (e) => seriesBaseUid(e.uid) === base);
+          removal = await removeWhereWithDeletionJournal(account.id, (e) => seriesBaseUid(e.uid) === base, journalDraft);
         } else if (scope === 'thisAndFollowing') {
-          const from = occurrenceSlot(event).getTime();
-          removed = await removeWhere(
+          removal = await removeWhereWithDeletionJournal(
             account.id,
-            (e) => seriesBaseUid(e.uid) === base && new Date(e.dtstart).getTime() >= from,
+            (e) => seriesBaseUid(e.uid) === base && new Date(e.dtstart).getTime() >= occurrenceStart!,
+            journalDraft,
           );
         } else {
-          removed = await removeWhere(account.id, (e) => e.uid === event.uid);
-        }
-        marked = removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid));
-
-        if (!event.isRecurring || scope === 'all') {
-          await deleteEvent(account, event.href);
-          return;
-        }
-        const timezone = resolveTimezone(account);
-        const masterIcs = await fetchEventIcs(account, event.href);
-        if (scope === 'this') {
-          await updateEvent(account, event.href, injectExdate(masterIcs, occurrenceSlot(event), timezone));
-        } else if (scope === 'thisAndFollowing') {
-          const oneDayBefore = dayjs(occurrenceSlot(event)).subtract(1, 'day').endOf('day').toDate();
-          await updateEvent(account, event.href, truncateRruleUntil(masterIcs, oneDayBefore));
+          removal = await removeWhereWithDeletionJournal(account.id, (e) => e.uid === event.uid, journalDraft);
         }
       } catch (error) {
-        await insertEvents(removed, { trackPending: false });
+        // Batch rejeté : rien n'a été supprimé ni journalisé — l'événement est
+        // intact, un simple message suffit.
         Alert.alert(i18n.t('event.errorDeleteFailed'), describeMutationError(error));
-      } finally {
-        releasePending(marked);
+        return;
       }
+
+      const { removed, journalId } = removal;
+      const marked = removed.map((e) => eventKey(e.accountId, e.calendarId, e.uid));
+      try {
+        await commitEventDeletion(account, {
+          href: event.href,
+          scope,
+          occurrenceStart,
+          cutoffDate: journalDraft.cutoffDate,
+          isRecurring: !!event.isRecurring,
+          pendingDeletionId: journalId,
+        });
+      } catch (error) {
+        if (error instanceof PendingDeletionSupersededError) {
+          // Un réimport réussi sur la même ressource a déjà annulé cette
+          // intention et relâché les gardes — ne rien toucher.
+          return;
+        }
+        if (journalId) {
+          // La suppression reste une intention durable : pas de restauration
+          // silencieuse. Le journal persistant rejoue au restart/retour réseau,
+          // le scheduler couvre le cas où l'app reste ouverte.
+          schedulePendingDeletionReplay(() => {
+            const fresh = getAccounts();
+            return fresh.length > 0 ? fresh : [account];
+          });
+          Alert.alert(i18n.t('event.errorDeleteWillRetry'), describeMutationError(error));
+          return;
+        }
+        // Filet de sécurité pour une suppression sans journal — ne devrait pas
+        // arriver, mais dans ce cas seule la restauration évite la perte.
+        await insertEvents(removed, { trackPending: false });
+        releasePending(marked);
+        Alert.alert(i18n.t('event.errorDeleteFailed'), describeMutationError(error));
+        return;
+      }
+
+      if (journalId) {
+        try {
+          await deletePendingDeletion(journalId);
+        } catch (error) {
+          console.warn('[useDeleteEvent] deletion journal cleanup failed:', String(error));
+        }
+        releasePendingDeletion(journalId);
+      }
+      releasePending(marked);
     }, [account]),
   );
 }

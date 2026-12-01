@@ -19,6 +19,7 @@ import { syncCalendars } from '@/database/sync';
 import { migrateFromAsyncStorage } from '@/storage';
 import { yieldToUI } from '@/utils/scheduling';
 import { pushPinsToNative } from '@/services/shared/certPins';
+import { replayPendingDeletions } from '@/features/event/utils/pendingDeletionReplay';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -63,7 +64,14 @@ export function useAppInitialization() {
           setStoreAccountId(id);
 
           const activeAccount = accounts.find((a) => a.id === id) ?? accounts[0];
+          // Le replay passe avant la première synchro : il réhydrate les
+          // gardes du journal, sans lesquels la synchro ressusciterait les
+          // rows tombstoned dont la suppression n'est pas encore commise.
           void yieldToUI()
+            .then(() => replayPendingDeletions(accounts))
+            .catch((e) => {
+              console.warn('[useAppInitialization] pending deletion replay failed:', String(e));
+            })
             .then(() => syncCalendars(activeAccount))
             .catch((e) => {
               console.warn('[useAppInitialization] syncCalendars failed:', String(e));

@@ -187,6 +187,7 @@
     "errorCreateFailed": "Begivenheden kunne ikke oprettes",
     "errorUpdateFailed": "Begivenheden kunne ikke opdateres",
     "errorDeleteFailed": "Begivenheden kunne ikke slettes",
+    "errorDeleteWillRetry": "Begivenheden kunne ikke slettes; forsøger automatisk igen",
     "alerts": "Påmindelser",
     "availability": "Tilgængelighed",
     "availabilityBusy": "Optaget",

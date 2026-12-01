@@ -204,6 +204,7 @@
     "errorCreateFailed": "Не удалось создать событие",
     "errorUpdateFailed": "Не удалось обновить событие",
     "errorDeleteFailed": "Не удалось удалить событие",
+    "errorDeleteWillRetry": "Не удалось удалить событие; повторная попытка будет выполнена автоматически",
     "errorDuplicateFailed": "Не удалось дублировать событие",
     "alerts": "Напоминания",
     "availability": "Доступность",

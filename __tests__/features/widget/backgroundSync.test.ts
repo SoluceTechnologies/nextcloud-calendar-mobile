@@ -5,6 +5,7 @@ const mockSyncCalendars = jest.fn(async () => []);
 const mockSyncVisibleRange = jest.fn(async () => {});
 const mockSyncWidget = jest.fn(async () => {});
 const mockScheduleEventAlerts = jest.fn(async () => {});
+const mockHydratePendingDeletionGuards = jest.fn(async () => {});
 
 jest.mock('@/services/shared/certPins', () => ({
   pushPinsToNative: () => mockPushPins(),
@@ -26,6 +27,10 @@ jest.mock('@/features/notifications/scheduleAlerts', () => ({
 
 jest.mock('@/features/widget/sync/syncWidget', () => ({
   syncWidget: () => mockSyncWidget(),
+}));
+
+jest.mock('@/features/event/utils/pendingDeletionReplay', () => ({
+  hydratePendingDeletionGuards: () => mockHydratePendingDeletionGuards(),
 }));
 
 jest.mock('expo-task-manager', () => ({
@@ -67,5 +72,10 @@ describe('runBackgroundWidgetSync', () => {
     expect(mockSyncCalendars).toHaveBeenCalledTimes(1);
     expect(mockSyncWidget).toHaveBeenCalledTimes(1);
     expect(mockScheduleEventAlerts).toHaveBeenCalledTimes(1);
+    // Pending-deletion guards must be hydrated before any sync, otherwise a
+    // headless sync could resurrect a deletion still waiting for its retry.
+    expect(mockHydratePendingDeletionGuards).toHaveBeenCalledTimes(1);
+    expect(mockHydratePendingDeletionGuards.mock.invocationCallOrder[0])
+      .toBeLessThan(mockSyncCalendars.mock.invocationCallOrder[0]);
   });
 });

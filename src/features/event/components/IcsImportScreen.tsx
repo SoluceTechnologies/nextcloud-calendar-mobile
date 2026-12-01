@@ -21,7 +21,7 @@ import {
 } from '@/features/event/utils/icsImport';
 import { eventExists } from '@/database/eventWrites';
 import { syncCalendarDelta } from '@/database/sync';
-import { putEvent } from '@/services/nextcloud/caldav';
+import { putEventSupersedingDeletion } from '@/features/event/utils/deletionCommit';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { defaultWritableCalendarId, isWritableCalendar } from '@/utils/calendars';
 import { goBackOrHome } from '@/utils/navigationGuard';
@@ -138,7 +138,7 @@ export function IcsImportScreen({ uri }: Props) {
       const pending = visibleEvents.filter((event) => byUid.has(event.uid));
       const failed = await uploadIcsEvents(pending.map((event) => event.uid), async (uid) => {
         if (skipExisting && (await eventExists(activeAccount.id, targetCalendar.id, uid))) return;
-        await putEvent(activeAccount, targetCalendar, uid, byUid.get(uid)!);
+        await putEventSupersedingDeletion(activeAccount, targetCalendar, uid, byUid.get(uid)!);
       });
       await syncCalendarDelta(activeAccount, targetCalendar).catch(() => undefined);
       setImportingAll(false);

@@ -1,11 +1,12 @@
-import { Q } from '@nozbe/watermelondb';
+import { Model, Q } from '@nozbe/watermelondb';
 
 import type { CalendarEvent } from '@/types';
 
 import { getDatabaseInstance } from './DatabaseProvider';
 import { mapEventToShared } from './mappers/event';
 import Event from './models/Event';
-import { markPending } from './pendingWrites';
+import { preparePendingDeletion, type PendingDeletionDraft } from './pendingDeletions';
+import { markPending, markPendingDeletion, releasePending, releasePendingDeletion } from './pendingWrites';
 import { eventKey, prepareCreateEvent, seriesBaseUid, serializeAlarms, serializeGeo, writeEvent } from './sync';
 import { safeWrite } from './utils/safeTransaction';
 
@@ -148,21 +149,69 @@ export async function snapshotByBase(accountId: string, baseUid: string): Promis
   return rows.filter((r) => seriesBaseUid(r.uid) === baseUid).map(mapEventToShared);
 }
 
+export interface RemoveWhereWithJournalResult {
+  removed: CalendarEvent[];
+  journalId?: string;
+}
+
+async function removeWhereInternal(
+  accountId: string,
+  predicate: (e: CalendarEvent) => boolean,
+  opts?: { trackPending?: boolean },
+  journal?: PendingDeletionDraft,
+): Promise<RemoveWhereWithJournalResult> {
+  const db = getDatabaseInstance();
+  let removed: CalendarEvent[] = [];
+  let journalId: string | undefined;
+  let journalIntent: { id: string; intent: PendingDeletionDraft & { eventKeys: string[] } } | undefined;
+  await safeWrite(db, async () => {
+    const rows = await events().query(Q.where('account_id', accountId)).fetch();
+    const target = rows.filter((r) => predicate(mapEventToShared(r)));
+    removed = target.map(mapEventToShared);
+    const track = opts?.trackPending !== false;
+    const keys = target.map(keyOf);
+    if (track) markPending(keys);
+    try {
+      const ops: Model[] = target.map((r) => r.prepareMarkAsDeleted());
+      if (journal) {
+        const journalRow = preparePendingDeletion(journal, keys);
+        journalId = journalRow.id;
+        journalIntent = { id: journalRow.id, intent: { ...journal, eventKeys: keys } };
+        // La garde est posée avant le batch : dès que la row est lisible, un
+        // replay réseau peut la voir. Si le batch échoue, le catch rollback ce
+        // marqueur en même temps que les clés pending.
+        markPendingDeletion(journalIntent.id, journalIntent.intent);
+        ops.push(journalRow);
+      }
+      await db.batch(ops);
+    } catch (error) {
+      // Batch rejeté : rien n'a été supprimé — les clés ne doivent pas rester
+      // marquées, sinon la synchro ignorerait ces événements survivants
+      // indéfiniment (plus jamais mis à jour ni re-téléchargés).
+      if (track) releasePending(keys);
+      if (journalIntent) releasePendingDeletion(journalIntent.id);
+      throw error;
+    }
+  }, 15000, 'removeWhere');
+  return { removed, journalId };
+}
+
 export async function removeWhere(
   accountId: string,
   predicate: (e: CalendarEvent) => boolean,
   opts?: { trackPending?: boolean },
 ): Promise<CalendarEvent[]> {
-  const db = getDatabaseInstance();
-  let removed: CalendarEvent[] = [];
-  await safeWrite(db, async () => {
-    const rows = await events().query(Q.where('account_id', accountId)).fetch();
-    const target = rows.filter((r) => predicate(mapEventToShared(r)));
-    removed = target.map(mapEventToShared);
-    if (opts?.trackPending !== false) markPending(target.map(keyOf));
-    await db.batch(target.map((r) => r.prepareMarkAsDeleted()));
-  }, 15000, 'removeWhere');
-  return removed;
+  const result = await removeWhereInternal(accountId, predicate, opts);
+  return result.removed;
+}
+
+export async function removeWhereWithDeletionJournal(
+  accountId: string,
+  predicate: (e: CalendarEvent) => boolean,
+  journal: PendingDeletionDraft,
+  opts?: { trackPending?: boolean },
+): Promise<RemoveWhereWithJournalResult> {
+  return removeWhereInternal(accountId, predicate, opts, journal);
 }
 
 export async function restoreSeries(

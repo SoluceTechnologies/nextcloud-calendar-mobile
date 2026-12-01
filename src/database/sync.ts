@@ -16,7 +16,7 @@ import {settleAll} from '@/utils/settle';
 import {getDatabaseInstance} from './DatabaseProvider';
 import Calendar from './models/Calendar';
 import Event from './models/Event';
-import {pendingKeys} from './pendingWrites';
+import {matchesPendingDeletion, pendingKeys} from './pendingWrites';
 import {safeWrite} from './utils/safeTransaction';
 
 export function eventKey(accountId: string, calendarId: string, uid: string): string {
@@ -25,6 +25,30 @@ export function eventKey(accountId: string, calendarId: string, uid: string): st
 
 function rowKey(r: Event): string {
     return eventKey(r.accountId, r.calendarId, r.uid);
+}
+
+function rowIsPending(r: Event, pending: Set<string>): boolean {
+    const key = rowKey(r);
+    return pending.has(key) || matchesPendingDeletion({
+        key,
+        accountId: r.accountId,
+        calendarId: r.calendarId,
+        uid: r.uid,
+        href: r.href,
+        occurrenceStart: r.recurrenceId ?? r.start,
+    });
+}
+
+function remoteEventIsPending(ev: CalendarEvent, pending: Set<string>): boolean {
+    const key = eventKey(ev.accountId, ev.calendarId, ev.uid);
+    return pending.has(key) || matchesPendingDeletion({
+        key,
+        accountId: ev.accountId,
+        calendarId: ev.calendarId,
+        uid: ev.uid,
+        href: ev.href,
+        occurrenceStart: (ev.recurrenceId ?? ev.dtstart).getTime(),
+    });
 }
 
 export function prepareCreateEvent(events: Collection<Event>, ev: CalendarEvent) {
@@ -293,7 +317,7 @@ export async function syncEvents(
             const k = eventKey(ev.accountId, ev.calendarId, ev.uid);
             if (seen.has(k)) continue;
             seen.add(k);
-            if (pending.has(k)) continue;
+            if (remoteEventIsPending(ev, pending)) continue;
             const found = byKey.get(k);
             if (!found) {
                 ops.push(prepareCreateEvent(events, ev));
@@ -308,7 +332,7 @@ export async function syncEvents(
             for (const [k, r] of byKey) {
                 if (seen.has(k)) continue;
                 if (!inWindow.has(r.id)) continue;
-                if (pending.has(k)) continue;
+                if (rowIsPending(r, pending)) continue;
                 if (syncedIds.has(r.calendarId) || !knownIds.has(r.calendarId)) {
                     ops.push(r.prepareMarkAsDeleted());
                 }
@@ -533,13 +557,13 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
                 .fetch();
             const pending = pendingKeys();
             for (const r of existing) {
-                if (pending.has(rowKey(r))) continue;
+                if (rowIsPending(r, pending)) continue;
                 if (r.start < endMs && r.end > startMs) {
                     ops.push(r.prepareMarkAsDeleted());
                 }
             }
             for (const ev of fetched) {
-                if (pending.has(eventKey(ev.accountId, ev.calendarId, ev.uid))) continue;
+                if (remoteEventIsPending(ev, pending)) continue;
                 ops.push(prepareCreateEvent(events, ev));
             }
             pushSyncTokenOp(ops, calendars, row, calendar, account, result.newToken, now);
@@ -573,7 +597,7 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
 
         const claimedKeys = new Set<string>();
         for (const r of existing) {
-            if (pending.has(rowKey(r))) continue;
+            if (rowIsPending(r, pending)) continue;
             if (deletedSet.has(r.href)) {
                 ops.push(r.prepareMarkAsDeleted());
                 continue;
@@ -592,7 +616,7 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
 
         for (const ev of fetched) {
             const k = eventKey(ev.accountId, ev.calendarId, ev.uid);
-            if (pending.has(k)) continue;
+            if (remoteEventIsPending(ev, pending)) continue;
             if (!claimedKeys.has(k) && remoteByKey.get(k) === ev) {
                 ops.push(prepareCreateEvent(events, ev));
             }

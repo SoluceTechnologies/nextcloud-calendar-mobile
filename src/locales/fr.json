@@ -204,6 +204,7 @@
     "errorCreateFailed": "Échec de la création de l'événement",
     "errorUpdateFailed": "Échec de la mise à jour de l'événement",
     "errorDeleteFailed": "Échec de la suppression de l'événement",
+    "errorDeleteWillRetry": "Échec de la suppression de l'événement ; nouvelle tentative automatique",
     "errorDuplicateFailed": "Échec de la duplication de l'événement",
     "alerts": "Alertes",
     "availability": "Disponibilité",

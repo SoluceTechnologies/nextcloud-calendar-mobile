@@ -371,6 +371,24 @@ END:VEVENT`;
     expect(blocks[1]).not.toContain('EXDATE');
     expect(out.match(/EXDATE/g)).toHaveLength(1);
   });
+
+  it('is idempotent when the same exclusion already exists', () => {
+    const once = injectExdate(wrap(master), slot, 'Europe/Paris');
+    const twice = injectExdate(once, slot, 'Europe/Paris');
+
+    expect(twice.match(/EXDATE/g)).toHaveLength(1);
+  });
+
+  it('still injects when a DESCRIPTION merely quotes the EXDATE line', () => {
+    const quoted = master.replace(
+      'SUMMARY:Weekly 14h',
+      'SUMMARY:Weekly 14h\r\nDESCRIPTION:see EXDATE;TZID=Europe/Paris:20260826T140000 in the doc',
+    );
+    const out = injectExdate(wrap(quoted), slot, 'Europe/Paris');
+
+    expect(out.match(/EXDATE;TZID=Europe\/Paris:20260826T140000/g)?.length).toBeGreaterThanOrEqual(1);
+    expect(out).toContain('EXDATE;TZID=Europe/Paris:20260826T140000\r\nEND:VEVENT');
+  });
 });
 
 describe('upsertOverride', () => {

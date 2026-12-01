@@ -14,6 +14,7 @@ import { useLanguageSync } from '@/hooks/useLanguageSync';
 import { useWidgetSync } from '@/features/widget';
 import { useEventAlerts } from '@/features/notifications/useEventAlerts';
 import { useContactCache } from '@/hooks/useContactCache';
+import { usePendingDeletionReplay } from '@/features/event/hooks/usePendingDeletionReplay';
 import { shouldLockPortrait } from '@/utils/device';
 
 function useScreenDimensions(): ScaledSize {
@@ -56,6 +57,7 @@ export default function RootLayout() {
   useWidgetSync();
   useEventAlerts();
   useContactCache();
+  usePendingDeletionReplay();
 
   const onLayoutRootView = useCallback(() => {
     SplashScreen.hideAsync().catch(() => undefined);

@@ -187,6 +187,7 @@
     "errorCreateFailed": "Evenement konnt net erstallt ginn",
     "errorUpdateFailed": "Evenement konnt net aktualiséiert ginn",
     "errorDeleteFailed": "Evenement konnt net geläscht ginn",
+    "errorDeleteWillRetry": "Evenement konnt net geläscht ginn; et gëtt automatesch nei probéiert",
     "alerts": "Erënnerungen",
     "availability": "Disponibilitéit",
     "availabilityBusy": "Beschäftegt",
