@@ -84,6 +84,8 @@
     "drawerNoCalendars": "Geen agenda",
     "calendarNotifications": "Meldingen van {{name}}",
     "calendarVisibility": "{{name}} tonen",
+    "hideCalendar": "{{name}} verbergen",
+    "showCalendar": "{{name}} tonen",
     "importIcs": ".ics-bestand importeren",
     "showCompletedTasks": "Voltooide taken weergeven"
   },
@@ -261,6 +263,10 @@
       "title": "Maandweergave",
       "grid": "Raster",
       "compact": "Compact"
+    },
+    "quickToggles": {
+      "title": "Snelle kalenderfilters",
+      "label": "Kalenderchips onder de bovenbalk tonen"
     },
     "calendarZoom": "Agendazoom",
     "reset": "Resetten",

@@ -84,6 +84,8 @@
     "drawerNoCalendars": "Kein Kalender",
     "calendarNotifications": "Benachrichtigungen für {{name}}",
     "calendarVisibility": "{{name}} anzeigen",
+    "hideCalendar": "{{name}} ausblenden",
+    "showCalendar": "{{name}} anzeigen",
     "importIcs": ".ics-Datei importieren",
     "showCompletedTasks": "Erledigte Aufgaben anzeigen"
   },
@@ -261,6 +263,10 @@
       "title": "Monatsansicht",
       "grid": "Raster",
       "compact": "Kompakt"
+    },
+    "quickToggles": {
+      "title": "Schnelle Kalenderfilter",
+      "label": "Kalender-Chips unter der oberen Leiste anzeigen"
     },
     "calendarZoom": "Kalender-Zoom",
     "reset": "Zurücksetzen",

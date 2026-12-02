@@ -84,6 +84,8 @@
     "drawerNoCalendars": "Нет календарей",
     "calendarNotifications": "Уведомления календаря «{{name}}»",
     "calendarVisibility": "Показывать «{{name}}»",
+    "hideCalendar": "Скрыть «{{name}}»",
+    "showCalendar": "Показать «{{name}}»",
     "importIcs": "Импорт файла .ics",
     "showCompletedTasks": "Показывать завершённые задачи"
   },
@@ -261,6 +263,10 @@
       "title": "Вид месяца",
       "grid": "Сетка",
       "compact": "Компактный"
+    },
+    "quickToggles": {
+      "title": "Быстрые фильтры календарей",
+      "label": "Показывать чипы календарей под верхней панелью"
     },
     "calendarZoom": "Масштаб календаря",
     "reset": "Сбросить",

@@ -84,6 +84,8 @@
     "drawerNoCalendars": "No calendar",
     "calendarNotifications": "Notifications for {{name}}",
     "calendarVisibility": "Show {{name}}",
+    "hideCalendar": "Hide {{name}}",
+    "showCalendar": "Show {{name}}",
     "importIcs": "Import .ics file",
     "showCompletedTasks": "Show completed tasks"
   },
@@ -261,6 +263,10 @@
       "title": "Month view",
       "grid": "Grid",
       "compact": "Compact"
+    },
+    "quickToggles": {
+      "title": "Quick calendar filters",
+      "label": "Show calendar chips under the top bar"
     },
     "calendarZoom": "Calendar Zoom",
     "reset": "Reset",

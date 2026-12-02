@@ -5,13 +5,16 @@ import { useTranslation } from 'react-i18next';
 import { Menu } from 'lucide-react-native';
 import { useTheme } from 'expo-router';
 import { Stack, Typography, Chip, Icon, AnimatedPressable } from '@/ui/components';
-import type { ViewMode } from '@/types';
+import { useSettingsStore } from '@/stores/settingsStore';
+import type { CalendarMeta, ViewMode } from '@/types';
 import { VIEW_MODES } from '../constants';
+import { CalendarToggleChips } from './CalendarToggleChips';
 
 interface Props {
   headerTitle: string;
   isToday: boolean;
   viewMode: ViewMode;
+  calendars: CalendarMeta[];
   onOpenDrawer: () => void;
   onToday: () => void;
   onSwitchMode: (mode: ViewMode) => void;
@@ -26,9 +29,10 @@ const VIEW_MODE_KEYS: Record<ViewMode, string> = {
   schedule: 'calendar.schedule',
 };
 
-function CalendarTopBarImpl({ headerTitle, isToday, viewMode, onOpenDrawer, onToday, onSwitchMode }: Props) {
+function CalendarTopBarImpl({ headerTitle, isToday, viewMode, calendars, onOpenDrawer, onToday, onSwitchMode }: Props) {
   const { colors } = useTheme();
   const { t } = useTranslation();
+  const quickTogglesEnabled = useSettingsStore((s) => s.calendarQuickTogglesEnabled);
   const todayDisabled = isToday;
 
   return (
@@ -76,6 +80,8 @@ function CalendarTopBarImpl({ headerTitle, isToday, viewMode, onOpenDrawer, onTo
           </Chip>
         ))}
       </ScrollView>
+
+      {quickTogglesEnabled && <CalendarToggleChips calendars={calendars} />}
     </SafeAreaView>
   );
 }

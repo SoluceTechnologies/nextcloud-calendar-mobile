@@ -84,6 +84,8 @@
     "drawerNoCalendars": "Aucun calendrier",
     "calendarNotifications": "Notifications de {{name}}",
     "calendarVisibility": "Afficher {{name}}",
+    "hideCalendar": "Masquer {{name}}",
+    "showCalendar": "Afficher {{name}}",
     "importIcs": "Importer un fichier .ics",
     "showCompletedTasks": "Afficher les tâches terminées"
   },
@@ -261,6 +263,10 @@
       "title": "Vue mensuelle",
       "grid": "Grille",
       "compact": "Compacte"
+    },
+    "quickToggles": {
+      "title": "Filtres rapides de calendriers",
+      "label": "Afficher les puces de calendriers sous la barre supérieure"
     },
     "calendarZoom": "Zoom du calendrier",
     "reset": "Réinitialiser",

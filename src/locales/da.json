@@ -83,6 +83,8 @@
     "drawerNoCalendars": "Ingen kalender",
     "calendarNotifications": "Notifikationer for {{name}}",
     "calendarVisibility": "Vis {{name}}",
+    "hideCalendar": "Skjul {{name}}",
+    "showCalendar": "Vis {{name}}",
     "importIcs": "Importér .ics-fil",
     "workweek": "Arbejdsuge",
     "showCompletedTasks": "Vis fuldførte opgaver"
@@ -261,6 +263,10 @@
       "title": "Månedsvisning",
       "grid": "Gitter",
       "compact": "Kompakt"
+    },
+    "quickToggles": {
+      "title": "Hurtige kalenderfiltre",
+      "label": "Vis kalenderchips under topbjælken"
     },
     "calendarZoom": "Kalenderzoom",
     "reset": "Nulstil",

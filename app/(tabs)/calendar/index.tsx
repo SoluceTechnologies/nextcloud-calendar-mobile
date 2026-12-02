@@ -187,6 +187,7 @@ export default function CalendarScreen() {
         headerTitle={headerTitle}
         isToday={isToday}
         viewMode={viewMode}
+        calendars={calendars}
         onOpenDrawer={drawer.openDrawer}
         onToday={nav.goToday}
         onSwitchMode={nav.switchMode}

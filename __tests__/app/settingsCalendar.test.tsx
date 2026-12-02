@@ -23,7 +23,7 @@ function wrapper({ children }: { children: React.ReactNode }) {
 describe('Calendar settings page', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('en');
-    useSettingsStore.setState({ language: 'en', monthViewStyle: 'grid' });
+    useSettingsStore.setState({ language: 'en', monthViewStyle: 'grid', calendarQuickTogglesEnabled: true });
   });
 
   it('switches the month view to compact', () => {
@@ -31,5 +31,12 @@ describe('Calendar settings page', () => {
     expect(getByText('Month view')).toBeTruthy();
     fireEvent.press(getByText('Compact'));
     expect(useSettingsStore.getState().monthViewStyle).toBe('compact');
+  });
+
+  it('toggles the quick calendar filters setting', () => {
+    const { getByText, getByTestId } = render(<CalendarSettingsScreen />, { wrapper });
+    expect(getByText('Quick calendar filters')).toBeTruthy();
+    fireEvent(getByTestId('settings-quick-toggles'), 'valueChange', false);
+    expect(useSettingsStore.getState().calendarQuickTogglesEnabled).toBe(false);
   });
 });

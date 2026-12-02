@@ -14,6 +14,7 @@ interface SettingsState {
   weekStartsOn: 0 | 1;
   timeFormat: TimeFormatPreference;
   monthViewStyle: MonthViewStyle;
+  calendarQuickTogglesEnabled: boolean;
   liveActivityEnabled: boolean;
   timedAlerts: number[];
   allDayAlerts: number[];
@@ -26,6 +27,7 @@ interface SettingsState {
   setWeekStartsOn: (v: 0 | 1) => void;
   setTimeFormat: (v: TimeFormatPreference) => void;
   setMonthViewStyle: (v: MonthViewStyle) => void;
+  setCalendarQuickTogglesEnabled: (v: boolean) => void;
   setLiveActivityEnabled: (v: boolean) => void;
   setTimedAlerts: (v: number[]) => void;
   setAllDayAlerts: (v: number[]) => void;
@@ -43,6 +45,7 @@ export const useSettingsStore = create<SettingsState>()(
       weekStartsOn: getInitialWeekStartsOn(),
       timeFormat: 'auto',
       monthViewStyle: 'grid',
+      calendarQuickTogglesEnabled: true,
       liveActivityEnabled: true,
       timedAlerts: [],
       allDayAlerts: [],
@@ -57,6 +60,7 @@ export const useSettingsStore = create<SettingsState>()(
       setWeekStartsOn: (v) => set({ weekStartsOn: v }),
       setTimeFormat: (v) => set({ timeFormat: v }),
       setMonthViewStyle: (style) => set({ monthViewStyle: style }),
+      setCalendarQuickTogglesEnabled: (v) => set({ calendarQuickTogglesEnabled: v }),
       setLiveActivityEnabled: (v) => set({ liveActivityEnabled: v }),
       setHapticsEnabled: (v) => set({ hapticsEnabled: v }),
       setReduceMotion: (v) => set({ reduceMotion: v }),
@@ -97,6 +101,7 @@ export const useSettingsStore = create<SettingsState>()(
         weekStartsOn: state.weekStartsOn,
         timeFormat: state.timeFormat,
         monthViewStyle: state.monthViewStyle,
+        calendarQuickTogglesEnabled: state.calendarQuickTogglesEnabled,
         liveActivityEnabled: state.liveActivityEnabled,
         timedAlerts: state.timedAlerts,
         allDayAlerts: state.allDayAlerts,
