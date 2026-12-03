@@ -88,7 +88,7 @@ Want early access? Beta builds are available, reach out at
 - Android: upcoming events in four sizes and a month grid with previous and next month
 
 ### Languages
-English, French, German, Spanish, Italian, Dutch, Portuguese, Russian, Danish, Luxembourgish and Occitan.
+English, French, German, Spanish, Italian, Dutch, Portuguese, Russian, Danish, Luxembourgish, Occitan and Japanese.
 
 ---
 

@@ -6,9 +6,9 @@ jest.mock('expo-localization', () => ({
 }));
 
 describe('languages catalog', () => {
-    it('exposes the eight supported codes', () => {
-        expect(SUPPORTED).toEqual(['en', 'fr', 'de', 'es', 'ru', 'it', 'pt', 'lb', 'nl', 'oc', 'da']);
-        expect(LANGUAGES.map((l) => l.code)).toEqual(['en', 'fr', 'de', 'es', 'ru', 'it', 'pt', 'lb', 'nl', 'oc', 'da']);
+    it('exposes the supported language codes', () => {
+        expect(SUPPORTED).toEqual(['en', 'fr', 'de', 'es', 'ru', 'it', 'pt', 'lb', 'nl', 'oc', 'da', 'ja']);
+        expect(LANGUAGES.map((l) => l.code)).toEqual(['en', 'fr', 'de', 'es', 'ru', 'it', 'pt', 'lb', 'nl', 'oc', 'da', 'ja']);
     });
 
     it('every language has a non-empty native label', () => {
@@ -47,6 +47,7 @@ describe('languages catalog', () => {
         mockGetLocales.mockReturnValue([{languageCode: 'en', regionCode: null}]);
         expect(getNativePickerLocale('de')).toBe('de-DE');
         expect(getNativePickerLocale('pt')).toBe('pt-PT');
+        expect(getNativePickerLocale('ja')).toBe('ja-JP');
     });
 
     it('getNativePickerLocale falls back to the language region when no locale is reported', () => {
