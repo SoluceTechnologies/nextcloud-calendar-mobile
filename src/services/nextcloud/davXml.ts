@@ -51,9 +51,39 @@ export function decodeXmlEntities(input: string): string {
  * the non-greedy terminator match is safe.
  */
 function preprocessCdata(xml: string): string {
-  return xml.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_match, inner: string) =>
-    inner.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
-  );
+  // Left-to-right lexer — never a blind regex: a `<![CDATA[` opener inside an
+  // XML comment or processing instruction is literal text, not a CDATA start,
+  // and `<!--` inside CDATA is literal too. Neither construct can nest or
+  // overlap in well-formed XML, so scanning them in order is exact.
+  const parts: string[] = [];
+  let cursor = 0;
+  let i = 0;
+  while (i < xml.length) {
+    if (xml.startsWith('<!--', i)) {
+      const end = xml.indexOf('-->', i + 4);
+      i = end === -1 ? xml.length : end + 3;
+    } else if (xml.startsWith('<?', i)) {
+      const end = xml.indexOf('?>', i + 2);
+      i = end === -1 ? xml.length : end + 2;
+    } else if (xml.startsWith('<![CDATA[', i)) {
+      const end = xml.indexOf(']]>', i + 9);
+      if (end === -1) break;
+      parts.push(xml.slice(cursor, i));
+      parts.push(
+        xml
+          .slice(i + 9, end)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;'),
+      );
+      i = end + 3;
+      cursor = i;
+    } else {
+      i += 1;
+    }
+  }
+  parts.push(xml.slice(cursor));
+  return parts.join('');
 }
 
 /** Minimal XML escaping for embedding values into request bodies. */

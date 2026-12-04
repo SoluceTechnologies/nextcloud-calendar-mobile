@@ -214,3 +214,31 @@ describe('CDATA preprocessing (Devin Review #75 re-scan findings)', () => {
     expect(name).toBe('<b>bold</b> & cheese');
   });
 });
+
+describe('CDATA lexer robustness (comment/PI interplay)', () => {
+  it('ignores CDATA openers inside XML comments', () => {
+    const xml = `<!-- this server emits <![CDATA[ sections in calendar-data -->
+      <d:multistatus xmlns:d="DAV:"><d:sync-token><![CDATA[tok-1]]></d:sync-token>
+      <d:response><d:href>/e/1.ics</d:href></d:response></d:multistatus>`;
+    const doc = parseMultistatus(xml);
+    expect(doc.syncToken).toBe('tok-1');
+    expect(doc.responses[0].hrefs).toEqual(['/e/1.ics']);
+  });
+
+  it('keeps comment-like sequences inside CDATA literal', () => {
+    const xml = `<d:multistatus xmlns:d="DAV:"><d:response><d:href>/x</d:href>
+      <d:propstat><d:prop><d:displayname><![CDATA[a <!-- b --> c]]></d:displayname></d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`;
+    expect(textProp(okProps(parseMultistatus(xml).responses[0]), 'displayname')).toBe('a <!-- b --> c');
+  });
+
+  it('ignores CDATA openers inside processing instructions', () => {
+    const xml = `<?xml version="1.0"?><?server hint <![CDATA[ yes ?><d:multistatus xmlns:d="DAV:"><d:sync-token><![CDATA[tok-2]]></d:sync-token></d:multistatus>`;
+    expect(parseMultistatus(xml).syncToken).toBe('tok-2');
+  });
+
+  it('never throws on unterminated constructs', () => {
+    expect(() => parseMultistatus('<d:multistatus><![CDATA[unterminated')).not.toThrow();
+    expect(() => parseMultistatus('<d:multistatus><!-- unterminated <![CDATA[')).not.toThrow();
+  });
+});
