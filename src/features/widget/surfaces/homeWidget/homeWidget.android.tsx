@@ -18,6 +18,7 @@ import {
   readMonthWidgetSnapshot,
   writeAgendaTimeline,
   writeMonthWidgetSnapshot,
+  readMonthSelection,
 } from '../../storage/widgetStore';
 import { buildFreshTimeline } from '../../core/buildTimeline';
 import { buildMonthWidgetSnapshot } from '../../core/monthSnapshot';
@@ -578,7 +579,7 @@ export const homeWidget: WidgetSurface<AgendaTimelineEntry[]> = {
   id: 'homeWidget',
   isSupported: () => true,
   update: async (entries) => {
-    const currentOffset = readMonthWidgetSnapshot()?.monthOffset ?? 0;
+    const currentOffset = readMonthSelection() ?? readMonthWidgetSnapshot()?.monthOffset ?? 0;
     const now = new Date();
     const monthWindow = await Promise.all(
       Array.from(

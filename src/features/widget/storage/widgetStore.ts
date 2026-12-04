@@ -14,6 +14,12 @@ const AGENDA_KEY = 'widget.agenda.v1';
 const LIVE_KEY = 'widget.live.v1';
 const MONTH_KEY = 'widget.month.v1';
 const MONTH_CACHE_KEY = 'widget.month.cache.v1';
+// The user-navigated month selection, stored apart from event snapshots:
+// the native renderer keeps its own target offset in shared preferences and
+// rejects updates for any other month, so the selection must survive the
+// snapshot wipes (account deletion, sign-out) — otherwise JS falls back to
+// offset 0 and every update is silently dropped by the native side.
+const MONTH_SELECTION_KEY = 'widget.month.selection.v1';
 
 interface MonthWidgetCache {
   baseMonth: string;
@@ -50,6 +56,7 @@ export function clearWidgetSnapshots(): void {
   store().remove(LIVE_KEY);
   store().remove(MONTH_KEY);
   store().remove(MONTH_CACHE_KEY);
+  // MONTH_SELECTION_KEY deliberately survives: it is not event data.
 }
 
 export function writeAgendaTimeline(entries: AgendaTimelineEntry[]): void {
@@ -73,6 +80,9 @@ export function readAgendaSnapshot(now: Date = new Date()): AgendaSnapshot | nul
 export function writeMonthWidgetSnapshot(snapshot: MonthWidgetSnapshot | null): void {
   if (snapshot) {
     store().set(MONTH_KEY, JSON.stringify(snapshot));
+    if (typeof snapshot.monthOffset === 'number' && Number.isFinite(snapshot.monthOffset)) {
+      writeMonthSelection(snapshot.monthOffset);
+    }
     cacheMonthWidgetSnapshot(snapshot);
   } else {
     store().remove(MONTH_KEY);
@@ -111,6 +121,21 @@ export function readCachedMonthWidgetSnapshot(
 ): MonthWidgetSnapshot | null {
   const snapshot = readMonthCache(now).snapshots[String(monthOffset)];
   return snapshot && validMonthSnapshot(snapshot) ? snapshot : null;
+}
+
+export function writeMonthSelection(monthOffset: number): void {
+  if (Number.isFinite(monthOffset)) store().set(MONTH_SELECTION_KEY, JSON.stringify(monthOffset));
+}
+
+export function readMonthSelection(): number | null {
+  const raw = store().getString(MONTH_SELECTION_KEY);
+  if (!raw) return null;
+  try {
+    const offset = JSON.parse(raw) as number;
+    return typeof offset === 'number' && Number.isFinite(offset) ? offset : null;
+  } catch {
+    return null;
+  }
 }
 
 export function writeLiveEvent(state: LiveEventState | null): void {
