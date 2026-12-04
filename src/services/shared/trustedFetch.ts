@@ -117,11 +117,18 @@ function buildResponse(result: Extract<NativeResult, { type: 'response' }>): Tru
     };
 }
 
+let requestCounter = 0;
+
 async function doRequest(
     url: string,
     init: Init,
 ): Promise<NativeResult> {
     const timeoutMs = init.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    // The native layer enforces its own timeout, but if it ever hangs past the
+    // grace window the watchdog must do more than reject the race: cancel the
+    // native call itself, or the request keeps running in the background —
+    // battery and bandwidth spent on a response nobody will read.
+    const requestId = `r${Date.now().toString(36)}-${++requestCounter}`;
     let watchdog: ReturnType<typeof setTimeout> | undefined;
     try {
         return await Promise.race([
@@ -132,12 +139,17 @@ async function doRequest(
                 bodyBase64: init.body != null ? utf8ToBase64(init.body) : undefined,
                 timeoutMs,
                 maxBodyBytes: init.maxBodyBytes,
+                requestId,
             }),
             new Promise<never>((_, reject) => {
-                watchdog = setTimeout(
-                    () => reject(new Error('native request timeout (watchdog)')),
-                    timeoutMs + NATIVE_WATCHDOG_GRACE_MS,
-                );
+                watchdog = setTimeout(() => {
+                    try {
+                        TlsTrust.cancel(requestId);
+                    } catch {
+                        // best effort — the race is lost either way
+                    }
+                    reject(new Error('native request timeout (watchdog)'));
+                }, timeoutMs + NATIVE_WATCHDOG_GRACE_MS);
             }),
         ]);
     } finally {
