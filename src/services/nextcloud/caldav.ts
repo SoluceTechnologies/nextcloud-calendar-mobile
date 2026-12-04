@@ -3,6 +3,7 @@ import { parseIcsObjectsAsync } from '@/utils/caldav-parse';
 import { settleAll } from '@/utils/settle';
 import { httpErrorFrom } from '../shared/errors';
 import { trustedFetch, type TrustedResponse } from '../shared/trustedFetch';
+import { readSubFeedCache, writeSubFeedCache } from './subscriptionFeedCache';
 
 function basicAuth(account: Pick<Account, 'username' | 'appPassword'>): string {
   return 'Basic ' + btoa(`${account.username}:${account.appPassword}`);
@@ -362,12 +363,33 @@ export async function fetchEvents(
         try {
             sameOrigin = new URL(sourceUrl).origin === new URL(account.baseUrl).origin;
         } catch { /* unparseable URL: anonymous fetch */ }
+        // Conditional GET: without it every range sync re-downloads the whole
+        // feed. Validators come from the previous response — a server that
+        // sends none is fetched unconditionally, exactly as before.
+        const cached = await readSubFeedCache(sourceUrl);
+        const headers: Record<string, string> = {};
+        if (sameOrigin) headers.Authorization = basicAuth(account);
+        if (cached?.etag) headers['If-None-Match'] = cached.etag;
+        if (cached?.lastModified) headers['If-Modified-Since'] = cached.lastModified;
         const r = await trustedFetch(sourceUrl, {
             timeoutMs: 20000,
-            headers: sameOrigin ? { Authorization: basicAuth(account) } : undefined,
+            headers: Object.keys(headers).length > 0 ? headers : undefined,
         });
-        if (!r.ok) throw new Error(`fetchSubscribed HTTP ${r.status}`);
-        const icsText = await r.text();
+        let icsText: string;
+        if (r.status === 304 && cached) {
+            icsText = cached.body;
+        } else {
+            if (!r.ok) throw new Error(`fetchSubscribed HTTP ${r.status}`);
+            icsText = await r.text();
+            const etag = r.headers.get('etag');
+            const lastModified = r.headers.get('last-modified');
+            if (etag || lastModified) {
+                await writeSubFeedCache(sourceUrl, icsText, {
+                    etag: etag ?? undefined,
+                    lastModified: lastModified ?? undefined,
+                });
+            }
+        }
         if (!icsText.replace(/^\uFEFF/, '').trimStart().toUpperCase().startsWith('BEGIN:VCALENDAR')) {
             throw new Error(`fetchSubscribed ${calendar.slug}: source is not an ICS feed`);
         }
