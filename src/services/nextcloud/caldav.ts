@@ -3,6 +3,13 @@ import { parseIcsObjectsAsync } from '@/utils/caldav-parse';
 import { settleAll } from '@/utils/settle';
 import { httpErrorFrom } from '../shared/errors';
 import { trustedFetch, type TrustedResponse } from '../shared/trustedFetch';
+import {
+  clearSubFeedAlias,
+  deleteSubFeedCache,
+  readSubFeedCache,
+  writeSubFeedAlias,
+  writeSubFeedCache,
+} from './subscriptionFeedCache';
 
 function basicAuth(account: Pick<Account, 'username' | 'appPassword'>): string {
   return 'Basic ' + btoa(`${account.username}:${account.appPassword}`);
@@ -362,12 +369,55 @@ export async function fetchEvents(
         try {
             sameOrigin = new URL(sourceUrl).origin === new URL(account.baseUrl).origin;
         } catch { /* unparseable URL: anonymous fetch */ }
+        // Conditional GET: without it every range sync re-downloads the whole
+        // feed. Validators come from the previous response — a server that
+        // sends none is fetched unconditionally, exactly as before.
+        // Authenticated (same-origin) feeds are cached per account: two
+        // accounts subscribing the same URL must never share private content.
+        // Anonymous feeds are public by construction and share the URL key.
+        const keyFor = (url: string) => (sameOrigin ? `${account.id}\n${url}` : url);
+        const cacheKey = keyFor(sourceUrl);
+        const cached = await readSubFeedCache(cacheKey);
+        const headers: Record<string, string> = {};
+        if (sameOrigin) headers.Authorization = basicAuth(account);
+        if (cached?.etag) headers['If-None-Match'] = cached.etag;
+        if (cached?.lastModified) headers['If-Modified-Since'] = cached.lastModified;
         const r = await trustedFetch(sourceUrl, {
             timeoutMs: 20000,
-            headers: sameOrigin ? { Authorization: basicAuth(account) } : undefined,
+            headers: Object.keys(headers).length > 0 ? headers : undefined,
         });
-        if (!r.ok) throw new Error(`fetchSubscribed HTTP ${r.status}`);
-        const icsText = await r.text();
+        let icsText: string;
+        if (r.status === 304 && cached) {
+            icsText = cached.body;
+        } else {
+            if (!r.ok) throw new Error(`fetchSubscribed HTTP ${r.status}`);
+            icsText = await r.text();
+            // Validators belong to the endpoint that issued them: when the
+            // native client silently followed a redirect, cache under the
+            // FINAL url and record an alias, so a redirect target that later
+            // changes can never be replayed stale validators (a timestamped
+            // If-Modified-Since could otherwise yield a legitimate-looking
+            // 304 for the wrong content).
+            const finalKey = r.finalUrl && r.finalUrl !== sourceUrl ? keyFor(r.finalUrl) : cacheKey;
+            const etag = r.headers.get('etag');
+            const lastModified = r.headers.get('last-modified');
+            const cacheControl = r.headers.get('cache-control') ?? '';
+            const noStore = /\bno-store\b/i.test(cacheControl);
+            if (noStore) {
+                // The server explicitly opts out of storage — evict any copy
+                // cached before the policy appeared, or it would keep being
+                // reused on later 304s.
+                await deleteSubFeedCache(finalKey);
+                await clearSubFeedAlias(cacheKey);
+            } else if (etag || lastModified) {
+                await writeSubFeedCache(finalKey, icsText, {
+                    etag: etag ?? undefined,
+                    lastModified: lastModified ?? undefined,
+                });
+                if (finalKey !== cacheKey) await writeSubFeedAlias(cacheKey, finalKey);
+                else await clearSubFeedAlias(cacheKey);
+            }
+        }
         if (!icsText.replace(/^\uFEFF/, '').trimStart().toUpperCase().startsWith('BEGIN:VCALENDAR')) {
             throw new Error(`fetchSubscribed ${calendar.slug}: source is not an ICS feed`);
         }

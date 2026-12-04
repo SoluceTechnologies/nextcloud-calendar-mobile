@@ -171,6 +171,7 @@ class TlsTrustModule : Module() {
       "type" to "response",
       "status" to resp.code,
       "headers" to responseHeaders,
+      "finalUrl" to resp.request.url.toString(),
       "bodyBase64" to Base64.encodeToString(bytes, Base64.NO_WRAP),
     )
   }

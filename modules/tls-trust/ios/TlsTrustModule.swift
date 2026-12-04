@@ -127,6 +127,7 @@ final class TrustDelegate: NSObject, URLSessionDataDelegate {
       "type": "response",
       "status": http.statusCode,
       "headers": responseHeaders,
+      "finalUrl": http.url?.absoluteString ?? urlStr,
       "bodyBase64": buffer.base64EncodedString(),
     ])
   }

@@ -1,5 +1,8 @@
 import { deleteEvent, moveEvent, syncCollection, fetchEvents, fetchEventsByHrefs, fetchCalendars, putEvent, validateCredentials, MULTIGET_BATCH, buildEventHref } from '../../src/services/nextcloud/caldav';
 import type { Account, CalendarMeta } from '../../src/types';
+import { resetSubFeedCacheMemory } from '../../src/services/nextcloud/subscriptionFeedCache';
+import { TlsTrust } from '../../src/services/shared/nativeTlsTrust';
+import * as FileSystem from 'expo-file-system/legacy';
 
 const account: Account = {
   id: 'acc-1',
@@ -19,6 +22,28 @@ const targetCalendar: CalendarMeta = {
   url: 'https://cloud.example.com/remote.php/dav/calendars/john/work/',
   slug: 'work',
 };
+
+jest.mock('expo-file-system/legacy', () => {
+  const files = new Map<string, string>();
+  return {
+    cacheDirectory: 'file:///cache/',
+    makeDirectoryAsync: jest.fn(() => Promise.resolve()),
+    writeAsStringAsync: jest.fn((path: string, content: string) => {
+      files.set(path, content);
+      return Promise.resolve();
+    }),
+    readAsStringAsync: jest.fn((path: string) => {
+      if (!files.has(path)) return Promise.reject(new Error('ENOENT'));
+      return Promise.resolve(files.get(path));
+    }),
+    deleteAsync: jest.fn((path: string) => {
+      files.delete(path);
+      return Promise.resolve();
+    }),
+    EncodingType: { Base64: 'base64', UTF8: 'utf8' },
+    __files: files,
+  };
+});
 
 const mockFetch = jest.fn();
 (globalThis as any).fetch = mockFetch;
@@ -822,5 +847,250 @@ describe('putEvent', () => {
   it('throws on error status', async () => {
     mockFetch.mockResolvedValue({ ok: false, status: 412, text: () => Promise.resolve('') });
     await expect(putEvent(account, targetCalendar, 'u', 'ics')).rejects.toThrow('putEvent HTTP 412');
+  });
+});
+
+describe('fetchEvents — subscription conditional caching', () => {
+  const range = { s: new Date('2026-09-01T00:00:00Z'), e: new Date('2026-09-30T00:00:00Z') };
+  const fsFiles = (FileSystem as unknown as { __files: Map<string, string> }).__files;
+
+  const subCal = (url: string): CalendarMeta => ({
+    ...targetCalendar,
+    id: `cal-${url}`,
+    isSubscribed: true,
+    sourceUrl: url,
+  });
+
+  const feedIcs = (dtstart: string, summary = 'Gelbe Tonne') => [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'BEGIN:VEVENT',
+    'UID:feed-1',
+    `DTSTART;VALUE=DATE:${dtstart}`,
+    `SUMMARY:${summary}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+
+  const hdrs = (obj: Record<string, string>) => ({
+    forEach: (fn: (v: string, k: string) => void) => Object.entries(obj).forEach(([k, v]) => fn(v, k)),
+  });
+
+  const ok200 = (ics: string, validators?: Record<string, string>) => ({
+    ok: true,
+    status: 200,
+    headers: hdrs(validators ?? {}),
+    text: async () => ics,
+  });
+
+  beforeEach(() => {
+    fsFiles.clear();
+    resetSubFeedCacheMemory();
+  });
+
+  it('sends no conditional headers on first fetch, then replays the validators', async () => {
+    const cal = subCal('https://feed.example.com/a.ics');
+    mockFetch.mockResolvedValue(ok200(feedIcs('20260902'), { etag: '"v1"' }));
+
+    await fetchEvents(account, cal, range.s, range.e);
+    expect(mockFetch.mock.calls[0][1].headers?.['If-None-Match']).toBeUndefined();
+
+    mockFetch.mockResolvedValue({ status: 304, headers: hdrs({}), text: async () => '' });
+    await fetchEvents(account, cal, range.s, range.e);
+    expect(mockFetch.mock.calls[1][1].headers?.['If-None-Match']).toBe('"v1"');
+  });
+
+  it('reuses the cached body on 304 and re-filters it per requested window', async () => {
+    const cal = subCal('https://feed.example.com/reuse.ics');
+    // one event in September, one in November
+    const ics = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0',
+      'BEGIN:VEVENT', 'UID:ev-sep', 'DTSTART;VALUE=DATE:20260902', 'SUMMARY:September', 'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:ev-nov', 'DTSTART;VALUE=DATE:20261102', 'SUMMARY:November', 'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+    mockFetch.mockResolvedValue(ok200(ics, { etag: '"v1"' }));
+
+    const first = await fetchEvents(account, cal, range.s, range.e);
+    expect(first.map((e) => e.summary)).toEqual(['September']);
+
+    // second sync, different window: server answers 304 — the cached body
+    // must be re-parsed for the new window, not replayed wholesale.
+    mockFetch.mockResolvedValue({ status: 304, headers: hdrs({}), text: async () => '' });
+    const novRange = { s: new Date('2026-11-01T00:00:00Z'), e: new Date('2026-11-30T00:00:00Z') };
+    const second = await fetchEvents(account, cal, novRange.s, novRange.e);
+    expect(second.map((e) => e.summary)).toEqual(['November']);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends If-Modified-Since when only Last-Modified is known', async () => {
+    const cal = subCal('https://feed.example.com/lm.ics');
+    mockFetch.mockResolvedValue(ok200(feedIcs('20260902'), { 'last-modified': 'Wed, 21 Oct 2026 07:28:00 GMT' }));
+
+    await fetchEvents(account, cal, range.s, range.e);
+    mockFetch.mockResolvedValue({ status: 304, headers: hdrs({}), text: async () => '' });
+    await fetchEvents(account, cal, range.s, range.e);
+
+    expect(mockFetch.mock.calls[1][1].headers?.['If-Modified-Since']).toBe('Wed, 21 Oct 2026 07:28:00 GMT');
+  });
+
+  it('updates the cache when the server answers 200 despite the conditional', async () => {
+    const cal = subCal('https://feed.example.com/refresh.ics');
+    mockFetch.mockResolvedValue(ok200(feedIcs('20260902'), { etag: '"v1"' }));
+    await fetchEvents(account, cal, range.s, range.e);
+
+    // server ignores the conditional and returns a fresh body with a new etag
+    mockFetch.mockResolvedValue(ok200(feedIcs('20260903', 'Blaue Tonne'), { etag: '"v2"' }));
+    const events = await fetchEvents(account, cal, range.s, range.e);
+    expect(events[0].summary).toBe('Blaue Tonne');
+
+    mockFetch.mockResolvedValue({ status: 304, headers: hdrs({}), text: async () => '' });
+    await fetchEvents(account, cal, range.s, range.e);
+    expect(mockFetch.mock.calls[2][1].headers?.['If-None-Match']).toBe('"v2"');
+  });
+
+  it('never sends conditional headers when the server provides no validators', async () => {
+    const cal = subCal('https://feed.example.com/novalidators.ics');
+    mockFetch.mockResolvedValue(ok200(feedIcs('20260902')));
+
+    await fetchEvents(account, cal, range.s, range.e);
+    await fetchEvents(account, cal, range.s, range.e);
+
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    for (const call of mockFetch.mock.calls) {
+      expect(call[1].headers?.['If-None-Match']).toBeUndefined();
+      expect(call[1].headers?.['If-Modified-Since']).toBeUndefined();
+    }
+  });
+
+  it('restores the cache from disk after the session memory is reset', async () => {
+    const cal = subCal('https://feed.example.com/disk.ics');
+    mockFetch.mockResolvedValue(ok200(feedIcs('20260902'), { etag: '"v1"' }));
+    await fetchEvents(account, cal, range.s, range.e);
+
+    // simulate an app restart: memory gone, disk intact
+    resetSubFeedCacheMemory();
+    mockFetch.mockResolvedValue({ status: 304, headers: hdrs({}), text: async () => '' });
+    const events = await fetchEvents(account, cal, range.s, range.e);
+
+    expect(mockFetch.mock.calls[1][1].headers?.['If-None-Match']).toBe('"v1"');
+    expect(events.map((e) => e.summary)).toEqual(['Gelbe Tonne']);
+  });
+
+  it('does not cache a feed that sends Cache-Control: no-store', async () => {
+    const cal = subCal('https://feed.example.com/nostore.ics');
+    mockFetch.mockResolvedValue(ok200(feedIcs('20260902'), { etag: '"v1"', 'cache-control': 'no-store' }));
+
+    await fetchEvents(account, cal, range.s, range.e);
+    // second sync: no validators cached -> no conditional headers
+    await fetchEvents(account, cal, range.s, range.e);
+
+    expect(mockFetch.mock.calls[1][1].headers?.['If-None-Match']).toBeUndefined();
+    expect(fsFiles.size).toBe(0);
+  });
+
+  it('evicts a previously cached feed when it starts sending no-store', async () => {
+    const cal = subCal('https://feed.example.com/policy-change.ics');
+    // first response: cacheable, validators stored
+    mockFetch.mockResolvedValueOnce(ok200(feedIcs('20260902'), { etag: '"v1"' }));
+    await fetchEvents(account, cal, range.s, range.e);
+    expect(fsFiles.size).toBe(1);
+
+    // the feed then turns caching off: the stale copy must be evicted,
+    // not reused forever through its old validators
+    mockFetch.mockResolvedValue(
+      ok200(feedIcs('20260902'), { etag: '"v2"', 'cache-control': 'no-store' }),
+    );
+    await fetchEvents(account, cal, range.s, range.e);
+
+    expect(fsFiles.size).toBe(0);
+    // and the next fetch sends no validators at all
+    await fetchEvents(account, cal, range.s, range.e);
+    expect(mockFetch.mock.calls[2][1].headers?.['If-None-Match']).toBeUndefined();
+  });
+
+  it('never shares an authenticated feed cache across accounts', async () => {
+    // same-origin feed: both accounts subscribe the same URL, but each must
+    // use its own cache entry — otherwise account B would read account A's
+    // private calendar content.
+    const sameOriginUrl = 'https://cloud.example.com/remote.php/dav/public-calendars/tok?export';
+    const cal = subCal(sameOriginUrl);
+    const otherAccount: Account = { ...account, id: 'acc-2' };
+    mockFetch.mockResolvedValue(ok200(feedIcs('20260902'), { etag: '"v1"' }));
+
+    await fetchEvents(account, cal, range.s, range.e);
+    // account B fetches the same URL: must not send A's validators
+    await fetchEvents(otherAccount, cal, range.s, range.e);
+
+    expect(mockFetch.mock.calls[1][1].headers?.['If-None-Match']).toBeUndefined();
+    // both entries coexist under distinct keys
+    expect(fsFiles.size).toBe(2);
+  });
+
+  it('reuses its own entry on the second sync of the same account', async () => {
+    const sameOriginUrl = 'https://cloud.example.com/remote.php/dav/public-calendars/tok2?export';
+    const cal = subCal(sameOriginUrl);
+    mockFetch.mockResolvedValue(ok200(feedIcs('20260902'), { etag: '"v1"' }));
+    await fetchEvents(account, cal, range.s, range.e);
+
+    mockFetch.mockResolvedValue({ status: 304, headers: hdrs({}), text: async () => '' });
+    const events = await fetchEvents(account, cal, range.s, range.e);
+
+    expect(mockFetch.mock.calls[1][1].headers?.['If-None-Match']).toBe('"v1"');
+    expect(events.map((e) => e.summary)).toEqual(['Gelbe Tonne']);
+  });
+
+  it('keys the cache by the redirect target and replays validators only there', async () => {
+    // the short URL silently redirects (native-followed) to the real feed:
+    // validators are issued by the TARGET, so they must be cached — and
+    // replayed — under the target's key through the alias.
+    const cal = subCal('https://feed.example.com/short');
+    const nativeReq = TlsTrust.request as jest.Mock;
+    const original = nativeReq.getMockImplementation();
+    nativeReq.mockImplementation(async ({ url, method, headers, bodyBase64 }: any) => {
+      const body = bodyBase64 ? Buffer.from(bodyBase64, 'base64').toString('utf8') : undefined;
+      const res: any = await global.fetch(url, { method, headers, body });
+      const text = typeof res.text === 'function' ? await res.text() : '';
+      const h: Record<string, string> = {};
+      res.headers?.forEach?.((v: string, k: string) => { h[k] = v; });
+      return {
+        type: 'response',
+        status: res.status ?? 200,
+        headers: h,
+        // simulate the silent native redirect to the real feed host
+        finalUrl: 'https://real-feed.example.com/actual.ics',
+        bodyBase64: Buffer.from(text, 'utf8').toString('base64'),
+      };
+    });
+    try {
+      mockFetch.mockResolvedValue(ok200(feedIcs('20260902'), { etag: '"v1"' }));
+      await fetchEvents(account, cal, range.s, range.e);
+
+      // second sync: the validators ARE replayed (through the alias) even
+      // though they were issued by the redirect target, not the source URL
+      mockFetch.mockResolvedValue({ status: 304, headers: hdrs({}), text: async () => '' });
+      const events = await fetchEvents(account, cal, range.s, range.e);
+      expect(mockFetch.mock.calls[1][1].headers?.['If-None-Match']).toBe('"v1"');
+      expect(events.map((e) => e.summary)).toEqual(['Gelbe Tonne']);
+
+      // the entry lives under the TARGET key: two distinct files (body+alias)
+      const keys = [...fsFiles.keys()];
+      expect(keys.some((k) => k.endsWith('.alias'))).toBe(true);
+    } finally {
+      if (original) nativeReq.mockImplementation(original);
+    }
+  });
+
+  it('does not leak credentials to a third-party feed host even with cached validators', async () => {
+    const cal = subCal('https://feed.example.com/ext.ics');
+    mockFetch.mockResolvedValue(ok200(feedIcs('20260902'), { etag: '"v1"' }));
+    await fetchEvents(account, cal, range.s, range.e);
+
+    mockFetch.mockResolvedValue({ status: 304, headers: hdrs({}), text: async () => '' });
+    await fetchEvents(account, cal, range.s, range.e);
+
+    const [, init] = mockFetch.mock.calls.at(-1)!;
+    expect(init.headers?.Authorization).toBeUndefined();
+    expect(init.headers?.['If-None-Match']).toBe('"v1"');
   });
 });
