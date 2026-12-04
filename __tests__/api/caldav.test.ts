@@ -1,4 +1,4 @@
-import { deleteEvent, moveEvent, syncCollection, fetchEvents, fetchEventsByHrefs, fetchCalendars, putEvent, validateCredentials, MULTIGET_BATCH, buildEventHref } from '../../src/services/nextcloud/caldav';
+import { deleteEvent, moveEvent, syncCollection, fetchEvents, fetchEventsByHrefs, fetchCalendars, putEvent, validateCredentials, MULTIGET_BATCH, buildEventHref, fetchEventIcs, updateEvent, clearRecordedEventEtags } from '../../src/services/nextcloud/caldav';
 import type { Account, CalendarMeta } from '../../src/types';
 
 const account: Account = {
@@ -822,5 +822,66 @@ describe('putEvent', () => {
   it('throws on error status', async () => {
     mockFetch.mockResolvedValue({ ok: false, status: 412, text: () => Promise.resolve('') });
     await expect(putEvent(account, targetCalendar, 'u', 'ics')).rejects.toThrow('putEvent HTTP 412');
+  });
+});
+
+describe('event etag — If-Match lost-update protection', () => {
+  const href = 'https://cloud.example.com/remote.php/dav/calendars/john/work/ev-1.ics';
+  const headersWith = (etag: string | null) => {
+    const entries: [string, string][] = etag ? [['etag', etag]] : [];
+    return {
+      get: (k: string) => (k.toLowerCase() === 'etag' ? etag : null),
+      forEach: (cb: (v: string, k: string) => void) => entries.forEach(([k, v]) => cb(v, k)),
+    };
+  };
+
+  beforeEach(() => clearRecordedEventEtags());
+
+  it('records the etag on GET and sends If-Match on the next PUT', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true, status: 200,
+      headers: headersWith('"v1"'),
+      text: async () => 'BEGIN:VCALENDAR\r\nEND:VCALENDAR',
+    });
+    await fetchEventIcs(account, href);
+
+    mockFetch.mockResolvedValueOnce({ ok: true, status: 204, headers: headersWith('"v2"'), text: async () => '' });
+    await updateEvent(account, href, 'BEGIN:VCALENDAR\r\nEND:VCALENDAR');
+
+    const putInit = mockFetch.mock.calls[1][1];
+    expect(putInit.headers['If-Match']).toBe('"v1"');
+  });
+
+  it('sends no If-Match when the resource was never read', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true, status: 204, headers: headersWith(null), text: async () => '' });
+    await updateEvent(account, href, 'BEGIN:VCALENDAR\r\nEND:VCALENDAR');
+    const putInit = mockFetch.mock.calls[0][1];
+    expect(putInit.headers['If-Match']).toBeUndefined();
+  });
+
+  it('tracks the new etag returned by a successful PUT', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true, status: 200,
+      headers: headersWith('"v1"'),
+      text: async () => 'BEGIN:VCALENDAR\r\nEND:VCALENDAR',
+    });
+    await fetchEventIcs(account, href);
+    mockFetch.mockResolvedValueOnce({ ok: true, status: 204, headers: headersWith('"v2"'), text: async () => '' });
+    await updateEvent(account, href, 'x');
+    mockFetch.mockResolvedValueOnce({ ok: true, status: 204, headers: headersWith(null), text: async () => '' });
+    await updateEvent(account, href, 'y');
+    const secondPut = mockFetch.mock.calls[2][1];
+    expect(secondPut.headers['If-Match']).toBe('"v2"');
+  });
+
+  it('a 412 precondition failure propagates as an error (visible, not silent)', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true, status: 200,
+      headers: headersWith('"v1"'),
+      text: async () => 'BEGIN:VCALENDAR\r\nEND:VCALENDAR',
+    });
+    await fetchEventIcs(account, href);
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 412, headers: headersWith(null), text: async () => 'precondition failed' });
+    await expect(updateEvent(account, href, 'x')).rejects.toThrow();
   });
 });
