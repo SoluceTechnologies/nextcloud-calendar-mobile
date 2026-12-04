@@ -422,7 +422,9 @@
     "validFrom": "Válido desde",
     "validTo": "Válido hasta",
     "trust": "Confiar y conectar",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "copyFingerprint": "Copiar huella",
+    "copied": "Copiada"
   },
   "cleartext": {
     "title": "Conexión sin cifrar",

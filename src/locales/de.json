@@ -422,7 +422,9 @@
     "validFrom": "Gültig ab",
     "validTo": "Gültig bis",
     "trust": "Vertrauen und verbinden",
-    "cancel": "Abbrechen"
+    "cancel": "Abbrechen",
+    "copyFingerprint": "Fingerabdruck kopieren",
+    "copied": "Kopiert"
   },
   "cleartext": {
     "title": "Unverschlüsselte Verbindung",

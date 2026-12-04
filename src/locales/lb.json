@@ -422,7 +422,9 @@
     "validFrom": "Gëlteg vum",
     "validTo": "Gëlteg bis",
     "trust": "Vertrauen a verbannen",
-    "cancel": "Ofbriechen"
+    "cancel": "Ofbriechen",
+    "copyFingerprint": "Fangerofdrock kopéieren",
+    "copied": "Kopéiert"
   },
   "cleartext": {
     "title": "Onverschlësselt Verbindung",

@@ -409,7 +409,9 @@
     "validFrom": "Valid a partir de",
     "validTo": "Valid fins a",
     "trust": "Far fisança e se connectar",
-    "cancel": "Anullar"
+    "cancel": "Anullar",
+    "copyFingerprint": "Copiar l'emprenta",
+    "copied": "Copiada"
   },
   "search": {
     "title": "Recercar",
