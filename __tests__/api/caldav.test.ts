@@ -1,4 +1,5 @@
-import { deleteEvent, moveEvent, syncCollection, fetchEvents, fetchEventsByHrefs, fetchCalendars, putEvent, validateCredentials, MULTIGET_BATCH, buildEventHref } from '../../src/services/nextcloud/caldav';
+import { deleteEvent, moveEvent, syncCollection, fetchEvents, fetchEventsByHrefs, fetchCalendars, putEvent, validateCredentials, MULTIGET_BATCH, buildEventHref, DAV_RESPONSE_MAX_BYTES } from '../../src/services/nextcloud/caldav';
+import { TlsTrust } from '../../src/services/shared/nativeTlsTrust';
 import type { Account, CalendarMeta } from '../../src/types';
 
 const account: Account = {
@@ -135,6 +136,53 @@ describe('syncCollection', () => {
     mockFetch.mockResolvedValue({ status: 507, text: async () => '' });
     const res = await syncCollection(account, cal, 'stale');
     expect(res.reset).toBe(true);
+  });
+});
+
+describe('response size caps', () => {
+  const range = { s: new Date('2026-08-01T00:00:00Z'), e: new Date('2026-09-01T00:00:00Z') };
+  const nativeReq = TlsTrust.request as jest.Mock;
+
+  beforeEach(() => {
+    nativeReq.mockClear();
+  });
+
+  it('caps REPORT responses at the transport layer', async () => {
+    mockFetch.mockImplementation(() =>
+      Promise.resolve({ status: 207, text: async () => '<d:multistatus xmlns:d="DAV:"/>' }));
+
+    await fetchEvents(account, targetCalendar, range.s, range.e).catch(() => {});
+
+    expect(nativeReq).toHaveBeenCalled();
+    for (const call of nativeReq.mock.calls) {
+      expect(call[0].maxBodyBytes).toBe(DAV_RESPONSE_MAX_BYTES);
+    }
+  });
+
+  it('caps multiget responses at the transport layer', async () => {
+    mockFetch.mockImplementation(() =>
+      Promise.resolve({ status: 207, text: async () => '<d:multistatus xmlns:d="DAV:"/>' }));
+
+    await fetchEventsByHrefs(account, targetCalendar, ['https://cloud.example.com/cal/1.ics'], range.s, range.e);
+
+    expect(nativeReq).toHaveBeenCalled();
+    expect(nativeReq.mock.calls[0][0].maxBodyBytes).toBe(DAV_RESPONSE_MAX_BYTES);
+  });
+
+  it('caps subscription feed downloads at the transport layer', async () => {
+    const ics = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:sub-1\r\nSUMMARY:Holiday\r\nDTSTART:20260815T090000Z\r\nDTEND:20260815T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR';
+    mockFetch.mockImplementation(() =>
+      Promise.resolve({ ok: true, status: 200, text: async () => ics }));
+
+    const subCal: CalendarMeta = {
+      ...targetCalendar,
+      isSubscribed: true,
+      sourceUrl: 'https://feeds.example.com/holidays.ics',
+    };
+    await fetchEvents(account, subCal, range.s, range.e);
+
+    expect(nativeReq).toHaveBeenCalled();
+    expect(nativeReq.mock.calls[0][0].maxBodyBytes).toBe(DAV_RESPONSE_MAX_BYTES);
   });
 });
 

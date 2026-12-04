@@ -64,10 +64,19 @@ function splitResponses(xml: string): string[] {
   return chunks;
 }
 
+// REPORT/multiget responses aggregate whole calendar collections server-side:
+// a pathological object (huge description, inline base64 attachment) or a
+// hostile server can grow them without bound. Cap at the transport layer —
+// the native client streams the body and aborts past the limit instead of
+// buffering it all into memory. 20 MiB is orders of magnitude above any
+// legitimate response seen in practice; the cap exists to stop OOM, not
+// legitimate data.
+export const DAV_RESPONSE_MAX_BYTES = 20 * 1024 * 1024;
+
 async function davFetch(
   url: string,
   account: Pick<Account, 'username' | 'appPassword'>,
-  options: { method?: string; headers?: Record<string, string>; body?: string; maxRetries?: number }
+  options: { method?: string; headers?: Record<string, string>; body?: string; maxRetries?: number; maxBodyBytes?: number }
 ): Promise<TrustedResponse> {
   return trustedFetch(url, {
     method: options.method,
@@ -75,6 +84,7 @@ async function davFetch(
     body: options.body,
     timeoutMs: 20000,
     maxRetries: options.maxRetries ?? 2,
+    maxBodyBytes: options.maxBodyBytes ?? DAV_RESPONSE_MAX_BYTES,
   });
 }
 
@@ -365,6 +375,7 @@ export async function fetchEvents(
         const r = await trustedFetch(sourceUrl, {
             timeoutMs: 20000,
             headers: sameOrigin ? { Authorization: basicAuth(account) } : undefined,
+            maxBodyBytes: DAV_RESPONSE_MAX_BYTES,
         });
         if (!r.ok) throw new Error(`fetchSubscribed HTTP ${r.status}`);
         const icsText = await r.text();
