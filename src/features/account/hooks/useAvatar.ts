@@ -4,6 +4,10 @@ import { storage } from '@/storage';
 import type { Account } from '@/types';
 import { trustedFetch } from '@/services/shared/trustedFetch';
 
+// Avatars are small by nature (96px thumbs) — cap the download so a broken
+// or hostile server cannot OOM the app through an unbounded image response.
+const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+
 function cacheKey(id: string): string {
   return `avatar:${id}`;
 }
@@ -29,7 +33,10 @@ export function useAvatar(account: Account | null): { data: string | null | unde
     (async () => {
       try {
         const url = `${account.baseUrl}/index.php/avatar/${encodeURIComponent(account.davUserId)}/96`;
-        const res = await trustedFetch(url, { headers: { Authorization: basicAuth(account) } });
+        const res = await trustedFetch(url, {
+          headers: { Authorization: basicAuth(account) },
+          maxBodyBytes: AVATAR_MAX_BYTES,
+        });
         if (!res.ok) {
           console.warn('[useAvatar] non-ok response', res.status, url);
           if (active && !cached) setData(null);
