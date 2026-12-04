@@ -76,4 +76,16 @@ describe('useAccountAuthStatus', () => {
     expect(result.current).toBe('valid');
     await act(async () => { resolveProbe({ davUserId: 'u' }); });
   });
+
+  it('keeps a confirmed lost status when a recheck fails offline', async () => {
+    mockValidate.mockRejectedValue(new HttpError(401, 'x'));
+    const { result } = renderHook(() => useAccountAuthStatus(account as never));
+    await waitFor(() => expect(result.current).toBe('lost'));
+
+    // offline recheck: a network failure is not a verdict — loss must persist
+    mockValidate.mockRejectedValue(new TypeError('Network request failed'));
+    await act(async () => { appStateHandler?.('active'); });
+    await new Promise((r) => setImmediate(r));
+    expect(result.current).toBe('lost');
+  });
 });

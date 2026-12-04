@@ -40,16 +40,34 @@ export function useAccountAuthStatus(account: Account | undefined): AccountAuthS
     wasOnline.current = online;
   }, [online]);
 
+  // Which credential tuple the confirmed 'lost' belongs to — a network
+  // failure is not an authentication verdict and must not erase it (the
+  // reconnect form would unmount mid-entry, taking the user's draft), but
+  // the preservation must not leak across an account switch or a replaced
+  // password either.
+  const lostKeyRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (!baseUrl || !username || !appPassword) return;
     let cancelled = false;
+    const tupleKey = `${baseUrl}\n${username}\n${appPassword}`;
 
     validateCredentials({ baseUrl, username, appPassword })
-      .then(() => { if (!cancelled) setStatus('valid'); })
+      .then(() => {
+        if (cancelled) return;
+        lostKeyRef.current = null;
+        setStatus('valid');
+      })
       .catch((error: unknown) => {
         if (cancelled) return;
         const httpStatus = error instanceof HttpError ? error.status : undefined;
-        setStatus(httpStatus === 401 || httpStatus === 403 ? 'lost' : 'unknown');
+        if (httpStatus === 401 || httpStatus === 403) {
+          lostKeyRef.current = tupleKey;
+          setStatus('lost');
+          return;
+        }
+        if (lostKeyRef.current === tupleKey) return; // keep confirmed loss
+        setStatus('unknown');
       });
 
     return () => { cancelled = true; };
