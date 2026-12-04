@@ -150,7 +150,7 @@ export function IcsImportScreen({ uri }: Props) {
   );
 
   const putAll = useCallback(
-    async (skipExisting: boolean, overwriteConsented = false) => {
+    async (skipExisting: boolean, overwriteConsented = false, onlyUids?: string[]) => {
       if (!activeAccount || !targetCalendar) return;
       setImportingAll(true);
       const byUid = splitIcsByUid(originalIcs);
@@ -159,9 +159,14 @@ export function IcsImportScreen({ uri }: Props) {
         .map((event) => groupUidOf(event, byUid))
         .filter((uid): uid is string => {
           if (!uid || seen.has(uid)) return false;
+          if (onlyUids && !onlyUids.includes(uid)) return false;
           seen.add(uid);
           return true;
         });
+      // Server-side duplicates the local cache cannot know about (events
+      // outside the sync horizon): collected separately from hard failures
+      // so the user gets the overwrite choice instead of a generic error.
+      const conflicts: string[] = [];
       const failed = await uploadIcsEvents(pending, async (uid) => {
         const ics = byUid.get(uid)!;
         // Explicit overwrite consent: replace unconditionally.
@@ -173,17 +178,35 @@ export function IcsImportScreen({ uri }: Props) {
         // local cache is incomplete (events outside the sync horizon have no
         // local rows), so only the server can authoritatively tell a create
         // from a replacement. 412 means the resource exists server-side —
-        // intended skip in skip mode, honest failure otherwise.
+        // intended skip in skip mode, an overwrite decision otherwise.
         if (skipExisting && (await seriesExists(activeAccount.id, targetCalendar.id, uid))) return;
         try {
           await putEvent(activeAccount, targetCalendar, uid, ics, { ifNoneMatch: true });
         } catch (error) {
-          if (skipExisting && error instanceof HttpError && error.status === 412) return;
+          if (error instanceof HttpError && error.status === 412) {
+            if (!skipExisting) conflicts.push(uid);
+            return;
+          }
           throw error;
         }
       });
       await syncCalendarDelta(activeAccount, targetCalendar).catch(() => undefined);
       setImportingAll(false);
+      if (conflicts.length > 0) {
+        // These events exist on the server but were never cached locally, so
+        // the up-front duplicate dialog could not see them. Overwriting
+        // retries only the confirmed conflicts — successful creates and
+        // failures stay out of it.
+        Alert.alert(t('import.duplicateTitle'), t('import.duplicateAllMessage'), [
+          { text: t('import.skipExisting'), style: 'cancel' },
+          {
+            text: t('import.overwrite'),
+            style: 'destructive',
+            onPress: () => void putAll(false, true, conflicts),
+          },
+        ]);
+        return;
+      }
       if (failed > 0) {
         Alert.alert(t('import.importAllFailedTitle'), t('import.importAllFailed', { count: failed, total: pending.length }));
         return;
