@@ -232,7 +232,8 @@
     "duplicateAllMessage": "Certains événements existent déjà dans le calendrier sélectionné.",
     "skipExisting": "Ignorer les existants",
     "importAllFailedTitle": "Import incomplet",
-    "importAllFailed": "{{count}} événement(s) sur {{total}} n'ont pas pu être importés."
+    "importAllFailed": "{{count}} événement(s) sur {{total}} n'ont pas pu être importés.",
+    "fileTooLarge": "Fichier trop volumineux à importer (10 Mio maximum)."
   },
   "settings": {
     "title": "Paramètres",

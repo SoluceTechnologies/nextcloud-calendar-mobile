@@ -3,6 +3,7 @@ jest.mock('expo-file-system/legacy', () => ({
   copyAsync: jest.fn(),
   readAsStringAsync: jest.fn(),
   deleteAsync: jest.fn(),
+  getInfoAsync: jest.fn(() => Promise.reject(new Error('unmocked'))),
 }));
 
 import * as FileSystem from 'expo-file-system/legacy';
@@ -25,10 +26,11 @@ const multiEventIcs = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:fir
 
 const todoIcs = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:todo-1\r\nSUMMARY:A task\r\nDUE:20260601T120000Z\r\nEND:VTODO\r\nEND:VCALENDAR`;
 
-const { copyAsync, readAsStringAsync, deleteAsync } = FileSystem as unknown as {
+const { copyAsync, readAsStringAsync, deleteAsync, getInfoAsync } = FileSystem as unknown as {
   copyAsync: jest.Mock;
   readAsStringAsync: jest.Mock;
   deleteAsync: jest.Mock;
+  getInfoAsync: jest.Mock;
 };
 
 describe('sanitizeIcs', () => {
@@ -204,5 +206,87 @@ describe('uploadIcsEvents', () => {
       if (uid === 'bad') throw new Error('412');
     });
     expect(failedCount).toBe(1);
+  });
+});
+
+describe('readIcsUri — hostile size surface', () => {
+  const MAX = 10 * 1024 * 1024;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    getInfoAsync.mockRejectedValue(new Error('no metadata'));
+  });
+
+  it('rejects an oversized file reported by metadata without reading it in full', async () => {
+    getInfoAsync.mockResolvedValue({ exists: true, size: MAX + 1 });
+
+    await expect(readIcsUri('file:///huge.ics')).rejects.toMatchObject({ code: 'tooLarge' });
+    expect(readAsStringAsync).not.toHaveBeenCalled();
+  });
+
+  it('still enforces the cap through the bounded read when metadata is missing', async () => {
+    // a filesystem that cannot report sizes must not be a bypass: the read
+    // itself is bounded and the oversized truncated content is rejected
+    readAsStringAsync.mockImplementation((_p: string, opts: any) => {
+      const big = 'X'.repeat(MAX + 5);
+      return Promise.resolve(big.slice(0, opts?.length ?? big.length));
+    });
+
+    await expect(readIcsUri('file:///huge.ics')).rejects.toMatchObject({ code: 'tooLarge' });
+    // the read was bounded — never a full buffering
+    expect(readAsStringAsync.mock.calls[0][1].length).toBe(MAX + 1);
+  });
+
+  it('accepts a file exactly at the limit', async () => {
+    readAsStringAsync.mockImplementation((_p: string, opts: any) => {
+      const big = 'X'.repeat(MAX);
+      return Promise.resolve(big.slice(0, opts?.length ?? big.length));
+    });
+
+    await expect(readIcsUri('file:///exact.ics')).resolves.toHaveLength(MAX);
+  });
+});
+
+describe('parseIcsToEvents — hostile input fuzzing', () => {
+  const cases: [string, string][] = [
+    ['empty input', ''],
+    ['unterminated VEVENT', 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nSUMMARY:y'],
+    ['binary blob noise', '\x00\x01\x02BEGIN:VCALENDAR\r\n\xff\xfeEND:VCALENDAR'],
+    ['unclosed quotes', 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nSUMMARY:unclosed "quote\r\nEND:VEVENT\r\nEND:VCALENDAR'],
+    ['lone backslashes', 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nSUMMARY:trail\\\r\nEND:VEVENT\r\nEND:VCALENDAR'],
+    ['no calendar wrapper at all', 'UID:x\r\nSUMMARY:orphan'],
+  ];
+
+  it.each(cases)('does not hang or crash uncontrolled: %s', (_name, input) => {
+    // malformed input may parse partially or throw a parse error — both are
+    // acceptable; hanging or an uncaught non-Error crash is not
+    const start = Date.now();
+    try {
+      parseIcsToEvents(input);
+    } catch (error) {
+      expect(error).toBeInstanceOf(Error);
+    }
+    expect(Date.now() - start).toBeLessThan(5000);
+  });
+
+  it('handles thousands of attendee lines without excessive time', () => {
+    const attendees = Array.from({ length: 5000 }, (_, i) => `ATTENDEE;CN=User ${i}:mailto:u${i}@x.com`).join('\r\n');
+    const input = `BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:many\r\nSUMMARY:x\r\nDTSTART:20260601T100000Z\r\nDTEND:20260601T110000Z\r\n${attendees}\r\nEND:VEVENT\r\nEND:VCALENDAR`;
+    const start = Date.now();
+    const events = parseIcsToEvents(input);
+    expect(Date.now() - start).toBeLessThan(5000);
+    expect(events.length).toBeGreaterThanOrEqual(0);
+  });
+
+  it('handles a single megabyte-long line', () => {
+    const longSummary = 'A'.repeat(1024 * 1024);
+    const input = `BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:long\r\nSUMMARY:${longSummary}\r\nDTSTART:20260601T100000Z\r\nDTEND:20260601T110000Z\r\nEND:VEVENT\r\nEND:VCALENDAR`;
+    const start = Date.now();
+    try {
+      parseIcsToEvents(input);
+    } catch {
+      // acceptable — must simply not hang
+    }
+    expect(Date.now() - start).toBeLessThan(5000);
   });
 });

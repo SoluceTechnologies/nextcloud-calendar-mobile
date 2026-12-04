@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import {
+  IcsImportError,
   assignMissingUids,
   parseIcsToEvents,
   readIcsUri,
@@ -8,7 +9,7 @@ import {
 } from '@/features/event/utils/icsImport';
 import type { CalendarEvent } from '@/types';
 
-export type IcsImportErrorKey = 'fileError' | 'parseError';
+export type IcsImportErrorKey = 'fileError' | 'parseError' | 'fileTooLarge';
 
 export interface UseImportIcsResult {
   loading: boolean;
@@ -37,8 +38,8 @@ export function useImportIcs(uri: string | undefined): UseImportIcsResult {
     let sanitized: string;
     try {
       sanitized = sanitizeIcs(await readIcsUri(uri));
-    } catch {
-      setError('fileError');
+    } catch (error) {
+      setError(error instanceof IcsImportError && error.code === 'tooLarge' ? 'fileTooLarge' : 'fileError');
       setLoading(false);
       return;
     }

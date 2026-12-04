@@ -9,7 +9,20 @@ import type { CalendarEvent } from '@/types';
 
 const IMPORT_META = { calendarId: 'import', accountId: 'import', color: '#1976d2' };
 
-export class IcsImportError extends Error {}
+export class IcsImportError extends Error {
+  code: 'tooLarge' | 'read';
+  constructor(message: string, code: 'tooLarge' | 'read' = 'read') {
+    super(message);
+    this.code = code;
+  }
+}
+
+// Any app can push an .ics through the VIEW/SEND intent filters — the file
+// is hostile input. Cap the size BEFORE buffering it: reading unbounded
+// content into memory lets a multi-GB "calendar" crash the app. 10 MiB is
+// generous for legitimate calendar exports (years of events fit in a few
+// hundred KiB); inline binary attachments are not imported anyway.
+export const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 
 export async function readIcsUri(uri: string): Promise<string> {
   const cacheFile = `${FileSystem.cacheDirectory ?? ''}ics_import_${Date.now()}.ics`;
@@ -30,8 +43,28 @@ export async function readIcsUri(uri: string): Promise<string> {
   }
 
   try {
-    return await FileSystem.readAsStringAsync(sourceUri, { encoding: 'utf8' });
+    // Fast path: reject on metadata when the filesystem knows the size —
+    // but never trust its absence, so the read itself is also bounded to
+    // MAX+1 bytes and anything larger is rejected after the truncated read.
+    try {
+      const info = await FileSystem.getInfoAsync(sourceUri);
+      if (info.exists && typeof info.size === 'number' && info.size > MAX_IMPORT_BYTES) {
+        throw new IcsImportError(`File exceeds the ${MAX_IMPORT_BYTES}-byte import limit`, 'tooLarge');
+      }
+    } catch (error) {
+      if (error instanceof IcsImportError) throw error;
+      // metadata unavailable — the bounded read below still enforces the cap
+    }
+    const content = await FileSystem.readAsStringAsync(sourceUri, {
+      encoding: 'utf8',
+      length: MAX_IMPORT_BYTES + 1,
+    });
+    if (content.length > MAX_IMPORT_BYTES) {
+      throw new IcsImportError(`File exceeds the ${MAX_IMPORT_BYTES}-byte import limit`, 'tooLarge');
+    }
+    return content;
   } catch (error) {
+    if (error instanceof IcsImportError) throw error;
     throw new IcsImportError(
       `Cannot read .ics file: ${error instanceof Error ? error.message : String(error)}`,
     );
