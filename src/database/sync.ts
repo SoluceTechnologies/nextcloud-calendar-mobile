@@ -65,6 +65,51 @@ export function serializeAttachments(attachments?: CalendarEvent['attachments'])
   return JSON.stringify(sorted);
 }
 
+/**
+ * Canonical serialization of attendees: object keys sorted recursively and the
+ * array itself sorted by canonical JSON. Two attendee lists that differ only
+ * in key order (serialization artifact of the ICS parser) or in array order
+ * (semantically unordered in ICS) produce byte-identical output — eliminating
+ * phantom diffs that otherwise trigger useless rewrites and sync churn (E4-4).
+ */
+function canonicalizeKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalizeKeys);
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
+      const v = canonicalizeKeys((value as Record<string, unknown>)[key]);
+      if (v !== undefined) out[key] = v;
+    }
+    return out;
+  }
+  return value;
+}
+
+function canonicalAttendeeList(list: unknown[]): string {
+  const entries = list.map((item) => JSON.stringify(canonicalizeKeys(item)));
+  entries.sort();
+  return `[${entries.join(',')}]`;
+}
+
+export function serializeAttendees(attendees?: CalendarEvent['attendees']): string {
+  return canonicalAttendeeList([...(attendees ?? [])]);
+}
+
+/**
+ * Canonical form of a previously stored attendees JSON string. Rows written
+ * before canonical serialization existed compare equal when their content is
+ * identical, avoiding a one-time rewrite wave on upgrade. Unparseable legacy
+ * content falls back to the raw string (it can only differ, never false-match).
+ */
+function canonicalizeStoredAttendees(json: string | undefined): string {
+  try {
+    const parsed: unknown = JSON.parse(json ?? '[]');
+    return Array.isArray(parsed) ? canonicalAttendeeList(parsed) : json ?? '[]';
+  } catch {
+    return json ?? '[]';
+  }
+}
+
 export function writeEvent(row: Event, ev: CalendarEvent): void {
     row.accountId = ev.accountId;
     row.calendarId = ev.calendarId;
@@ -78,7 +123,7 @@ export function writeEvent(row: Event, ev: CalendarEvent): void {
     row.allDay = ev.allDay;
     row.color = ev.color;
     row.eventColor = ev.eventColor ?? undefined;
-    row.attendees = JSON.stringify(ev.attendees ?? []);
+    row.attendees = serializeAttendees(ev.attendees);
     row.organizerEmail = ev.organizerEmail ?? undefined;
     row.talkUrl = ev.talkUrl ?? undefined;
     row.geo = serializeGeo(ev.geo);
@@ -112,7 +157,7 @@ function calendarUnchanged(row: Calendar, c: CalendarMeta): boolean {
     );
 }
 
-function eventUnchanged(row: Event, ev: CalendarEvent): boolean {
+export function eventUnchanged(row: Event, ev: CalendarEvent): boolean {
     return (
         row.start === ev.dtstart.getTime() &&
         row.end === ev.dtend.getTime() &&
@@ -128,7 +173,7 @@ function eventUnchanged(row: Event, ev: CalendarEvent): boolean {
         !!row.isTask === !!ev.isTask &&
         (row.alarms ?? undefined) === serializeAlarms(ev.alarms) &&
         (row.geo ?? undefined) === serializeGeo(ev.geo) &&
-        (row.attendees ?? '[]') === JSON.stringify(ev.attendees ?? []) &&
+        canonicalizeStoredAttendees(row.attendees) === serializeAttendees(ev.attendees) &&
         (row.organizerEmail ?? undefined) === (ev.organizerEmail ?? undefined) &&
         (row.talkUrl ?? undefined) === (ev.talkUrl ?? undefined) &&
         (row.transp ?? undefined) === (ev.transp ?? undefined) &&

@@ -6,7 +6,7 @@ import { getDatabaseInstance } from './DatabaseProvider';
 import { mapEventToShared } from './mappers/event';
 import Event from './models/Event';
 import { markPending } from './pendingWrites';
-import { eventKey, prepareCreateEvent, seriesBaseUid, serializeAlarms, serializeGeo, writeEvent } from './sync';
+import { serializeAttendees, eventKey, prepareCreateEvent, seriesBaseUid, serializeAlarms, serializeGeo, writeEvent } from './sync';
 import { safeWrite } from './utils/safeTransaction';
 
 const events = () => getDatabaseInstance().get<Event>('events');
@@ -36,7 +36,7 @@ function applyPatch(row: Event, patch: Partial<CalendarEvent>): void {
   } else if ('geo' in patch) {
     row.geo = serializeGeo(patch.geo);
   }
-  if (patch.attendees !== undefined) row.attendees = JSON.stringify(patch.attendees);
+  if (patch.attendees !== undefined) row.attendees = serializeAttendees(patch.attendees);
   if (patch.calendarId !== undefined) row.calendarId = patch.calendarId;
   if (patch.color !== undefined) row.color = patch.color;
   if (patch.href !== undefined) row.href = patch.href;
