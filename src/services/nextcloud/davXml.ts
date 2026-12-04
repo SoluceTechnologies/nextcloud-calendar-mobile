@@ -38,6 +38,24 @@ export function decodeXmlEntities(input: string): string {
   });
 }
 
+/**
+ * Rewrites CDATA sections as entity-escaped regular text. CDATA is purely an
+ * escaping mechanism: its content is literal character data, semantically
+ * identical to escaped text in the same position. Converting it before parsing
+ * keeps the document order of mixed text/CDATA content (fast-xml-parser's
+ * compact output would otherwise separate `#text` from `#cdata` and lose the
+ * interleaving) and turns pure-CDATA fields into plain strings, so every
+ * downstream reader sees a uniform shape. Escaping `&` first is required; the
+ * single entity-decode pass at extraction then restores exactly the literal
+ * CDATA content. `]]>` cannot appear inside CDATA content per the XML spec, so
+ * the non-greedy terminator match is safe.
+ */
+function preprocessCdata(xml: string): string {
+  return xml.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_match, inner: string) =>
+    inner.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
+  );
+}
+
 /** Minimal XML escaping for embedding values into request bodies. */
 export function escapeXml(input: string): string {
   return input
@@ -54,7 +72,6 @@ const parser = new XMLParser({
   removeNSPrefix: true,
   parseTagValue: false,
   processEntities: false,
-  cdataPropName: '#cdata',
   isArray: (name) => ARRAY_TAGS.has(name),
 });
 
@@ -98,7 +115,7 @@ function statusCode(statusText: unknown): number | undefined {
 export function parseMultistatus(xml: string): DavMultistatus {
   let doc: unknown;
   try {
-    doc = parser.parse(xml);
+    doc = parser.parse(preprocessCdata(xml));
   } catch {
     return { responses: [], syncToken: undefined };
   }
@@ -161,8 +178,9 @@ export function okProps(response: DavResponse): Record<string, unknown> {
 /**
  * Text content of a scalar node, handling fast-xml-parser's structural output:
  * plain text nodes are strings; elements carrying attributes keep their text
- * under `#text`; CDATA sections land under `#cdata`. Entity decoding applies
- * only to regular text — CDATA content is literal by specification.
+ * under `#text`. CDATA never reaches this point — `preprocessCdata` rewrites it
+ * as escaped text before parsing, so literal CDATA content is decoded exactly
+ * once here like any other text.
  */
 function scalarText(value: unknown): string | undefined {
   if (typeof value === 'string') {
@@ -170,22 +188,8 @@ function scalarText(value: unknown): string | undefined {
   }
   const rec = asRecord(value);
   if (!rec) return undefined;
-  let out = '';
-  let found = false;
   const text = rec['#text'];
-  if (typeof text === 'string') {
-    out += decodeXmlEntities(text);
-    found = true;
-  }
-  const cdata = rec['#cdata'];
-  const cdataParts = Array.isArray(cdata) ? cdata : [cdata];
-  for (const part of cdataParts) {
-    if (typeof part === 'string') {
-      out += part;
-      found = true;
-    }
-  }
-  return found ? out : undefined;
+  return typeof text === 'string' ? decodeXmlEntities(text) : undefined;
 }
 
 /** Entity-decoded text of a simple scalar property (`displayname`, `getctag`, ...). */

@@ -168,3 +168,49 @@ describe('decodeXmlEntities (moved, kept for parity)', () => {
     expect(decodeXmlEntities('&#x41;&#x42;')).toBe('AB');
   });
 });
+
+describe('CDATA preprocessing (Devin Review #75 re-scan findings)', () => {
+  it('preserves document order of mixed text and CDATA content', () => {
+    const xml = `<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
+      <d:response><d:href>/e/1.ics</d:href>
+        <d:propstat><d:prop><cal:calendar-data>BEGIN:VCALENDAR&#13;<![CDATA[SUMMARY:Mixed]]>&#13;END:VCALENDAR</cal:calendar-data></d:prop>
+        <d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+    </d:multistatus>`;
+    const doc = parseMultistatus(xml);
+    const data = textProp(okProps(doc.responses[0]), 'calendar-data');
+    expect(data).toBe('BEGIN:VCALENDAR\rSUMMARY:Mixed\rEND:VCALENDAR');
+  });
+
+  it('extracts sync tokens written as pure CDATA', () => {
+    const xml = `<d:multistatus xmlns:d="DAV:"><d:sync-token><![CDATA[https://srv/sync/42]]></d:sync-token></d:multistatus>`;
+    expect(parseMultistatus(xml).syncToken).toBe('https://srv/sync/42');
+  });
+
+  it('extracts hrefs and statuses written as pure CDATA', () => {
+    const xml = `<d:multistatus xmlns:d="DAV:">
+      <d:response><d:href><![CDATA[/cal/user/ev1.ics]]></d:href>
+        <d:propstat><d:prop/><d:status><![CDATA[HTTP/1.1 200 OK]]></d:status></d:propstat></d:response>
+    </d:multistatus>`;
+    const doc = parseMultistatus(xml);
+    expect(doc.responses[0].hrefs).toEqual(['/cal/user/ev1.ics']);
+    expect(doc.responses[0].propstats[0].status).toBe(200);
+  });
+
+  it('keeps entity-like CDATA content literal, never double-decoded', () => {
+    const xml = `<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
+      <d:response><d:href>/e/2.ics</d:href>
+        <d:propstat><d:prop><cal:calendar-data><![CDATA[AT&T use &amp; literally]]></cal:calendar-data></d:prop>
+        <d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+    </d:multistatus>`;
+    const data = textProp(okProps(parseMultistatus(xml).responses[0]), 'calendar-data');
+    expect(data).toBe('AT&T use &amp; literally');
+  });
+
+  it('keeps markup-like CDATA content literal', () => {
+    const xml = `<d:multistatus xmlns:d="DAV:"><d:response><d:href>/x</d:href>
+      <d:propstat><d:prop><d:displayname><![CDATA[<b>bold</b> & cheese]]></d:displayname></d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response></d:multistatus>`;
+    const name = textProp(okProps(parseMultistatus(xml).responses[0]), 'displayname');
+    expect(name).toBe('<b>bold</b> & cheese');
+  });
+});
