@@ -145,6 +145,14 @@ async function doRequest(
     }
 }
 
+function hasConditionalHeaders(init: Init): boolean {
+    const record = toRecord(init.headers) as Record<string, string>;
+    return Object.keys(record).some((k) => {
+        const lower = k.toLowerCase();
+        return lower === 'if-match' || lower === 'if-none-match';
+    });
+}
+
 export async function trustedFetch(url: string, init: Init = {}): Promise<TrustedResponse> {
     if (!isCleartextAllowed(url)) {
         throw new CleartextNotConsentedError(hostKeyFromUrl(url));
@@ -182,7 +190,14 @@ export async function trustedFetch(url: string, init: Init = {}): Promise<Truste
 
             lastError = e;
 
-            if (attempt < maxRetries && isRetryableError(e)) {
+            // Never retry a conditional write after an ambiguous (network/
+            // timeout) failure: the first attempt may have been applied, and
+            // the precondition in the retry no longer describes the server
+            // state — it would surface as a false conflict and mislead the
+            // caller into a wrong recovery path. Explicit server rejections
+            // (429/5xx, retried above) remain safe to retry: they mean the
+            // request was not processed.
+            if (attempt < maxRetries && isRetryableError(e) && !hasConditionalHeaders(init)) {
                 await sleep(clampedBackoffMs(attempt));
                 continue;
             }

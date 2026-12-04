@@ -42,7 +42,13 @@ export default function EditEventScreen() {
 
   async function handleSubmit(input: CreateEventInput) {
     if (!activeAccount || !event) return;
-    await updateMutation.mutateAsync({ event, input, scope });
+    try {
+      await updateMutation.mutateAsync({ event, input, scope });
+    } catch {
+      // The mutation already rolled back and alerted (conflict or network
+      // failure): keep the form open so the user's draft is not discarded.
+      return;
+    }
     goBackOrHome(router);
   }
 

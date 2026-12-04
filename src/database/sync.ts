@@ -435,6 +435,33 @@ function startVisibleSync(lane: VisibleSyncLane, job: VisibleSyncJob): void {
     );
 }
 
+/**
+ * Force the next sync of one calendar to be a full resync by clearing its
+ * stored sync token. Used after a failed conditional write: delta sync may
+ * already have advanced its token past the conflicting server change while
+ * the event was pending, so the change would never replay — leaving the
+ * local copy permanently stale after rollback. A cleared token makes the
+ * next trigger (foreground, scroll, widget) re-fetch the whole horizon and
+ * converge to server truth.
+ */
+export async function forceCalendarFullResync(accountId: string, calendarUrl: string): Promise<void> {
+    const db = getDatabaseInstance();
+    const rows = await db
+        .get<Calendar>('calendars')
+        .query(Q.where('account_id', accountId), Q.where('url', calendarUrl))
+        .fetch();
+    if (rows.length === 0) return;
+    await db.write(async () => {
+        await db.batch(
+            rows.map((row) =>
+                row.prepareUpdate((r) => {
+                    r.syncToken = undefined;
+                }),
+            ),
+        );
+    });
+}
+
 export function syncVisibleRange(
     account: Account,
     calendars: CalendarMeta[],

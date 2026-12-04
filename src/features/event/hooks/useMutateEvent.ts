@@ -5,6 +5,7 @@ import dayjs from 'dayjs';
 
 import { putEvent, updateEvent, deleteEvent, moveEvent, fetchEventIcs, buildEventHref } from '@/services/nextcloud/caldav';
 import { enqueueForResource } from '@/utils/resourceMutex';
+import { forceCalendarFullResync } from '@/database/sync';
 import { createTalkRoom } from '@/services/nextcloud/talk';
 import { describeMutationError } from '@/services/shared/errors';
 import { buildIcs, buildAllDayIcs, buildExceptionIcs, cloneEventIcs, injectExdate, truncateRruleUntil, shiftIcsDates, upsertOverride } from '@/utils/ics';
@@ -400,7 +401,16 @@ export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
           }
         } catch (error) {
           await restoreSeries(account.id, base, snapshot);
+          // Delta sync may already have advanced past the conflicting server
+          // change while this event was pending — force a full resync so the
+          // local copy converges back to server truth instead of staying
+          // permanently stale.
+          await forceCalendarFullResync(account.id, event.calendarId).catch(() => undefined);
           Alert.alert(i18n.t('event.errorUpdateFailed'), describeMutationError(error));
+          // Rethrow so callers can tell failure from success — the edit form
+          // must stay open and preserve the user's draft on conflict instead
+          // of navigating away and silently discarding it.
+          throw error;
         } finally {
           releasePending(marked);
         }
@@ -444,7 +454,9 @@ export function useDeleteEvent(account: Account) {
           }
         } catch (error) {
           await insertEvents(removed, { trackPending: false });
+          await forceCalendarFullResync(account.id, event.calendarId).catch(() => undefined);
           Alert.alert(i18n.t('event.errorDeleteFailed'), describeMutationError(error));
+          throw error;
         } finally {
           releasePending(marked);
         }
