@@ -1,0 +1,28 @@
+import type { CalendarEvent } from '@/types';
+
+export interface EventAppearance {
+  struck: boolean;
+  tentative: boolean;
+  outlined: boolean;
+}
+
+function ownParticipationStatus(event: CalendarEvent, ownAddress: string | undefined): string | undefined {
+  if (!ownAddress || event.attendees.length === 0) return undefined;
+  if (event.organizerEmail?.toLowerCase() === ownAddress) return undefined;
+  const ownAttendee = event.attendees.find((attendee) => attendee.email.toLowerCase() === ownAddress);
+  if (!ownAttendee) return undefined;
+  return (ownAttendee.partstat ?? 'needs-action').toLowerCase();
+}
+
+export function eventAppearance(event: CalendarEvent, ownAddress: string | undefined): EventAppearance {
+  const participation = ownParticipationStatus(event, ownAddress);
+  return {
+    struck: event.status === 'cancelled' || participation === 'declined',
+    tentative: event.status === 'tentative' || participation === 'tentative',
+    outlined: participation === 'needs-action' || participation === 'declined',
+  };
+}
+
+export function isPastEvent(event: Pick<CalendarEvent, 'dtend'>, now: number): boolean {
+  return event.dtend.getTime() <= now;
+}

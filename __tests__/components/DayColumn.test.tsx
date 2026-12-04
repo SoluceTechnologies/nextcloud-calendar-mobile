@@ -207,4 +207,36 @@ describe('DayColumn', () => {
     const flat = StyleSheet.flatten(getByTestId('day-column').props.style);
     expect(flat.borderLeftWidth).toBe(1);
   });
+
+  function cardOf(over: Partial<CalendarEvent>) {
+    const event = gridEvent({ dtstart: new Date(2026, 7, 7, 14, 0), dtend: new Date(2026, 7, 7, 15, 0), ...over });
+    return render(
+      <DayColumn date={date} positioned={positioned(event)} hourRowHeight={60} now={now} onPressSlot={jest.fn()} onPressEvent={jest.fn()} />
+    );
+  }
+
+  it('fades events that are over to an opaque lighter colour', () => {
+    const { getByTestId } = render(
+      <DayColumn date={date} positioned={positioned(gridEvent())} hourRowHeight={60} now={now} onPressSlot={jest.fn()} onPressEvent={jest.fn()} />
+    );
+    const card = StyleSheet.flatten(getByTestId('event-card-u1').props.style);
+    expect(card.backgroundColor).toBe('#59aedc');
+    expect(StyleSheet.flatten(getByTestId('event-box-u1').props.style).opacity).toBe(1);
+  });
+
+  it('keeps upcoming events in their calendar colour', () => {
+    const card = StyleSheet.flatten(cardOf({}).getByTestId('event-card-u1').props.style);
+    expect(card.backgroundColor).toBe('#0082c9');
+  });
+
+  it('strikes the title of a cancelled event', () => {
+    const title = cardOf({ status: 'cancelled' }).getByText('Standup');
+    expect(StyleSheet.flatten(title.props.style).textDecorationLine).toBe('line-through');
+  });
+
+  it('hatches a tentative event', () => {
+    expect(cardOf({ status: 'tentative' }).queryByTestId('tentative-stripes')).not.toBeNull();
+    expect(cardOf({}).queryByTestId('tentative-stripes')).toBeNull();
+  });
 });
+

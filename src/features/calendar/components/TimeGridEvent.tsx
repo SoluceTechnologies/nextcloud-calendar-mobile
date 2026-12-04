@@ -2,10 +2,13 @@ import { memo, useRef } from 'react';
 import { TouchableOpacity, View, StyleSheet, type ViewStyle } from 'react-native';
 import dayjs from 'dayjs';
 import { SquareCheck } from 'lucide-react-native';
+import { useTheme } from 'expo-router';
 import { Typography } from '@/ui/components';
 import type { CalendarEvent } from '@/types';
 import type { GridEvent } from '../utils/toGridEvents';
-import { contrastFor } from '../utils/eventInk';
+import { contrastFor, fadeColor } from '../utils/eventInk';
+import { eventAppearance } from '../utils/eventAppearance';
+import { TentativeStripes } from './TentativeStripes';
 import { useTimeFormat } from '@/hooks/useTimeFormat';
 import { LONG_PRESS_MS } from '../constants';
 
@@ -21,22 +24,29 @@ interface Props {
   hourRowHeight: number;
   columnWidth?: number;
   dimmed?: boolean;
+  past?: boolean;
+  ownAddress?: string;
   onPress: (event: GridEvent) => void;
 }
 
-function TimeGridEventImpl({ event, top, height, leftPct, widthPct, zIndex, hourRowHeight, columnWidth, dimmed, onPress }: Props) {
+function TimeGridEventImpl({ event, top, height, leftPct, widthPct, zIndex, hourRowHeight, columnWidth, dimmed, past, ownAddress, onPress }: Props) {
+  const { colors } = useTheme();
   const scale = Math.min(Math.max((hourRowHeight - 30) / 170, 0), 1);
   const titleSize = Math.round(11 + scale * 4);
   const timeSize = Math.round(9 + scale * 2);
   const pad = Math.round(2 + scale * 4);
-  const color = event.color;
-  const ink = contrastFor(color);
+  const appearance = eventAppearance(event._event, ownAddress);
+  const color = past || appearance.struck ? fadeColor(event.color, colors.background) : event.color;
+  const ink = appearance.outlined
+    ? { text: colors.text, subtext: colors.textSecondary, border: color }
+    : contrastFor(color);
   const { formatTime } = useTimeFormat();
   const durationMin = dayjs(event.end).diff(event.start, 'minute');
   const eventWidth = columnWidth === undefined ? Infinity : (columnWidth * widthPct) / 100;
   const titleLines = eventWidth < MIN_TWO_LINE_TITLE_WIDTH ? 1 : 2;
   const isTask = !!event._event.isTask;
   const taskDone = !!event._event.taskCompleted;
+  const struck = taskDone || appearance.struck;
 
   const pressedAt = useRef(0);
 
@@ -71,26 +81,28 @@ function TimeGridEventImpl({ event, top, height, leftPct, widthPct, zIndex, hour
           {
             flex: 1,
             marginRight: 3,
-            backgroundColor: color,
+            backgroundColor: appearance.outlined ? colors.background : color,
             borderColor: ink.border,
+            borderLeftWidth: appearance.outlined ? 4 : 1,
             paddingLeft: leftPct > 0 ? 2 : 3,
             paddingRight: 3,
             paddingVertical: Math.max(pad - 1, 1),
           },
         ]}
       >
+        {appearance.tentative && <TentativeStripes color={ink.text} />}
         <View style={styles.cardRow}>
           {isTask && taskDone && (
             <SquareCheck size={Math.max(13, titleSize + 1)} color={ink.text} />
           )}
           <View style={styles.cardText}>
             {durationMin < 30 ? (
-              <Typography variant="body2" weight="600" color={ink.text} style={[{ fontSize: titleSize, lineHeight: Math.round(titleSize * 1.25) }, taskDone && styles.doneText]} numberOfLines={1} ellipsizeMode="tail">
+              <Typography variant="body2" weight="600" color={ink.text} style={[{ fontSize: titleSize, lineHeight: Math.round(titleSize * 1.25) }, struck && styles.doneText]} numberOfLines={1} ellipsizeMode="tail">
                 {event.title}
               </Typography>
             ) : (
               <>
-                <Typography variant="body2" weight="600" color={ink.text} style={[{ fontSize: titleSize, lineHeight: Math.round(titleSize * 1.25) }, taskDone && styles.doneText]} numberOfLines={titleLines} ellipsizeMode="tail">
+                <Typography variant="body2" weight="600" color={ink.text} style={[{ fontSize: titleSize, lineHeight: Math.round(titleSize * 1.25) }, struck && styles.doneText]} numberOfLines={titleLines} ellipsizeMode="tail">
                   {event.title}
                 </Typography>
                 <Typography color={ink.subtext} weight="400" style={{ fontSize: timeSize, lineHeight: Math.round(timeSize * 1.25) }} numberOfLines={1}>
