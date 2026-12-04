@@ -11,15 +11,17 @@ import { useAccounts } from '@/hooks/useAccounts';
 import { useCalendars } from '@/hooks/useCalendars';
 import { useAccountStore } from '@/stores/accountStore';
 import { useCreateEvent } from '@/features/event/hooks/useMutateEvent';
+import { HttpError } from '@/services/shared/errors';
 import { useImportIcs } from '@/features/event/hooks/useImportIcs';
 import { resolveOrganizer } from '@/features/event/utils/organizer';
 import {
   eventToFormValues,
   extractOrganizerName,
   splitIcsByUid,
+  stripOccurrencesFromGroupIcs,
   uploadIcsEvents,
 } from '@/features/event/utils/icsImport';
-import { eventExists } from '@/database/eventWrites';
+import { eventExists, seriesExists } from '@/database/eventWrites';
 import { syncCalendarDelta } from '@/database/sync';
 import { putEvent } from '@/services/nextcloud/caldav';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -50,6 +52,24 @@ function formatEventDate(event: CalendarEvent): string {
   const start = dayjs(event.dtstart).format('lll');
   const end = dayjs(event.dtend).format('lll');
   return event.allDay ? dayjs(event.dtstart).format('LL') : `${start} – ${end}`;
+}
+
+// Upload units are per-UID groups of original components. Recovered orphan
+// occurrences carry a synthetic display uid (`<uid>_occ_<ts>`), so match them
+// back to the group their source components live in. Multiple orphans of the
+// same series share one group and must upload it once. The same mapping drives
+// duplicate detection, so prompt, skip and upload decisions all use the CalDAV
+// resource identity rather than display identities.
+function groupUidOf(
+  event: { uid: string; recurrenceId?: Date; isRecurring?: boolean },
+  byUid: Map<string, string>,
+): string | null {
+  if (byUid.has(event.uid)) return event.uid;
+  if (event.recurrenceId && !event.isRecurring) {
+    const stripped = event.uid.replace(/_occ_\d+$/, '');
+    if (byUid.has(stripped)) return stripped;
+  }
+  return null;
 }
 
 export function IcsImportScreen({ uri }: Props) {
@@ -131,30 +151,97 @@ export function IcsImportScreen({ uri }: Props) {
   );
 
   const putAll = useCallback(
-    async (skipExisting: boolean) => {
+    async (skipExisting: boolean, overwriteConsented = false, onlyUids?: string[]) => {
       if (!activeAccount || !targetCalendar) return;
       setImportingAll(true);
       const byUid = splitIcsByUid(originalIcs);
-      const pending = visibleEvents.filter((event) => byUid.has(event.uid));
-      const failed = await uploadIcsEvents(pending.map((event) => event.uid), async (uid) => {
-        if (skipExisting && (await eventExists(activeAccount.id, targetCalendar.id, uid))) return;
-        await putEvent(activeAccount, targetCalendar, uid, byUid.get(uid)!);
+      const seen = new Set<string>();
+      const pending = visibleEvents
+        .map((event) => groupUidOf(event, byUid))
+        .filter((uid): uid is string => {
+          if (!uid || seen.has(uid)) return false;
+          if (onlyUids && !onlyUids.includes(uid)) return false;
+          seen.add(uid);
+          return true;
+        });
+      // Server-side duplicates the local cache cannot know about (events
+      // outside the sync horizon): collected separately from hard failures
+      // so the user gets the overwrite choice instead of a generic error.
+      const conflicts: string[] = [];
+      const failed = await uploadIcsEvents(pending, async (uid) => {
+        // Occurrences of this group already saved individually must not be
+        // re-uploaded inside the group — the server would keep both the
+        // standalone copy and the original override.
+        const savedSlots = new Set<number>();
+        for (const saved of savedUids) {
+          if (saved.startsWith(`${uid}_occ_`)) {
+            const slot = Number(saved.slice(uid.length + 5));
+            if (Number.isFinite(slot)) savedSlots.add(slot);
+          }
+        }
+        const stripped = stripOccurrencesFromGroupIcs(byUid.get(uid)!, savedSlots);
+        if (stripped == null) return; // every occurrence of the group already saved
+        const ics = stripped;
+        // Explicit overwrite consent: replace unconditionally.
+        if (overwriteConsented) {
+          await putEvent(activeAccount, targetCalendar, uid, ics);
+          return;
+        }
+        // Skip mode and unconsented-fresh mode must never overwrite: the
+        // local cache is incomplete (events outside the sync horizon have no
+        // local rows), so only the server can authoritatively tell a create
+        // from a replacement. 412 means the resource exists server-side —
+        // intended skip in skip mode, an overwrite decision otherwise.
+        if (skipExisting && (await seriesExists(activeAccount.id, targetCalendar.id, uid))) return;
+        try {
+          await putEvent(activeAccount, targetCalendar, uid, ics, { ifNoneMatch: true });
+        } catch (error) {
+          if (error instanceof HttpError && error.status === 412) {
+            if (!skipExisting) conflicts.push(uid);
+            return;
+          }
+          throw error;
+        }
       });
       await syncCalendarDelta(activeAccount, targetCalendar).catch(() => undefined);
       setImportingAll(false);
+      if (conflicts.length > 0) {
+        // These events exist on the server but were never cached locally, so
+        // the up-front duplicate dialog could not see them. Overwriting
+        // retries only the confirmed conflicts — successful creates and
+        // failures stay out of it.
+        Alert.alert(t('import.duplicateTitle'), t('import.duplicateAllMessage'), [
+          { text: t('import.skipExisting'), style: 'cancel' },
+          {
+            text: t('import.overwrite'),
+            style: 'destructive',
+            onPress: () => void putAll(false, true, conflicts),
+          },
+        ]);
+        return;
+      }
       if (failed > 0) {
         Alert.alert(t('import.importAllFailedTitle'), t('import.importAllFailed', { count: failed, total: pending.length }));
         return;
       }
       goBackOrHome(router);
     },
-    [activeAccount, originalIcs, router, t, targetCalendar, visibleEvents],
+    [activeAccount, originalIcs, router, savedUids, t, targetCalendar, visibleEvents],
   );
 
   const handleImportAll = useCallback(async () => {
     if (!activeAccount || !targetCalendar) return;
+    const byUid = splitIcsByUid(originalIcs);
     const existing = await Promise.all(
-      visibleEvents.map((event) => eventExists(activeAccount.id, targetCalendar.id, event.uid)),
+      visibleEvents.map((event) => {
+        const group = groupUidOf(event, byUid);
+        // Series rows are stored as occurrences, so exact-uid checks miss them
+        // entirely — detection must happen at series granularity, keyed by the
+        // CalDAV resource identity the upload will use.
+        return group
+          ? seriesExists(activeAccount.id, targetCalendar.id, group)
+          : eventExists(activeAccount.id, targetCalendar.id, event.uid);
+      }),
     );
     if (!existing.some(Boolean)) {
       await putAll(false);
@@ -163,7 +250,7 @@ export function IcsImportScreen({ uri }: Props) {
     Alert.alert(t('import.duplicateTitle'), t('import.duplicateAllMessage'), [
       { text: t('common.cancel'), style: 'cancel' },
       { text: t('import.skipExisting'), onPress: () => void putAll(true) },
-      { text: t('import.overwrite'), style: 'destructive', onPress: () => void putAll(false) },
+      { text: t('import.overwrite'), style: 'destructive', onPress: () => void putAll(false, true) },
     ]);
   }, [activeAccount, putAll, t, targetCalendar, visibleEvents]);
 

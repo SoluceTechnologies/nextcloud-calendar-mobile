@@ -66,6 +66,30 @@ export async function eventExists(
   return count > 0;
 }
 
+/**
+ * Existence check at series granularity: a recurring series is stored locally
+ * as occurrence rows (`<uid>_occ_<slot>`), so an exact-uid check never sees it.
+ * The SQL prefix query is broad (`meeting-1` matches `meeting-12`), so matches
+ * are verified in JS: only the exact uid or a true occurrence row of that
+ * series counts. A false positive here silently drops new events in
+ * skip-existing flows — precision matters more than recall.
+ */
+export async function seriesExists(
+  accountId: string,
+  calendarId: string,
+  uid: string,
+): Promise<boolean> {
+  const rows = await events()
+    .query(
+      Q.where('account_id', accountId),
+      Q.where('calendar_id', calendarId),
+      Q.where('uid', Q.like(`${Q.sanitizeLikeString(uid)}%`)),
+    )
+    .fetch();
+  const occurrencePrefix = `${uid}_occ_`;
+  return rows.some((row) => row.uid === uid || row.uid.startsWith(occurrencePrefix));
+}
+
 export async function insertEvents(
   list: CalendarEvent[],
   opts?: { trackPending?: boolean },

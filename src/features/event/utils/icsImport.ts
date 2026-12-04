@@ -87,6 +87,26 @@ export async function uploadIcsEvents(
   return failedCount;
 }
 
+/**
+ * Remove override VEVENTs whose RECURRENCE-ID matches one of the given
+ * occurrence slots (unix seconds — the suffix of synthetic `<uid>_occ_<slot>`
+ * uids) from a group ICS. Returns null when nothing remains to upload.
+ * Bulk import must not re-write occurrences already saved individually:
+ * the standalone copy and the override would both end up on the server.
+ */
+export function stripOccurrencesFromGroupIcs(ics: string, slots: Set<number>): string | null {
+  if (slots.size === 0) return ics;
+  const comp = new ICAL.Component(parseIcsToJcal(ics));
+  for (const vevent of comp.getAllSubcomponents('vevent')) {
+    const rid = vevent.getFirstPropertyValue('recurrence-id') as { toUnixTime?: () => number } | null;
+    if (rid && typeof rid.toUnixTime === 'function' && slots.has(rid.toUnixTime())) {
+      comp.removeSubcomponent(vevent);
+    }
+  }
+  if (comp.getAllSubcomponents('vevent').length === 0) return null;
+  return comp.toString();
+}
+
 export function splitIcsByUid(ics: string): Map<string, string> {
   const source = new ICAL.Component(parseIcsToJcal(ics));
   const timezones = source.getAllSubcomponents('vtimezone');
