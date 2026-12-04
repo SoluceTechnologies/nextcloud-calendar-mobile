@@ -85,7 +85,8 @@
     "calendarVisibility": "{{name}} uweisen",
     "importIcs": ".ics-Fichier importéieren",
     "workweek": "Aarbechtswoch",
-    "showCompletedTasks": "Ofgeschloss Aufgabe weisen"
+    "showCompletedTasks": "Ofgeschloss Aufgabe weisen",
+    "authLostBanner": "Verbindung fir dëse Kont verluer — drécken fir ze reconnecteren"
   },
   "task": {
     "pending": "Aufgab",

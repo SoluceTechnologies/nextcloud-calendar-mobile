@@ -85,7 +85,8 @@
     "calendarNotifications": "Benachrichtigungen für {{name}}",
     "calendarVisibility": "{{name}} anzeigen",
     "importIcs": ".ics-Datei importieren",
-    "showCompletedTasks": "Erledigte Aufgaben anzeigen"
+    "showCompletedTasks": "Erledigte Aufgaben anzeigen",
+    "authLostBanner": "Verbindung für dieses Konto verloren — tippen zum Wiederverbinden"
   },
   "task": {
     "pending": "Aufgabe",

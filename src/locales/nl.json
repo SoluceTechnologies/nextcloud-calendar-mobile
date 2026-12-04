@@ -85,7 +85,8 @@
     "calendarNotifications": "Meldingen van {{name}}",
     "calendarVisibility": "{{name}} tonen",
     "importIcs": ".ics-bestand importeren",
-    "showCompletedTasks": "Voltooide taken weergeven"
+    "showCompletedTasks": "Voltooide taken weergeven",
+    "authLostBanner": "Verbinding verbroken voor dit account — tik om opnieuw te verbinden"
   },
   "task": {
     "pending": "Taak",
