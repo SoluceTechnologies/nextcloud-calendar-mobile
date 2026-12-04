@@ -157,6 +157,17 @@ describe('syncCollection', () => {
     expect(res.newToken).toBe('http://sabre.io/ns/sync/43');
   });
 
+  it('xml-escapes the sync-token when it contains an ampersand', async () => {
+    mockFetch.mockResolvedValue({
+      status: 207,
+      text: async () => `<d:multistatus xmlns:d="DAV:"><d:sync-token>t1</d:sync-token></d:multistatus>`,
+    });
+    await syncCollection(account, cal, 'http://sync/tok?a=1&b=2');
+    const body = mockFetch.mock.calls[0][1].body as string;
+    expect(body).toContain('a=1&amp;b=2');
+    expect(body).not.toContain('a=1&b=2');
+  });
+
   it('parses a default-namespace multistatus with no prefix at all', async () => {
     const xml = `<multistatus xmlns="DAV:">
   <response>
@@ -315,6 +326,43 @@ describe('fetchEventsByHrefs', () => {
     );
 
     expect(events.map((e) => e.uid)).toEqual(['cd']);
+  });
+
+  it('extracts calendar-data even when the element carries attributes', async () => {
+    const xml = `<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/p/attr.ics</d:href><d:propstat><d:prop><cal:calendar-data content-type="text/calendar" version="2.0">${icsFor('attr')}</cal:calendar-data></d:prop></d:propstat></d:response></d:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const { events } = await fetchEventsByHrefs(
+      account, cal, ['https://cloud.example.com/p/attr.ics'], range.s, range.e,
+    );
+
+    expect(events.map((e) => e.uid)).toEqual(['attr']);
+  });
+
+  it('does not entity-decode literal text inside CDATA calendar-data', async () => {
+    // In CDATA, `&amp;` is literal text — the ICS parser must receive it verbatim.
+    const cdataIcs = icsFor('lit').replace('SUMMARY:lit', 'SUMMARY:A&amp;B');
+    const xml = `<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/p/lit.ics</d:href><d:propstat><d:prop><cal:calendar-data><![CDATA[${cdataIcs}]]></cal:calendar-data></d:prop></d:propstat></d:response></d:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const { events } = await fetchEventsByHrefs(
+      account, cal, ['https://cloud.example.com/p/lit.ics'], range.s, range.e,
+    );
+
+    expect(events.map((e) => e.summary)).toEqual(['A&amp;B']);
+  });
+
+  it('xml-escapes hrefs with ampersands when building the multiget body', async () => {
+    const xml = `<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav"></d:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    await fetchEventsByHrefs(
+      account, cal, ['https://cloud.example.com/p/tom&jerry/x.ics'], range.s, range.e,
+    );
+
+    const body = mockFetch.mock.calls[0][1].body as string;
+    expect(body).toContain('tom&amp;jerry');
+    expect(body).not.toContain('tom&jerry');
   });
 
   it('decodes entities inside calendar-data exactly once', async () => {
@@ -618,6 +666,29 @@ describe('fetchCalendars', () => {
 
     expect(cal.isSubscribed).toBe(true);
     expect(cal.sourceUrl).toBe('https://feed.example.com/holidays.ics');
+  });
+
+  it('detects a subscription advertised as bare cs:subscribed', async () => {
+    const xml = `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cs="http://calendarserver.org/ns/">
+  <d:response>
+    <d:href>/remote.php/dav/calendars/john/feed/</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:resourcetype><cs:subscribed/></d:resourcetype>
+        <d:displayname>Feed</d:displayname>
+        <cs:source><d:href>https://feed.example.com/f.ics</d:href></cs:source>
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+</d:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const calendars = await fetchCalendars(account);
+
+    expect(calendars).toHaveLength(1);
+    expect(calendars[0].isSubscribed).toBe(true);
   });
 
   it('keeps a normal calendar whose display name merely contains "subscribed" or "trash"', async () => {

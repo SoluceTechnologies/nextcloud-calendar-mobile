@@ -1,5 +1,5 @@
 import type { Account, CalendarMeta, CalendarEvent } from '@/types';
-import { parseMultistatus, okProps, textProp, hrefProp } from './davXml';
+import { parseMultistatus, okProps, textProp, hrefProp, escapeXml } from './davXml';
 import { parseIcsObjectsAsync } from '@/utils/caldav-parse';
 import { settleAll } from '@/utils/settle';
 import { httpErrorFrom } from '../shared/errors';
@@ -96,7 +96,7 @@ export async function syncCollection(
 ): Promise<SyncCollectionResult> {
   const body = `<?xml version="1.0"?>
 <d:sync-collection xmlns:d="DAV:">
-  <d:sync-token>${token ?? ''}</d:sync-token>
+  <d:sync-token>${escapeXml(token ?? '')}</d:sync-token>
   <d:sync-level>1</d:sync-level>
   <d:prop><d:getetag/></d:prop>
 </d:sync-collection>`;
@@ -175,7 +175,7 @@ export async function fetchCalendars(account: Account): Promise<CalendarMeta[]> 
         ? Object.keys(resourcetype).filter((k) => !k.startsWith('@_'))
         : [];
     const isCalendar = rtKeys.includes('calendar');
-    const isSubscribed = rtKeys.includes('subscribed-calendar');
+    const isSubscribed = rtKeys.some((k) => k.includes('subscribed'));
     if (!isCalendar && !isSubscribed) continue;
 
     // Structurally scoped: a calendar merely *named* "trash" or "subscribed"
@@ -532,7 +532,7 @@ export async function fetchEventsByHrefs(
   const out: CalendarEvent[] = [];
 
   const fetchBatch = async (batch: string[]): Promise<CalendarEvent[]> => {
-    const hrefEls = batch.map((h) => `<d:href>${toPath(h)}</d:href>`).join('');
+    const hrefEls = batch.map((h) => `<d:href>${escapeXml(toPath(h))}</d:href>`).join('');
     const body = `<?xml version="1.0"?>
 <c:calendar-multiget xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
   <d:prop><d:getetag/><c:calendar-data/></d:prop>

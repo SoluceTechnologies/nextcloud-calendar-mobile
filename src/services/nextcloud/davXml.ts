@@ -38,6 +38,14 @@ export function decodeXmlEntities(input: string): string {
   });
 }
 
+/** Minimal XML escaping for embedding values into request bodies. */
+export function escapeXml(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 const ARRAY_TAGS = new Set(['response', 'propstat', 'privilege', 'comp', 'href']);
 
 const parser = new XMLParser({
@@ -46,6 +54,7 @@ const parser = new XMLParser({
   removeNSPrefix: true,
   parseTagValue: false,
   processEntities: false,
+  cdataPropName: '#cdata',
   isArray: (name) => ARRAY_TAGS.has(name),
 });
 
@@ -106,7 +115,8 @@ export function parseMultistatus(xml: string): DavMultistatus {
       const hrefs: string[] = [];
       if (Array.isArray(rec.href)) {
         for (const h of rec.href) {
-          if (typeof h === 'string' && h.trim()) hrefs.push(decodeXmlEntities(h.trim()));
+          const text = scalarText(h)?.trim();
+          if (text) hrefs.push(text);
         }
       }
 
@@ -148,12 +158,41 @@ export function okProps(response: DavResponse): Record<string, unknown> {
   return merged;
 }
 
+/**
+ * Text content of a scalar node, handling fast-xml-parser's structural output:
+ * plain text nodes are strings; elements carrying attributes keep their text
+ * under `#text`; CDATA sections land under `#cdata`. Entity decoding applies
+ * only to regular text — CDATA content is literal by specification.
+ */
+function scalarText(value: unknown): string | undefined {
+  if (typeof value === 'string') {
+    return decodeXmlEntities(value);
+  }
+  const rec = asRecord(value);
+  if (!rec) return undefined;
+  let out = '';
+  let found = false;
+  const text = rec['#text'];
+  if (typeof text === 'string') {
+    out += decodeXmlEntities(text);
+    found = true;
+  }
+  const cdata = rec['#cdata'];
+  const cdataParts = Array.isArray(cdata) ? cdata : [cdata];
+  for (const part of cdataParts) {
+    if (typeof part === 'string') {
+      out += part;
+      found = true;
+    }
+  }
+  return found ? out : undefined;
+}
+
 /** Entity-decoded text of a simple scalar property (`displayname`, `getctag`, ...). */
 export function textProp(props: Record<string, unknown>, localName: string): string | undefined {
-  const value = props[localName];
-  if (typeof value !== 'string') return undefined;
-  const decoded = decodeXmlEntities(value).trim();
-  return decoded || undefined;
+  const raw = scalarText(props[localName]);
+  const trimmed = raw?.trim();
+  return trimmed ? trimmed : undefined;
 }
 
 /**
@@ -170,8 +209,11 @@ export function hrefProp(props: Record<string, unknown>, localName: string): str
   const container = asRecord(value);
   const hrefs = container?.href;
   if (!Array.isArray(hrefs)) return undefined;
-  const first = hrefs.find((h): h is string => typeof h === 'string' && !!h.trim());
-  return first ? decodeXmlEntities(first.trim()) : undefined;
+  for (const h of hrefs) {
+    const text = scalarText(h)?.trim();
+    if (text) return text;
+  }
+  return undefined;
 }
 
 /** True when the property element is present at all (even self-closing), in any propstat. */
