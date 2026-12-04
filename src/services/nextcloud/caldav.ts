@@ -237,12 +237,17 @@ export async function fetchCalendars(account: Account): Promise<CalendarMeta[]> 
       /<\w+:supported-calendar-component-set[^>]*>([\s\S]*?)<\/\w+:supported-calendar-component-set>/,
     );
 
-    const isDeckBoard = /app-generated--deck/i.test(path);
+    const isDeckBoard = /\/app-generated--deck--board-[^/]+\/?$/.test(path);
     const supportsEvents = isDeckBoard
       ? false
       : compSetMatch
         ? /name="VEVENT"/i.test(compSetMatch[1])
-        : true;
+        : undefined;
+    const supportsTasks = isDeckBoard
+      ? true
+      : compSetMatch
+        ? /name="VTODO"/i.test(compSetMatch[1])
+        : undefined;
 
     calendars.push({
       id: calFullUrl,
@@ -256,6 +261,7 @@ export async function fetchCalendars(account: Account): Promise<CalendarMeta[]> 
       isReadOnly,
       sourceUrl,
       supportsEvents,
+      supportsTasks,
       order,
       isShared,
     });
@@ -381,17 +387,30 @@ export async function fetchEvents(
             .map((e) => ({ ...e, uid: stableSubscriptionUid(e) }));
     }
 
+    const skipVevents = calendar.supportsEvents === false && calendar.supportsTasks !== false;
+    const skipVtodos = calendar.supportsTasks === false && calendar.supportsEvents !== false;
     const [vevents, vtodos] = await Promise.all([
-        reportCalendarObjects(
-            account,
-            calendar,
-            'VEVENT',
-            start,
-            end,
-            true,
-            calendar.slug !== BIRTHDAY_CALENDAR_SLUG,
-        ),
-        reportCalendarObjects(account, calendar, 'VTODO', start, end, false),
+        skipVevents
+            ? []
+            : reportCalendarObjects(
+                  account,
+                  calendar,
+                  'VEVENT',
+                  start,
+                  end,
+                  true,
+                  calendar.slug !== BIRTHDAY_CALENDAR_SLUG,
+              ),
+        skipVtodos
+            ? []
+            : reportCalendarObjects(
+                  account,
+                  calendar,
+                  'VTODO',
+                  start,
+                  end,
+                  skipVevents || calendar.supportsTasks === true,
+              ),
     ]);
     return [...vevents, ...vtodos];
 }

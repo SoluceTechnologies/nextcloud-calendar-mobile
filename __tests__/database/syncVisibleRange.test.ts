@@ -495,3 +495,51 @@ describe('syncVisibleRange — deleteMissing scoping', () => {
     expect(staleSubRow.prepareDestroyPermanently).toHaveBeenCalled();
   });
 });
+
+describe('syncVisibleRange — stray uid lookup chunking', () => {
+  it('chunks the stray-uid query instead of overflowing the SQLite variable limit', async () => {
+    const { db } = makeDb();
+    mockGetDb.mockReturnValue(db);
+
+    const many = Array.from({ length: 250 }, (_, i) => ({
+      ...evt(`href-${i}`),
+      uid: `stray-uid-${i}`,
+      calendarId: subscribed.id,
+      dtstart: new Date(start.getTime() + 3600_000),
+      dtend: new Date(start.getTime() + 7200_000),
+    }));
+    mockFetchForCalendars.mockResolvedValue({
+      events: many,
+      syncedCalendarIds: [subscribed.id],
+      failures: [],
+    });
+
+    await syncVisibleRange(account, [subscribed], start, end);
+
+    const eventsCol = db.get('events');
+    expect(eventsCol.query).toHaveBeenCalledTimes(3);
+  });
+
+  it('issues a single stray lookup when uids fit in one chunk', async () => {
+    const { db } = makeDb();
+    mockGetDb.mockReturnValue(db);
+
+    const few = Array.from({ length: 3 }, (_, i) => ({
+      ...evt(`href-${i}`),
+      uid: `stray-uid-${i}`,
+      calendarId: subscribed.id,
+      dtstart: new Date(start.getTime() + 3600_000),
+      dtend: new Date(start.getTime() + 7200_000),
+    }));
+    mockFetchForCalendars.mockResolvedValue({
+      events: few,
+      syncedCalendarIds: [subscribed.id],
+      failures: [],
+    });
+
+    await syncVisibleRange(account, [subscribed], start, end);
+
+    const eventsCol = db.get('events');
+    expect(eventsCol.query).toHaveBeenCalledTimes(2);
+  });
+});

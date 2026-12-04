@@ -3,6 +3,15 @@ import { schemaMigrations, addColumns, unsafeExecuteSql } from '@nozbe/watermelo
 export const migrations = schemaMigrations({
   migrations: [
     {
+      toVersion: 17,
+      steps: [
+        addColumns({
+          table: 'calendars',
+          columns: [{ name: 'supports_tasks', type: 'boolean', isOptional: true }],
+        }),
+      ],
+    },
+    {
       toVersion: 16,
       steps: [
         unsafeExecuteSql("DELETE FROM events WHERE _status = 'deleted';"),
