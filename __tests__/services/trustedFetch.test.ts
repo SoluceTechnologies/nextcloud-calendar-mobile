@@ -302,6 +302,14 @@ describe('trustedFetch redirect handling', () => {
     }
   });
 
+  it('converts even PROPFIND to a bodyless GET on 303 See Other (RFC 7231)', async () => {
+    mockSequence([redirectTo('https://cloud.example.com/next', 303), ok200]);
+    await trustedFetch('https://cloud.example.com/start', { method: 'PROPFIND', body: '<propfind/>' });
+    expect(req).toHaveBeenLastCalledWith(
+      expect.objectContaining({ method: 'GET', bodyBase64: undefined }),
+    );
+  });
+
   it('preserves HEAD on 303 — a size probe must not become a download', async () => {
     mockSequence([redirectTo('https://cloud.example.com/file', 303), ok200]);
     await trustedFetch('https://cloud.example.com/probe', { method: 'HEAD' });

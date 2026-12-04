@@ -207,18 +207,20 @@ async function requestFollowingRedirects(
                 Object.entries(headers).filter(([k]) => !REDIRECT_STRIPPED_HEADERS.has(k.toLowerCase())),
             );
         }
-        // Method rewriting mirrors what OkHttp did natively, so behaviour is
-        // unchanged for correct servers: on 301/302/303 every method but GET,
-        // HEAD and PROPFIND becomes a bodyless GET. PROPFIND is the WebDAV
-        // exception (rewriting it would break calendar discovery entirely)
-        // and HEAD must survive — a probe rewritten to GET would download the
-        // very file it was only measuring.
+        // Method rewriting mirrors what OkHttp did natively, tempered by RFC
+        // 7231 semantics: on 301/302 every method but GET, HEAD and PROPFIND
+        // becomes a bodyless GET — PROPFIND is the WebDAV exception without
+        // which calendar discovery breaks on redirected endpoints. On 303 the
+        // RFC is explicit that retrieval is GET/HEAD regardless of the
+        // original method, so even PROPFIND converts. HEAD never rewrites — a
+        // probe becoming GET would download the very file it was measuring.
         const upperMethod = method.toUpperCase();
+        const isSeeOther = result.status === 303;
+        const isMovedRedirect = result.status === 301 || result.status === 302;
         if (
-            (result.status === 301 || result.status === 302 || result.status === 303) &&
             upperMethod !== 'GET' &&
             upperMethod !== 'HEAD' &&
-            upperMethod !== 'PROPFIND'
+            (isSeeOther || (isMovedRedirect && upperMethod !== 'PROPFIND'))
         ) {
             method = 'GET';
             body = undefined;
