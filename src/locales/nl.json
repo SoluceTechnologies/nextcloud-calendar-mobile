@@ -232,7 +232,8 @@
     "duplicateAllMessage": "Sommige afspraken bestaan al in de gekozen agenda.",
     "skipExisting": "Bestaande overslaan",
     "importAllFailedTitle": "Import onvolledig",
-    "importAllFailed": "{{count}} van {{total}} afspraken konden niet worden geïmporteerd."
+    "importAllFailed": "{{count}} van {{total}} afspraken konden niet worden geïmporteerd.",
+    "fileTooLarge": "Bestand te groot om te importeren (maximaal 10 MiB)."
   },
   "settings": {
     "title": "Instellingen",

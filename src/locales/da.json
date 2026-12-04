@@ -232,7 +232,8 @@
     "duplicateAllMessage": "Nogle begivenheder findes allerede i den valgte kalender.",
     "skipExisting": "Spring eksisterende over",
     "importAllFailedTitle": "Import ufuldstændig",
-    "importAllFailed": "{{count}} af {{total}} begivenheder kunne ikke importeres."
+    "importAllFailed": "{{count}} af {{total}} begivenheder kunne ikke importeres.",
+    "fileTooLarge": "Filen er for stor til at importere (maks. 10 MiB)."
   },
   "settings": {
     "title": "Indstillinger",

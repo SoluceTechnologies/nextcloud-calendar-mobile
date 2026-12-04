@@ -232,7 +232,8 @@
     "duplicateAllMessage": "E puer Evenementer ginn et schonn am gewielte Kalenner.",
     "skipExisting": "Bestoender iwwersprangen",
     "importAllFailedTitle": "Import onvollstänneg",
-    "importAllFailed": "{{count}} vu {{total}} Evenementer konnten net importéiert ginn."
+    "importAllFailed": "{{count}} vu {{total}} Evenementer konnten net importéiert ginn.",
+    "fileTooLarge": "Datei ze grouss fir z'importéieren (maximal 10 MiB)."
   },
   "settings": {
     "title": "Astellungen",

@@ -232,7 +232,8 @@
     "duplicateAllMessage": "Einige Termine sind im ausgewählten Kalender bereits vorhanden.",
     "skipExisting": "Vorhandene überspringen",
     "importAllFailedTitle": "Import unvollständig",
-    "importAllFailed": "{{count}} von {{total}} Terminen konnten nicht importiert werden."
+    "importAllFailed": "{{count}} von {{total}} Terminen konnten nicht importiert werden.",
+    "fileTooLarge": "Datei zu groß zum Importieren (maximal 10 MiB)."
   },
   "settings": {
     "title": "Einstellungen",

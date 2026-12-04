@@ -232,7 +232,8 @@
     "duplicateAllMessage": "Некоторые события уже есть в выбранном календаре.",
     "skipExisting": "Пропустить существующие",
     "importAllFailedTitle": "Импорт не завершён",
-    "importAllFailed": "Не удалось импортировать {{count}} из {{total}} событий."
+    "importAllFailed": "Не удалось импортировать {{count}} из {{total}} событий.",
+    "fileTooLarge": "Файл слишком большой для импорта (максимум 10 МиБ)."
   },
   "settings": {
     "title": "Настройки",

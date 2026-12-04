@@ -227,7 +227,8 @@
     "duplicateAllMessage": "D'eveniments existisson ja dins lo calendièr seleccionat.",
     "skipExisting": "Ignorar los existents",
     "importAllFailedTitle": "Importacion incompleta",
-    "importAllFailed": "{{count}} eveniment(s) sus {{total}} an pas pogut èsser importats."
+    "importAllFailed": "{{count}} eveniment(s) sus {{total}} an pas pogut èsser importats.",
+    "fileTooLarge": "Fichièr tròp grand per importar (10 Mio maximum)."
   },
   "settings": {
     "title": "Paramètres",
