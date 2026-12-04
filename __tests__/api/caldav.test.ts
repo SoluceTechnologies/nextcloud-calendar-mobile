@@ -178,6 +178,53 @@ describe('fetchEvents', () => {
     expect(events.map((e) => e.uid)).toEqual(['ev-1']);
   });
 
+  it('skips the VTODO REPORT when the calendar is not task-capable', async () => {
+    const eventIcs = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:ev-1\r\nSUMMARY:Meeting\r\nDTSTART:20260815T090000Z\r\nDTEND:20260815T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR';
+    mockFetch.mockImplementation((_url: string, opts: any) => {
+      const body = opts.body as string;
+      if (body.includes('name="VTODO"')) {
+        return Promise.resolve({ status: 207, text: async () => multistatus('') });
+      }
+      return Promise.resolve({ status: 207, text: async () => multistatus(respFor(eventIcs, '/cal/ev-1.ics')) });
+    });
+
+    const events = await fetchEvents(account, { ...targetCalendar, supportsTasks: false }, range.s, range.e);
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch.mock.calls[0][1].body).toContain('name="VEVENT"');
+    expect(events.map((e) => e.uid)).toEqual(['ev-1']);
+  });
+
+  it('skips the VEVENT REPORT when the calendar is not event-capable', async () => {
+    const deckIcs = 'BEGIN:VCALENDAR\r\nBEGIN:VTODO\r\nUID:deck-1\r\nSUMMARY:Card\r\nDUE:20260816T090000Z\r\nEND:VTODO\r\nEND:VCALENDAR';
+    mockFetch.mockImplementation((_url: string, opts: any) => {
+      const body = opts.body as string;
+      if (body.includes('name="VTODO"')) {
+        return Promise.resolve({ status: 207, text: async () => multistatus(respFor(deckIcs, '/cal/deck-1.ics')) });
+      }
+      return Promise.resolve({ status: 207, text: async () => multistatus('') });
+    });
+
+    const events = await fetchEvents(account, { ...targetCalendar, supportsEvents: false }, range.s, range.e);
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch.mock.calls[0][1].body).toContain('name="VTODO"');
+    expect(events.map((e) => e.uid)).toEqual(['deck-1']);
+  });
+
+  it('fires both REPORTs when component support is unknown (legacy rows)', async () => {
+    const eventIcs = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:ev-1\r\nSUMMARY:Meeting\r\nDTSTART:20260815T090000Z\r\nDTEND:20260815T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR';
+    mockFetch.mockImplementation((_url: string, opts: any) => {
+      const body = opts.body as string;
+      if (body.includes('name="VTODO"')) return Promise.resolve({ status: 400, text: async () => '' });
+      return Promise.resolve({ status: 207, text: async () => multistatus(respFor(eventIcs, '/cal/ev-1.ics')) });
+    });
+
+    await fetchEvents(account, targetCalendar, range.s, range.e);
+
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
   it('queries the contact_birthdays collection without a time-range', async () => {
     const birthdayCal: CalendarMeta = {
       ...targetCalendar,
@@ -386,6 +433,7 @@ describe('fetchCalendars', () => {
     const [cal] = await fetchCalendars(account);
 
     expect(cal.supportsEvents).toBe(false);
+    expect(cal.supportsTasks).toBe(true);
   });
 
   it('marks a calendar that supports VEVENT as event-capable', async () => {
@@ -400,6 +448,7 @@ describe('fetchCalendars', () => {
     const [cal] = await fetchCalendars(account);
 
     expect(cal.supportsEvents).toBe(true);
+    expect(cal.supportsTasks).toBe(true);
   });
 
   it('marks a VTODO-only calendar as not event-capable', async () => {
@@ -416,12 +465,28 @@ describe('fetchCalendars', () => {
     expect(cal.supportsEvents).toBe(false);
   });
 
+  it('marks a VEVENT-only calendar as not task-capable', async () => {
+    mockFetch.mockResolvedValue({
+      status: 207,
+      text: async () => propfind(
+        'Personal',
+        '<c:supported-calendar-component-set><c:comp name="VEVENT"/></c:supported-calendar-component-set>',
+      ),
+    });
+
+    const [cal] = await fetchCalendars(account);
+
+    expect(cal.supportsEvents).toBe(true);
+    expect(cal.supportsTasks).toBe(false);
+  });
+
   it('assumes event support when the component set is absent', async () => {
     mockFetch.mockResolvedValue({ status: 207, text: async () => propfind('Legacy') });
 
     const [cal] = await fetchCalendars(account);
 
     expect(cal.supportsEvents).toBe(true);
+    expect(cal.supportsTasks).toBe(true);
   });
 
   it('treats a Deck board calendar as not event-capable via its URI', async () => {
@@ -444,6 +509,7 @@ describe('fetchCalendars', () => {
     const [cal] = await fetchCalendars(account);
 
     expect(cal.supportsEvents).toBe(false);
+    expect(cal.supportsTasks).toBe(true);
   });
 
   const privilegeXml = (privileges: string) => `<?xml version="1.0"?>

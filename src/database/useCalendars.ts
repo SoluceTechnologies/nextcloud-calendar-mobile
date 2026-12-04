@@ -21,6 +21,7 @@ export function mapCalendarToMeta(c: Calendar): CalendarMeta {
     isReadOnly: c.isReadOnly ?? undefined,
     sourceUrl: c.sourceUrl ?? undefined,
     supportsEvents: c.supportsEvents ?? undefined,
+    supportsTasks: c.supportsTasks ?? undefined,
     order: c.calendarOrder ?? undefined,
     isShared: c.isShared ?? undefined,
   };

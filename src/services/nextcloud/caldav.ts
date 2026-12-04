@@ -243,6 +243,11 @@ export async function fetchCalendars(account: Account): Promise<CalendarMeta[]> 
       : compSetMatch
         ? /name="VEVENT"/i.test(compSetMatch[1])
         : true;
+    const supportsTasks = isDeckBoard
+      ? true
+      : compSetMatch
+        ? /name="VTODO"/i.test(compSetMatch[1])
+        : true;
 
     calendars.push({
       id: calFullUrl,
@@ -256,6 +261,7 @@ export async function fetchCalendars(account: Account): Promise<CalendarMeta[]> 
       isReadOnly,
       sourceUrl,
       supportsEvents,
+      supportsTasks,
       order,
       isShared,
     });
@@ -381,17 +387,25 @@ export async function fetchEvents(
             .map((e) => ({ ...e, uid: stableSubscriptionUid(e) }));
     }
 
+    // Honor supported-calendar-component-set: a calendar advertising only
+    // VEVENT (most of them) should not pay for a doomed VTODO REPORT, and a
+    // VTODO-only surface (Deck boards) should not pay for the VEVENT one.
+    // Absent metadata (older rows, terse servers) keeps the legacy behavior.
     const [vevents, vtodos] = await Promise.all([
-        reportCalendarObjects(
-            account,
-            calendar,
-            'VEVENT',
-            start,
-            end,
-            true,
-            calendar.slug !== BIRTHDAY_CALENDAR_SLUG,
-        ),
-        reportCalendarObjects(account, calendar, 'VTODO', start, end, false),
+        calendar.supportsEvents === false
+            ? []
+            : reportCalendarObjects(
+                  account,
+                  calendar,
+                  'VEVENT',
+                  start,
+                  end,
+                  true,
+                  calendar.slug !== BIRTHDAY_CALENDAR_SLUG,
+              ),
+        calendar.supportsTasks === false
+            ? []
+            : reportCalendarObjects(account, calendar, 'VTODO', start, end, false),
     ]);
     return [...vevents, ...vtodos];
 }
