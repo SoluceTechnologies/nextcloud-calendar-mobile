@@ -7,6 +7,8 @@ import type { Account } from '@/types';
 
 type AccountRef = Pick<Account, 'id' | 'baseUrl' | 'username' | 'appPassword'>;
 
+const CONTACT_PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+
 function cacheKey(accountId: string, photoUrl: string): string {
   return `avatar:contact:${accountId}:${photoUrl}`;
 }
@@ -25,7 +27,10 @@ function loadPhoto(account: AccountRef, photoUrl: string, key: string): Promise<
   if (pending) return pending;
 
   const request = (async () => {
-    const res = await trustedFetch(photoUrl, { headers: { Authorization: basicAuth(account.username, account.appPassword) } });
+    const res = await trustedFetch(photoUrl, {
+      headers: { Authorization: basicAuth(account.username, account.appPassword) },
+      maxBodyBytes: CONTACT_PHOTO_MAX_BYTES,
+    });
     if (!res.ok) {
       console.warn('[useContactAvatar] non-ok response', res.status, photoUrl);
       return null;
