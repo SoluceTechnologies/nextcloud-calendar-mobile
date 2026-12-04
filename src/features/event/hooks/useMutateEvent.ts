@@ -11,6 +11,8 @@ import { describeMutationError } from '@/services/shared/errors';
 import { buildIcs, buildAllDayIcs, buildExceptionIcs, cloneEventIcs, injectExdate, truncateRruleUntil, shiftIcsDates, upsertOverride } from '@/utils/ics';
 import { parseIcsObjects, extractDtstartTzid, extractSequence, extractDtstartDtend, extractExtraVeventLines, dropLocationBoundLines } from '@/utils/caldav-parse';
 import { isValidTimeZone } from '@/utils/timezone';
+import { parseIcsToEvents } from '@/features/event/utils/icsImport';
+import { mergeDirtyFields } from '@/features/event/utils/mergeDirtyFields';
 import { allDayAlarmMinutes } from '@/features/notifications/alerts';
 import { useSettingsStore } from '@/stores/settingsStore';
 import i18n from '@/utils/i18n';
@@ -348,8 +350,23 @@ export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
             } else {
               let uid = event.uid;
               let masterInput = scheduled;
+              let mergedLocation = location;
+              let mergedDescription = description;
               let sequence = 0;
               let preserved: string[] = [];
+              const rebaseOnServer = async (masterIcs: string) => {
+                // Three-way field merge: the form resubmits every field, so a
+                // plain save would revert concurrent server edits even in
+                // fields the user never touched — the lost-update this PR
+                // guards against, one step later on retry. Untouched fields
+                // adopt the fresh server value; edited fields keep the draft.
+                const serverEvent = parseIcsToEvents(masterIcs).find((e) => !e.recurrenceId) ?? parseIcsToEvents(masterIcs)[0];
+                if (!serverEvent) return;
+                const mergedInput = mergeDirtyFields(input, event, serverEvent);
+                masterInput = withServerOrganizer(mergedInput, event);
+                mergedLocation = mergedInput.location ?? location;
+                mergedDescription = mergedInput.description ?? description;
+              };
               if (event.isRecurring) {
                 const masterIcs = await fetchEventIcs(account, event.href);
                 timezone = extractDtstartTzid(masterIcs) ?? timezone;
@@ -358,17 +375,21 @@ export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
                 const bounds = extractDtstartDtend(masterIcs);
                 if (!bounds) throw new Error('Cannot read the series master to shift it');
                 uid = seriesBaseUid(event.uid);
-                masterInput = shiftedMasterInput(scheduled, bounds, deltaStart, deltaEnd);
+                await rebaseOnServer(masterIcs);
+                // Dates of a series shift are derived, not user-typed fields:
+                // apply the shift after the merge so it is not clobbered.
+                masterInput = shiftedMasterInput(masterInput, bounds, deltaStart, deltaEnd);
               } else {
                 try {
                   const masterIcs = await fetchEventIcs(account, event.href);
                   sequence = extractSequence(masterIcs) + 1;
                   preserved = filterPreserved(extractExtraVeventLines(masterIcs));
+                  await rebaseOnServer(masterIcs);
                 } catch (error) {
                   console.warn('[useUpdateEvent] failed to fetch master ics for sequence/extra lines:', error);
                 }
               }
-              await updateEvent(account, event.href, buildIcsForInput(uid, masterInput, location, description, timezone, sequence, preserved));
+              await updateEvent(account, event.href, buildIcsForInput(uid, masterInput, mergedLocation, mergedDescription, timezone, sequence, preserved));
             }
             if (!event.isRecurring && input.calendarId !== event.calendarId) {
               const cal = calendars.find((c) => c.id === input.calendarId);
