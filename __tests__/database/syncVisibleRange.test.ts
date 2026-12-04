@@ -218,10 +218,21 @@ describe('syncVisibleRange — routing', () => {
     const obsolete = syncVisibleRange(account, [subscribed], start2, end2);
     const latest = syncVisibleRange(account, [subscribed], start3, end3);
 
-    await expect(obsolete).resolves.toBeUndefined();
+    // The displaced pending job never runs, but it must not report success
+    // before the replacement sync actually completes — its awaiters are
+    // waiting for real convergence, not a phantom resolution.
+    let obsoleteSettled = false;
+    void obsolete.then(
+      () => { obsoleteSettled = true; },
+      () => { obsoleteSettled = true; },
+    );
+    await flushMicrotasks();
+    expect(obsoleteSettled).toBe(false);
+
     release({ events: [], syncedCalendarIds: [subscribed.id], failures: [] });
     await expect(first).resolves.toBeUndefined();
     await expect(latest).resolves.toBeUndefined();
+    await expect(obsolete).resolves.toBeUndefined();
 
     expect(mockFetchForCalendars).toHaveBeenCalledTimes(2);
   });

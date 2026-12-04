@@ -467,8 +467,18 @@ export function syncVisibleRange(
         lane.running = job;
         startVisibleSync(lane, job);
     } else {
-        lane.pending?.resolve();
+        // A displaced pending job never runs — the queue intentionally collapses
+        // to the newest request. But resolving it immediately would report success
+        // for a sync that never happened: its awaiters are waiting for real
+        // convergence. Chain it onto the replacement's completion instead, so it
+        // unblocks only after an actual sync settles. Resolve (never reject) —
+        // the displaced request itself did not fail, and its triggers re-fire.
+        const displaced = lane.pending;
         lane.pending = job;
+        if (displaced) {
+            const settle = () => displaced.resolve();
+            job.promise.then(settle, settle);
+        }
     }
 
     return promise;
