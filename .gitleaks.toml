@@ -11,5 +11,9 @@ id = "github-app-token-stateless"
 description = "GitHub App installation token (stateless JWT format)"
 regex = '''ghs_[A-Za-z0-9._-]{36,}'''
 
+# gitleaks v8 rejects an empty [allowlist] ("must contain at least one check"),
+# which silently killed the scan. These entries cover the audited false
+# positives: e2e fixture credentials, never valid outside the test harness.
 [allowlist]
-regexes = []
+regexTarget = "secret"
+regexes = ['''(?i)(Bob|Carol|Ncm)-E2e-Passw0rd''']
