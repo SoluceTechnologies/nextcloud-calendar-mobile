@@ -19,7 +19,7 @@ import {
   type TrustedResponse,
 } from '@/services/shared/trustedFetch';
 import { fetchEventIcs } from '@/services/nextcloud/caldav';
-import { utf8ToBase64 } from '@/services/shared/base64';
+import { basicAuth } from '@/services/shared/basicAuth';
 import { base64Fingerprint, extractEventAttachments } from '@/utils/caldav-parse';
 import i18n from '@/utils/i18n';
 import type { Account, EventAttachment } from '@/types';
@@ -186,7 +186,7 @@ async function openUriAttachment(
   }
 
   const authHeaders = {
-    Authorization: `Basic ${utf8ToBase64(`${account!.username}:${account!.appPassword}`)}`,
+    Authorization: basicAuth(account!.username, account!.appPassword),
   };
 
   try {

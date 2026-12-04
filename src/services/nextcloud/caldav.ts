@@ -3,10 +3,8 @@ import { parseIcsObjectsAsync } from '@/utils/caldav-parse';
 import { settleAll } from '@/utils/settle';
 import { httpErrorFrom } from '../shared/errors';
 import { trustedFetch, type TrustedResponse } from '../shared/trustedFetch';
+import { basicAuth } from '../shared/basicAuth';
 
-function basicAuth(account: Pick<Account, 'username' | 'appPassword'>): string {
-  return 'Basic ' + btoa(`${account.username}:${account.appPassword}`);
-}
 
 function calUrl(account: Account, path = ''): string {
   return `${account.baseUrl}/remote.php/dav/calendars/${encodeURIComponent(account.davUserId)}/${path}`;
@@ -71,7 +69,7 @@ async function davFetch(
 ): Promise<TrustedResponse> {
   return trustedFetch(url, {
     method: options.method,
-    headers: { Authorization: basicAuth(account), ...(options.headers ?? {}) },
+    headers: { Authorization: basicAuth(account.username, account.appPassword), ...(options.headers ?? {}) },
     body: options.body,
     timeoutMs: 20000,
     maxRetries: options.maxRetries ?? 2,
@@ -372,7 +370,7 @@ export async function fetchEvents(
         } catch { /* unparseable URL: anonymous fetch */ }
         const r = await trustedFetch(sourceUrl, {
             timeoutMs: 20000,
-            headers: sameOrigin ? { Authorization: basicAuth(account) } : undefined,
+            headers: sameOrigin ? { Authorization: basicAuth(account.username, account.appPassword) } : undefined,
         });
         if (!r.ok) throw new Error(`fetchSubscribed HTTP ${r.status}`);
         const icsText = await r.text();

@@ -3,6 +3,7 @@ import type { ServerRequest } from '@/features/search/serverSearch';
 
 import { httpErrorFrom } from '../shared/errors';
 import { trustedFetch } from '../shared/trustedFetch';
+import { basicAuth } from '../shared/basicAuth';
 
 export type CalendarSearchEntry = { title: string; subline: string; resourceUrl: string; start: Date | null };
 
@@ -23,7 +24,7 @@ export async function searchCalendarEvents(
   if (request.until) params.set('until', request.until);
   const res = await trustedFetch(`${account.baseUrl}/ocs/v2.php/search/providers/calendar/search?${params}`, {
     headers: {
-      Authorization: 'Basic ' + btoa(`${account.username}:${account.appPassword}`),
+      Authorization: basicAuth(account.username, account.appPassword),
       'OCS-APIRequest': 'true',
       Accept: 'application/json',
     },

@@ -1,10 +1,8 @@
 import type { Account, CalendarAppStatus, ServerCapabilities } from '@/types';
 import { httpErrorFrom } from '../shared/errors';
 import { trustedFetch } from '../shared/trustedFetch';
+import { basicAuth } from '../shared/basicAuth';
 
-function basicAuth(account: Pick<Account, 'username' | 'appPassword'>): string {
-  return 'Basic ' + btoa(`${account.username}:${account.appPassword}`);
-}
 
 export async function exchangeOneTimeToken(params: {
   baseUrl: string;
@@ -14,7 +12,7 @@ export async function exchangeOneTimeToken(params: {
   const url = `${params.baseUrl}/ocs/v2.php/core/getapppassword-onetime`;
   const res = await trustedFetch(url, {
     headers: {
-      Authorization: 'Basic ' + btoa(`${params.username}:${params.oneTimeToken}`),
+      Authorization: basicAuth(params.username, params.oneTimeToken),
       'OCS-APIRequest': 'true',
       Accept: 'application/json',
     },
@@ -36,7 +34,7 @@ export async function fetchUserInfo(
     const url = `${account.baseUrl}/ocs/v2.php/cloud/users/${encodeURIComponent(account.davUserId)}`;
     const res = await trustedFetch(url, {
       headers: {
-        Authorization: basicAuth(account),
+        Authorization: basicAuth(account.username, account.appPassword),
         'OCS-APIRequest': 'true',
         Accept: 'application/json',
       },
@@ -61,7 +59,7 @@ export async function fetchCalendarApp(
     const url = `${account.baseUrl}/ocs/v2.php/core/navigation/apps`;
     const res = await trustedFetch(url, {
       headers: {
-        Authorization: basicAuth(account),
+        Authorization: basicAuth(account.username, account.appPassword),
         'OCS-APIRequest': 'true',
         Accept: 'application/json',
       },
@@ -83,7 +81,7 @@ async function fetchServerCaps(
     const url = `${account.baseUrl}/ocs/v2.php/cloud/capabilities`;
     const res = await trustedFetch(url, {
       headers: {
-        Authorization: basicAuth(account),
+        Authorization: basicAuth(account.username, account.appPassword),
         'OCS-APIRequest': 'true',
         Accept: 'application/json',
       },

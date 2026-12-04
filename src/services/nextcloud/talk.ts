@@ -1,5 +1,6 @@
 import type { Account, TalkRoomType } from '@/types';
 import { trustedFetch } from '../shared/trustedFetch';
+import { utf8ToBase64 } from '../shared/base64';
 
 export interface TalkRoom {
   token: string;
@@ -11,7 +12,7 @@ export async function createTalkRoom(
   name: string,
   roomType: TalkRoomType = 'private'
 ): Promise<TalkRoom> {
-  const credentials = btoa(`${account.username}:${account.appPassword}`);
+  const credentials = utf8ToBase64(`${account.username}:${account.appPassword}`);
   const endpoint = `${account.baseUrl}/ocs/v2.php/apps/spreed/api/v4/room`;
 
   const apiRoomType = roomType === 'public' ? 3 : 2;
