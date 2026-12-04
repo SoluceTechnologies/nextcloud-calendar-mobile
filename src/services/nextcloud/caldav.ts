@@ -366,7 +366,11 @@ export async function fetchEvents(
         // Conditional GET: without it every range sync re-downloads the whole
         // feed. Validators come from the previous response — a server that
         // sends none is fetched unconditionally, exactly as before.
-        const cached = await readSubFeedCache(sourceUrl);
+        // Authenticated (same-origin) feeds are cached per account: two
+        // accounts subscribing the same URL must never share private content.
+        // Anonymous feeds are public by construction and share the URL key.
+        const cacheKey = sameOrigin ? `${account.id}\n${sourceUrl}` : sourceUrl;
+        const cached = await readSubFeedCache(cacheKey);
         const headers: Record<string, string> = {};
         if (sameOrigin) headers.Authorization = basicAuth(account);
         if (cached?.etag) headers['If-None-Match'] = cached.etag;
@@ -383,8 +387,10 @@ export async function fetchEvents(
             icsText = await r.text();
             const etag = r.headers.get('etag');
             const lastModified = r.headers.get('last-modified');
-            if (etag || lastModified) {
-                await writeSubFeedCache(sourceUrl, icsText, {
+            const cacheControl = r.headers.get('cache-control') ?? '';
+            const noStore = /\bno-store\b/i.test(cacheControl);
+            if ((etag || lastModified) && !noStore) {
+                await writeSubFeedCache(cacheKey, icsText, {
                     etag: etag ?? undefined,
                     lastModified: lastModified ?? undefined,
                 });

@@ -973,6 +973,49 @@ describe('fetchEvents — subscription conditional caching', () => {
     expect(events.map((e) => e.summary)).toEqual(['Gelbe Tonne']);
   });
 
+  it('does not cache a feed that sends Cache-Control: no-store', async () => {
+    const cal = subCal('https://feed.example.com/nostore.ics');
+    mockFetch.mockResolvedValue(ok200(feedIcs('20260902'), { etag: '"v1"', 'cache-control': 'no-store' }));
+
+    await fetchEvents(account, cal, range.s, range.e);
+    // second sync: no validators cached -> no conditional headers
+    await fetchEvents(account, cal, range.s, range.e);
+
+    expect(mockFetch.mock.calls[1][1].headers?.['If-None-Match']).toBeUndefined();
+    expect(fsFiles.size).toBe(0);
+  });
+
+  it('never shares an authenticated feed cache across accounts', async () => {
+    // same-origin feed: both accounts subscribe the same URL, but each must
+    // use its own cache entry — otherwise account B would read account A's
+    // private calendar content.
+    const sameOriginUrl = 'https://cloud.example.com/remote.php/dav/public-calendars/tok?export';
+    const cal = subCal(sameOriginUrl);
+    const otherAccount: Account = { ...account, id: 'acc-2' };
+    mockFetch.mockResolvedValue(ok200(feedIcs('20260902'), { etag: '"v1"' }));
+
+    await fetchEvents(account, cal, range.s, range.e);
+    // account B fetches the same URL: must not send A's validators
+    await fetchEvents(otherAccount, cal, range.s, range.e);
+
+    expect(mockFetch.mock.calls[1][1].headers?.['If-None-Match']).toBeUndefined();
+    // both entries coexist under distinct keys
+    expect(fsFiles.size).toBe(2);
+  });
+
+  it('reuses its own entry on the second sync of the same account', async () => {
+    const sameOriginUrl = 'https://cloud.example.com/remote.php/dav/public-calendars/tok2?export';
+    const cal = subCal(sameOriginUrl);
+    mockFetch.mockResolvedValue(ok200(feedIcs('20260902'), { etag: '"v1"' }));
+    await fetchEvents(account, cal, range.s, range.e);
+
+    mockFetch.mockResolvedValue({ status: 304, headers: hdrs({}), text: async () => '' });
+    const events = await fetchEvents(account, cal, range.s, range.e);
+
+    expect(mockFetch.mock.calls[1][1].headers?.['If-None-Match']).toBe('"v1"');
+    expect(events.map((e) => e.summary)).toEqual(['Gelbe Tonne']);
+  });
+
   it('does not leak credentials to a third-party feed host even with cached validators', async () => {
     const cal = subCal('https://feed.example.com/ext.ics');
     mockFetch.mockResolvedValue(ok200(feedIcs('20260902'), { etag: '"v1"' }));
