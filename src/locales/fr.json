@@ -85,7 +85,8 @@
     "calendarNotifications": "Notifications de {{name}}",
     "calendarVisibility": "Afficher {{name}}",
     "importIcs": "Importer un fichier .ics",
-    "showCompletedTasks": "Afficher les tâches terminées"
+    "showCompletedTasks": "Afficher les tâches terminées",
+    "authLostBanner": "Connexion perdue pour ce compte — touchez pour reconnecter"
   },
   "task": {
     "pending": "Tâche",
