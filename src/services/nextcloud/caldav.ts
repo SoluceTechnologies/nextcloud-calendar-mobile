@@ -578,10 +578,12 @@ export async function fetchEventsByHrefs(
     } catch (e) {
       if (!(e instanceof ResponseTooLargeError) || batch.length <= 1) throw e;
       const mid = Math.ceil(batch.length / 2);
-      const [left, right] = await Promise.all([
-        fetchBatchAdaptive(batch.slice(0, mid)),
-        fetchBatchAdaptive(batch.slice(mid)),
-      ]);
+      // Sequential on purpose: batches already run MULTIGET_CONCURRENCY-wide
+      // in the outer loop, and every in-flight response is buffered in native
+      // memory up to the cap. Fanning splits out in parallel would multiply
+      // that peak — the exact memory pressure the cap exists to prevent.
+      const left = await fetchBatchAdaptive(batch.slice(0, mid));
+      const right = await fetchBatchAdaptive(batch.slice(mid));
       return [...left, ...right];
     }
   };
