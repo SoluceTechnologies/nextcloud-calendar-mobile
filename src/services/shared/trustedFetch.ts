@@ -207,12 +207,26 @@ async function requestFollowingRedirects(
                 Object.entries(headers).filter(([k]) => !REDIRECT_STRIPPED_HEADERS.has(k.toLowerCase())),
             );
         }
+        // Method rewriting mirrors what OkHttp did natively, so behaviour is
+        // unchanged for correct servers: on 301/302/303 every method but GET,
+        // HEAD and PROPFIND becomes a bodyless GET. PROPFIND is the WebDAV
+        // exception (rewriting it would break calendar discovery entirely)
+        // and HEAD must survive — a probe rewritten to GET would download the
+        // very file it was only measuring.
+        const upperMethod = method.toUpperCase();
         if (
-            result.status === 303 ||
-            ((result.status === 301 || result.status === 302) && method !== 'GET' && method !== 'HEAD')
+            (result.status === 301 || result.status === 302 || result.status === 303) &&
+            upperMethod !== 'GET' &&
+            upperMethod !== 'HEAD' &&
+            upperMethod !== 'PROPFIND'
         ) {
             method = 'GET';
             body = undefined;
+            headers = Object.fromEntries(
+                Object.entries(headers).filter(
+                    ([k]) => !['content-length', 'content-type', 'transfer-encoding'].includes(k.toLowerCase()),
+                ),
+            );
         }
         url = next;
     }

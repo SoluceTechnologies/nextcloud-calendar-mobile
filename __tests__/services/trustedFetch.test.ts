@@ -291,6 +291,38 @@ describe('trustedFetch redirect handling', () => {
     );
   });
 
+  it('preserves PROPFIND and its XML body on 301 and 302 redirects', async () => {
+    for (const status of [301, 302]) {
+      req.mockReset();
+      mockSequence([redirectTo('https://cloud.example.com/next', status), ok200]);
+      await trustedFetch('https://cloud.example.com/start', { method: 'PROPFIND', body: '<propfind/>' });
+      expect(req).toHaveBeenLastCalledWith(
+        expect.objectContaining({ method: 'PROPFIND', bodyBase64: b64('<propfind/>') }),
+      );
+    }
+  });
+
+  it('preserves HEAD on 303 — a size probe must not become a download', async () => {
+    mockSequence([redirectTo('https://cloud.example.com/file', 303), ok200]);
+    await trustedFetch('https://cloud.example.com/probe', { method: 'HEAD' });
+    expect(req).toHaveBeenLastCalledWith(expect.objectContaining({ method: 'HEAD' }));
+  });
+
+  it('drops content headers when a POST is rewritten to a bodyless GET', async () => {
+    mockSequence([redirectTo('https://cloud.example.com/next', 302), ok200]);
+    await trustedFetch('https://cloud.example.com/start', {
+      method: 'POST',
+      body: 'payload',
+      headers: { 'Content-Type': 'application/xml', 'Content-Length': '7', 'x-keep': 'yes' },
+    });
+    const second = req.mock.calls[1][0];
+    expect(second.method).toBe('GET');
+    expect(second.bodyBase64).toBeUndefined();
+    expect(second.headers['Content-Type']).toBeUndefined();
+    expect(second.headers['Content-Length']).toBeUndefined();
+    expect(second.headers['x-keep']).toBe('yes');
+  });
+
   it('preserves method and body on 307', async () => {
     mockSequence([redirectTo('https://cloud.example.com/next', 307), ok200]);
     await trustedFetch('https://cloud.example.com/start', { method: 'PROPFIND', body: 'payload' });
