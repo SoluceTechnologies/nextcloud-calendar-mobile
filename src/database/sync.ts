@@ -157,8 +157,10 @@ function detectPhantomAttendeeDiff(row: Event, ev: CalendarEvent): boolean {
         phantomAttendeeDiffs.count += 1;
         if (phantomAttendeeDiffs.logged < 5) {
             phantomAttendeeDiffs.logged += 1;
+            // Deliberately uid-only: subscription hrefs can embed access tokens
+            // in their query string and must never reach the logs.
             console.warn(
-                `[sync] phantom attendee diff on ${ev.href ?? ev.uid}: key ordering only ` +
+                `[sync] phantom attendee diff on uid ${ev.uid}: key ordering only ` +
                     `(total ${phantomAttendeeDiffs.count})` +
                     (phantomAttendeeDiffs.logged === 5 ? ' — further occurrences counted silently' : ''),
             );

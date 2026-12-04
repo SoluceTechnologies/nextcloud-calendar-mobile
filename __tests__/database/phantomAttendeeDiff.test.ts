@@ -11,6 +11,7 @@ const baseEvent: CalendarEvent = {
     dtstart: new Date('2026-01-10T10:00:00Z'),
     dtend: new Date('2026-01-10T11:00:00Z'),
     allDay: false,
+    isRecurring: false,
     color: '#1976d2',
     attendees: [
         { email: 'a@x.com', extraParams: { CN: 'Alice', ROLE: 'REQ-PARTICIPANT' } } as never,
@@ -19,8 +20,8 @@ const baseEvent: CalendarEvent = {
 
 function rowFrom(ev: CalendarEvent): Event {
     const row: Record<string, unknown> = {};
-    writeEvent(row as Event, ev);
-    return row as Event;
+    writeEvent(row as unknown as Event, ev);
+    return row as unknown as Event;
 }
 
 describe('phantom attendee diff instrumentation (E4-4)', () => {
@@ -79,9 +80,24 @@ describe('phantom attendee diff instrumentation (E4-4)', () => {
 
     it('survives corrupted stored JSON without counting or throwing', () => {
         const row = rowFrom(baseEvent);
-        (row as Record<string, unknown>).attendees = '{not json';
+        (row as unknown as Record<string, unknown>).attendees = '{not json';
         expect(eventUnchanged(row, { ...baseEvent })).toBe(false);
         expect(phantomAttendeeDiffs.count).toBe(0);
+    });
+
+    it('never logs feed URLs that may carry access tokens', () => {
+        const tokened: CalendarEvent = {
+            ...baseEvent,
+            href: 'https://feed.example.com/private.ics?token=deadbeefsecret',
+            attendees: [
+                { email: 'a@x.com', extraParams: { ROLE: 'REQ-PARTICIPANT', CN: 'Alice' } } as never,
+            ],
+        };
+        const row = rowFrom({ ...baseEvent, href: tokened.href });
+        eventUnchanged(row, tokened);
+        const logged = (console.warn as jest.Mock).mock.calls.map((c) => String(c[0])).join('\n');
+        expect(logged).not.toContain('deadbeefsecret');
+        expect(logged).not.toContain('feed.example.com');
     });
 
     it('caps the warning log but keeps counting', () => {
