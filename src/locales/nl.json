@@ -49,7 +49,9 @@
     "qrOpenSettings": "Instellingen openen",
     "qrInvalidCode": "Geen geldige Nextcloud-login-QR-code. Probeer opnieuw te scannen.",
     "qrTryAgain": "Opnieuw proberen",
-    "qrHint": "Open je Nextcloud-dashboard → tik op je avatar → \"Aanmelden via QR-code\""
+    "qrHint": "Open je Nextcloud-dashboard → tik op je avatar → \"Aanmelden via QR-code\"",
+    "qrConfirmTitle": "Server bevestigen",
+    "qrConfirmMessage": "Deze QR-code logt in op:\n{{server}}\n\nGa alleen verder als je deze server vertrouwt."
   },
   "calendar": {
     "unavailable": {

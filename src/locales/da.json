@@ -49,7 +49,9 @@
     "qrOpenSettings": "Åbn Indstillinger",
     "qrInvalidCode": "Det er ikke en gyldig QR-kode til login i Nextcloud. Prøv at scanne igen.",
     "qrTryAgain": "Prøv igen",
-    "qrHint": "Åbn dit Nextcloud-dashboard → tryk på din avatar → »Log ind med QR-kode«"
+    "qrHint": "Åbn dit Nextcloud-dashboard → tryk på din avatar → »Log ind med QR-kode«",
+    "qrConfirmTitle": "Bekræft server",
+    "qrConfirmMessage": "Denne QR-kode logger ind på:\n{{server}}\n\nFortsæt kun, hvis du stoler på denne server."
   },
   "calendar": {
     "unavailable": {

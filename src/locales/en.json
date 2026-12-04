@@ -49,7 +49,9 @@
     "qrOpenSettings": "Open Settings",
     "qrInvalidCode": "Not a valid Nextcloud login QR code. Try scanning again.",
     "qrTryAgain": "Try Again",
-    "qrHint": "Open your Nextcloud dashboard → tap your avatar → \"Log in via QR code\""
+    "qrHint": "Open your Nextcloud dashboard → tap your avatar → \"Log in via QR code\"",
+    "qrConfirmTitle": "Confirm server",
+    "qrConfirmMessage": "This QR code signs in to:\n{{server}}\n\nOnly continue if you trust this server."
   },
   "calendar": {
     "unavailable": {

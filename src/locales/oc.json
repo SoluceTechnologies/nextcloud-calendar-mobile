@@ -49,7 +49,9 @@
     "qrOpenSettings": "Dobrir los paramètres",
     "qrInvalidCode": "Es pas un còdi QR de connexion Nextcloud valid. Tornatz ensajar de numerizar.",
     "qrTryAgain": "Tornar ensajar",
-    "qrHint": "Dobrir vòstre tablèu de bòrd Nextcloud → picatz sus vòstre avatar → \"Se connectar via còdi QR\""
+    "qrHint": "Dobrir vòstre tablèu de bòrd Nextcloud → picatz sus vòstre avatar → \"Se connectar via còdi QR\"",
+    "qrConfirmTitle": "Confirmar lo servidor",
+    "qrConfirmMessage": "Aqueste còdi QR connècta a :\n{{server}}\n\nContunhatz pas que se vos fisatz d'aqueste servidor."
   },
   "calendar": {
     "unavailable": {

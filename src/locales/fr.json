@@ -49,7 +49,9 @@
     "qrOpenSettings": "Ouvrir les réglages",
     "qrInvalidCode": "Code QR de connexion Nextcloud invalide. Réessayez de scanner.",
     "qrTryAgain": "Réessayer",
-    "qrHint": "Ouvrez votre tableau de bord Nextcloud → appuyez sur votre avatar → « Se connecter via QR code »"
+    "qrHint": "Ouvrez votre tableau de bord Nextcloud → appuyez sur votre avatar → « Se connecter via QR code »",
+    "qrConfirmTitle": "Confirmer le serveur",
+    "qrConfirmMessage": "Ce QR code connecte à :\n{{server}}\n\nNe continuez que si vous faites confiance à ce serveur."
   },
   "calendar": {
     "unavailable": {

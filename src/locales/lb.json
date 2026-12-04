@@ -49,7 +49,9 @@
     "qrOpenSettings": "Astellungen opmaachen",
     "qrInvalidCode": "Kee gëltegen Nextcloud-Login-QR-Code. Scann wgl. nach eng Kéier.",
     "qrTryAgain": "Nach eng Kéier probéieren",
-    "qrHint": "Maach däin Nextcloud-Dashboard op → tipp op däin Avatar → „Mat QR-Code umellen“"
+    "qrHint": "Maach däin Nextcloud-Dashboard op → tipp op däin Avatar → „Mat QR-Code umellen“",
+    "qrConfirmTitle": "Server bestätigen",
+    "qrConfirmMessage": "Dëse QR-Code loggt op:\n{{server}}\n\nFuert weider nëmmen wann Dir dësem Server vertraut."
   },
   "calendar": {
     "unavailable": {

@@ -49,7 +49,9 @@
     "qrOpenSettings": "Abrir ajustes",
     "qrInvalidCode": "Código QR de inicio de sesión de Nextcloud no válido. Inténtalo de nuevo.",
     "qrTryAgain": "Intentar de nuevo",
-    "qrHint": "Abre tu panel de Nextcloud → toca tu avatar → «Iniciar sesión mediante código QR»"
+    "qrHint": "Abre tu panel de Nextcloud → toca tu avatar → «Iniciar sesión mediante código QR»",
+    "qrConfirmTitle": "Confirmar servidor",
+    "qrConfirmMessage": "Este código QR inicia sesión en:\n{{server}}\n\nContinúe solo si confía en este servidor."
   },
   "calendar": {
     "unavailable": {

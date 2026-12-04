@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import * as Crypto from 'expo-crypto';
-import { StyleSheet, KeyboardAvoidingView, ScrollView } from 'react-native';
+import { Alert, StyleSheet, KeyboardAvoidingView, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { QrCode, Eye, EyeOff } from 'lucide-react-native';
 import { useRouter, useTheme } from 'expo-router';
@@ -126,11 +126,7 @@ export default function SetupScreen() {
     connectWith({ baseUrl, username, appPassword });
   }
 
-  async function handleQrScanned(data: NcLoginData) {
-    setShowScanner(false);
-    setBaseUrl(data.server);
-    setUsername(data.user);
-
+  async function proceedWithQrLogin(data: NcLoginData) {
     if (!data.oneTime) {
       setAppPassword(data.password);
       connectWith({ baseUrl: data.server, username: data.user, appPassword: data.password });
@@ -159,6 +155,24 @@ export default function SetupScreen() {
     setLoading(false);
     setAppPassword(appPassword);
     connectWith({ baseUrl: data.server, username: data.user, appPassword });
+  }
+
+  function handleQrScanned(data: NcLoginData) {
+    setShowScanner(false);
+    setBaseUrl(data.server);
+    setUsername(data.user);
+    // A scanned QR carries server+credentials from an untrusted physical
+    // surface — require explicit confirmation of the server before any
+    // network contact or credential use, so a hostile QR cannot silently
+    // turn the app into a client of an attacker-controlled server.
+    Alert.alert(
+      t('setup.qrConfirmTitle'),
+      t('setup.qrConfirmMessage', { server: data.server }),
+      [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('setup.connect'), onPress: () => void proceedWithQrLogin(data) },
+      ],
+    );
   }
 
   return (
