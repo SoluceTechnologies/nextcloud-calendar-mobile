@@ -516,10 +516,12 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
     let result: SyncCollectionResult = await syncCollection(
         account, calendar, forceFull ? '' : storedToken,
     );
+    let usedEmptyToken = forceFull;
     if (result.reset) {
         result = await syncCollection(account, calendar, '');
+        usedEmptyToken = true;
     }
-    const fullSync = result.reset || forceFull || !storedToken;
+    const fullSync = usedEmptyToken || !storedToken;
 
     if (fullSync) {
         const fetched = await fetchEvents(account, calendar, horizon.start, horizon.end);
@@ -532,15 +534,32 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
                 .query(Q.where('account_id', account.id), Q.where('calendar_id', calendar.id))
                 .fetch();
             const pending = pendingKeys();
-            for (const r of existing) {
-                if (pending.has(rowKey(r))) continue;
-                if (r.start < endMs && r.end > startMs) {
-                    ops.push(r.prepareMarkAsDeleted());
+            const remoteByKey = new Map<string, CalendarEvent>();
+            for (const remoteEvent of fetched) {
+                remoteByKey.set(eventKey(remoteEvent.accountId, remoteEvent.calendarId, remoteEvent.uid), remoteEvent);
+            }
+            const claimedKeys = new Set<string>();
+            for (const localRow of existing) {
+                const key = rowKey(localRow);
+                if (pending.has(key)) continue;
+                const remote = remoteByKey.get(key);
+                if (!remote || claimedKeys.has(key)) {
+                    if (localRow.start < endMs && localRow.end > startMs) {
+                        ops.push(localRow.prepareMarkAsDeleted());
+                    }
+                    continue;
+                }
+                claimedKeys.add(key);
+                if (!eventUnchanged(localRow, remote)) {
+                    ops.push(localRow.prepareUpdate((record: Event) => writeEvent(record, remote)));
                 }
             }
-            for (const ev of fetched) {
-                if (pending.has(eventKey(ev.accountId, ev.calendarId, ev.uid))) continue;
-                ops.push(prepareCreateEvent(events, ev));
+            for (const remoteEvent of fetched) {
+                const key = eventKey(remoteEvent.accountId, remoteEvent.calendarId, remoteEvent.uid);
+                if (pending.has(key)) continue;
+                if (!claimedKeys.has(key) && remoteByKey.get(key) === remoteEvent) {
+                    ops.push(prepareCreateEvent(events, remoteEvent));
+                }
             }
             pushSyncTokenOp(ops, calendars, row, calendar, account, result.newToken, now);
             if (ops.length > 0) await db.batch(ops);

@@ -39,10 +39,15 @@ const calendar: CalendarMeta = {
 const keyOf = (uid: string, cal: CalendarMeta = calendar) =>
   `${account.id}|${cal.id}|${uid}`;
 
+function defaultWindowStart() {
+  const d = new Date();
+  d.setHours(9, 0, 0, 0);
+  return d.getTime();
+}
+
 function makeRow(href: string, start?: number, end?: number) {
-  // Default window: inside the ±18-month expansion horizon around today.
-  const s = start ?? new Date('2026-07-01T09:00:00Z').getTime();
-  const e = end ?? new Date('2026-07-01T10:00:00Z').getTime();
+  const s = start ?? defaultWindowStart();
+  const e = end ?? s + 3600 * 1000;
   return {
     href,
     uid: `${href}-uid`,
@@ -64,8 +69,8 @@ function evt(href: string): CalendarEvent {
     summary: 's',
     allDay: false,
     color: '#fff',
-    dtstart: new Date('2026-07-01T09:00:00Z'),
-    dtend: new Date('2026-07-01T10:00:00Z'),
+    dtstart: new Date(defaultWindowStart()),
+    dtend: new Date(defaultWindowStart() + 3600 * 1000),
     isRecurring: false,
   } as CalendarEvent;
 }
@@ -229,6 +234,43 @@ describe('syncCalendarDelta — non-destructive guards', () => {
     expect(batch).toHaveBeenCalled();
   });
 
+  it('first sync unchanged: writes nothing but the token (no delete/update/create)', async () => {
+    mockSyncCollection.mockResolvedValue({ changed: [], deleted: [], newToken: 't2', reset: false });
+    mockFetchEvents.mockResolvedValue([evt('h1')]);
+    const same = makeRow('h1') as ReturnType<typeof makeRow> & { summary: string; color: string; allDay: boolean };
+    same.summary = 's';
+    same.color = '#fff';
+    same.allDay = false;
+    const { db, batch, prepareCreate } = makeDb({ calendarRow: noTokenRow(), eventRows: [same] });
+    mockGetDb.mockReturnValue(db);
+
+    await syncCalendarDelta(account, calendar);
+
+    expect(same.prepareMarkAsDeleted).not.toHaveBeenCalled();
+    expect(same.prepareUpdate).not.toHaveBeenCalled();
+    expect(prepareCreate).not.toHaveBeenCalled();
+    expect(batch).toHaveBeenCalledTimes(1);
+  });
+
+  it('token reset retry: takes the full reconciliation path (stale rows dropped)', async () => {
+    mockSyncCollection
+      .mockResolvedValueOnce({ changed: [], deleted: [], newToken: undefined, reset: true })
+      .mockResolvedValueOnce({ changed: ['h1'], deleted: [], newToken: 't3', reset: false });
+    mockFetchEvents.mockResolvedValue([evt('h1')]);
+    const stale = makeRow('h-stale');
+    const row = tokenRow();
+    const { db, batch } = makeDb({ calendarRow: row, eventRows: [stale] });
+    mockGetDb.mockReturnValue(db);
+
+    await syncCalendarDelta(account, calendar);
+
+    expect(mockSyncCollection).toHaveBeenCalledTimes(2);
+    expect(mockFetchEvents).toHaveBeenCalled();
+    expect(mockFetchByHrefs).not.toHaveBeenCalled();
+    expect(stale.prepareMarkAsDeleted).toHaveBeenCalled();
+    expect(batch).toHaveBeenCalled();
+  });
+
   it('first sync reconcile: refreshes in-window rows and stores the new token', async () => {
     mockSyncCollection.mockResolvedValue({ changed: [], deleted: [], newToken: 't2', reset: false });
     mockFetchEvents.mockResolvedValue([evt('h1'), evt('h2')]);
@@ -240,9 +282,10 @@ describe('syncCalendarDelta — non-destructive guards', () => {
 
     await syncCalendarDelta(account, calendar);
 
-    expect(h1old.prepareMarkAsDeleted).toHaveBeenCalled();
+    expect(h1old.prepareMarkAsDeleted).not.toHaveBeenCalled();
+    expect(h1old.prepareUpdate).toHaveBeenCalled();
     expect(h3stale.prepareMarkAsDeleted).toHaveBeenCalled();
-    expect(prepareCreate).toHaveBeenCalledTimes(2);
+    expect(prepareCreate).toHaveBeenCalledTimes(1);
     expect(row.prepareUpdate).toHaveBeenCalled();
     expect(batch).toHaveBeenCalled();
   });
