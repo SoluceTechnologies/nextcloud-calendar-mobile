@@ -85,7 +85,8 @@
     "calendarNotifications": "Meldingen van {{name}}",
     "calendarVisibility": "{{name}} tonen",
     "importIcs": ".ics-bestand importeren",
-    "showCompletedTasks": "Voltooide taken weergeven"
+    "showCompletedTasks": "Voltooide taken weergeven",
+    "authLostBanner": "Verbinding verbroken voor dit account — tik om opnieuw te verbinden"
   },
   "task": {
     "pending": "Taak",
@@ -421,7 +422,9 @@
     "validFrom": "Geldig vanaf",
     "validTo": "Geldig tot",
     "trust": "Vertrouwen en verbinden",
-    "cancel": "Annuleren"
+    "cancel": "Annuleren",
+    "copyFingerprint": "Vingerafdruk kopiëren",
+    "copied": "Gekopieerd"
   },
   "cleartext": {
     "title": "Onversleutelde verbinding",

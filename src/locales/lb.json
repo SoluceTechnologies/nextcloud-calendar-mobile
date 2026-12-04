@@ -85,7 +85,8 @@
     "calendarVisibility": "{{name}} uweisen",
     "importIcs": ".ics-Fichier importéieren",
     "workweek": "Aarbechtswoch",
-    "showCompletedTasks": "Ofgeschloss Aufgabe weisen"
+    "showCompletedTasks": "Ofgeschloss Aufgabe weisen",
+    "authLostBanner": "Verbindung fir dëse Kont verluer — drécken fir ze reconnecteren"
   },
   "task": {
     "pending": "Aufgab",
@@ -421,7 +422,9 @@
     "validFrom": "Gëlteg vum",
     "validTo": "Gëlteg bis",
     "trust": "Vertrauen a verbannen",
-    "cancel": "Ofbriechen"
+    "cancel": "Ofbriechen",
+    "copyFingerprint": "Fangerofdrock kopéieren",
+    "copied": "Kopéiert"
   },
   "cleartext": {
     "title": "Onverschlësselt Verbindung",

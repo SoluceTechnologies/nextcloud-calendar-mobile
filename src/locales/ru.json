@@ -85,7 +85,8 @@
     "calendarNotifications": "Уведомления календаря «{{name}}»",
     "calendarVisibility": "Показывать «{{name}}»",
     "importIcs": "Импорт файла .ics",
-    "showCompletedTasks": "Показывать завершённые задачи"
+    "showCompletedTasks": "Показывать завершённые задачи",
+    "authLostBanner": "Соединение для этой учетной записи потеряно — нажмите, чтобы переподключиться"
   },
   "task": {
     "pending": "Задача",
@@ -421,7 +422,9 @@
     "validFrom": "Действителен с",
     "validTo": "Действителен до",
     "trust": "Доверять и подключиться",
-    "cancel": "Отмена"
+    "cancel": "Отмена",
+    "copyFingerprint": "Копировать отпечаток",
+    "copied": "Скопировано"
   },
   "cleartext": {
     "title": "Незашифрованное соединение",

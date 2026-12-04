@@ -85,7 +85,8 @@
     "calendarNotifications": "Notificações de {{name}}",
     "calendarVisibility": "Mostrar {{name}}",
     "importIcs": "Importar ficheiro .ics",
-    "showCompletedTasks": "Mostrar tarefas concluídas"
+    "showCompletedTasks": "Mostrar tarefas concluídas",
+    "authLostBanner": "Ligação perdida para esta conta — toque para religar"
   },
   "task": {
     "pending": "Tarefa",
@@ -421,7 +422,9 @@
     "validFrom": "Válido desde",
     "validTo": "Válido até",
     "trust": "Confiar e ligar",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "copyFingerprint": "Copiar impressão digital",
+    "copied": "Copiada"
   },
   "cleartext": {
     "title": "Ligação não encriptada",

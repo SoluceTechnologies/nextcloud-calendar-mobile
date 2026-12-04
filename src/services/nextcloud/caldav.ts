@@ -3,10 +3,8 @@ import { parseIcsObjectsAsync } from '@/utils/caldav-parse';
 import { settleAll } from '@/utils/settle';
 import { httpErrorFrom } from '../shared/errors';
 import { trustedFetch, type TrustedResponse } from '../shared/trustedFetch';
+import { basicAuth } from '../shared/basicAuth';
 
-function basicAuth(account: Pick<Account, 'username' | 'appPassword'>): string {
-  return 'Basic ' + btoa(`${account.username}:${account.appPassword}`);
-}
 
 function calUrl(account: Account, path = ''): string {
   return `${account.baseUrl}/remote.php/dav/calendars/${encodeURIComponent(account.davUserId)}/${path}`;
@@ -71,7 +69,7 @@ async function davFetch(
 ): Promise<TrustedResponse> {
   return trustedFetch(url, {
     method: options.method,
-    headers: { Authorization: basicAuth(account), ...(options.headers ?? {}) },
+    headers: { Authorization: basicAuth(account.username, account.appPassword), ...(options.headers ?? {}) },
     body: options.body,
     timeoutMs: 20000,
     maxRetries: options.maxRetries ?? 2,
@@ -196,11 +194,13 @@ export async function fetchCalendars(account: Account): Promise<CalendarMeta[]> 
 
   const calendars: CalendarMeta[] = [];
   for (const chunk of splitResponses(xml)) {
-    const isCalendar = chunk.includes(':calendar/>') || chunk.includes('calendar/></d:resourcetype>');
-    const isSubscribed = chunk.includes(':subscribed-calendar/>') || chunk.includes('subscribed');
+    const resourceType = chunk.match(/<\w+:resourcetype\s*>([\s\S]*?)<\/\w+:resourcetype>/)?.[1] ?? '';
+    const hasResourceType = (name: string) => new RegExp(`<(\\w+:)?${name}[\\s/>]`).test(resourceType);
+    const isCalendar = hasResourceType('calendar');
+    const isSubscribed = hasResourceType('subscribed') || hasResourceType('subscribed-calendar');
     if (!isCalendar && !isSubscribed) continue;
 
-    if (chunk.includes('deleted-calendar') || chunk.includes('trash')) continue;
+    if (hasResourceType('deleted-calendar') || hasResourceType('trash-bin')) continue;
 
     const hrefMatch = chunk.match(/<d:href>([^<]+)<\/d:href>/);
     if (!hrefMatch) continue;
@@ -237,12 +237,17 @@ export async function fetchCalendars(account: Account): Promise<CalendarMeta[]> 
       /<\w+:supported-calendar-component-set[^>]*>([\s\S]*?)<\/\w+:supported-calendar-component-set>/,
     );
 
-    const isDeckBoard = /app-generated--deck/i.test(path);
+    const isDeckBoard = /\/app-generated--deck--board-[^/]+\/?$/.test(path);
     const supportsEvents = isDeckBoard
       ? false
       : compSetMatch
         ? /name="VEVENT"/i.test(compSetMatch[1])
-        : true;
+        : undefined;
+    const supportsTasks = isDeckBoard
+      ? true
+      : compSetMatch
+        ? /name="VTODO"/i.test(compSetMatch[1])
+        : undefined;
 
     calendars.push({
       id: calFullUrl,
@@ -256,6 +261,7 @@ export async function fetchCalendars(account: Account): Promise<CalendarMeta[]> 
       isReadOnly,
       sourceUrl,
       supportsEvents,
+      supportsTasks,
       order,
       isShared,
     });
@@ -364,7 +370,7 @@ export async function fetchEvents(
         } catch { /* unparseable URL: anonymous fetch */ }
         const r = await trustedFetch(sourceUrl, {
             timeoutMs: 20000,
-            headers: sameOrigin ? { Authorization: basicAuth(account) } : undefined,
+            headers: sameOrigin ? { Authorization: basicAuth(account.username, account.appPassword) } : undefined,
         });
         if (!r.ok) throw new Error(`fetchSubscribed HTTP ${r.status}`);
         const icsText = await r.text();
@@ -381,17 +387,30 @@ export async function fetchEvents(
             .map((e) => ({ ...e, uid: stableSubscriptionUid(e) }));
     }
 
+    const skipVevents = calendar.supportsEvents === false && calendar.supportsTasks !== false;
+    const skipVtodos = calendar.supportsTasks === false && calendar.supportsEvents !== false;
     const [vevents, vtodos] = await Promise.all([
-        reportCalendarObjects(
-            account,
-            calendar,
-            'VEVENT',
-            start,
-            end,
-            true,
-            calendar.slug !== BIRTHDAY_CALENDAR_SLUG,
-        ),
-        reportCalendarObjects(account, calendar, 'VTODO', start, end, false),
+        skipVevents
+            ? []
+            : reportCalendarObjects(
+                  account,
+                  calendar,
+                  'VEVENT',
+                  start,
+                  end,
+                  true,
+                  calendar.slug !== BIRTHDAY_CALENDAR_SLUG,
+              ),
+        skipVtodos
+            ? []
+            : reportCalendarObjects(
+                  account,
+                  calendar,
+                  'VTODO',
+                  start,
+                  end,
+                  skipVevents || calendar.supportsTasks === true,
+              ),
     ]);
     return [...vevents, ...vtodos];
 }

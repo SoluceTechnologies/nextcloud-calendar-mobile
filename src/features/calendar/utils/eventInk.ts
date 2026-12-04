@@ -16,3 +16,19 @@ export function contrastFor(hex: string) {
     return { text: '#ffffff', subtext: 'rgba(255,255,255,0.85)', border: 'rgba(255,255,255,0.35)' };
   }
 }
+
+const FADE_TOWARD_BACKGROUND = 0.35;
+
+export function fadeColor(hex: string, backgroundHex: string): string {
+  const color = hexToRgb(hex);
+  const background = hexToRgb(backgroundHex);
+  const channels = [color.r, color.g, color.b, background.r, background.g, background.b];
+  if (channels.some((channel) => Number.isNaN(channel))) return hex;
+  const mix = (colorChannel: number, backgroundChannel: number) =>
+    colorChannel + (backgroundChannel - colorChannel) * FADE_TOWARD_BACKGROUND;
+  return '#' + [
+    mix(color.r, background.r),
+    mix(color.g, background.g),
+    mix(color.b, background.b),
+  ].map((channel) => Math.round(channel).toString(16).padStart(2, '0')).join('');
+}

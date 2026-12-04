@@ -44,9 +44,8 @@ function calendarRow(remoteId: string) {
     slug: remoteId,
     isSubscribed: false,
     isReadOnly: false,
-    supportsEvents: true,
     sourceUrl: undefined,
-    prepareMarkAsDeleted: jest.fn(() => ({ _op: 'del-cal', remoteId })),
+    prepareDestroyPermanently: jest.fn(() => ({ _op: 'del-cal', remoteId })),
     prepareUpdate: jest.fn(() => ({ _op: 'upd-cal', remoteId })),
   };
 }
@@ -56,7 +55,7 @@ function eventRow(calendarId: string, href: string, color = '#fff') {
     calendarId,
     href,
     color,
-    prepareMarkAsDeleted: jest.fn(() => ({ _op: 'del-ev', href })),
+    prepareDestroyPermanently: jest.fn(() => ({ _op: 'del-ev', href })),
     prepareUpdate: jest.fn((fn: (r: { color: string }) => void) => {
       fn(row);
       return { _op: 'upd-ev', href };
@@ -99,7 +98,7 @@ describe('syncCalendars', () => {
 
     await syncCalendars(account);
 
-    expect(row.prepareMarkAsDeleted).toHaveBeenCalledTimes(1);
+    expect(row.prepareDestroyPermanently).toHaveBeenCalledTimes(1);
     expect(batch).toHaveBeenCalledTimes(1);
   });
 
@@ -114,8 +113,8 @@ describe('syncCalendars', () => {
 
     await syncCalendars(account);
 
-    expect(orphan1.prepareMarkAsDeleted).toHaveBeenCalledTimes(1);
-    expect(orphan2.prepareMarkAsDeleted).toHaveBeenCalledTimes(1);
+    expect(orphan1.prepareDestroyPermanently).toHaveBeenCalledTimes(1);
+    expect(orphan2.prepareDestroyPermanently).toHaveBeenCalledTimes(1);
     expect(batch).toHaveBeenCalledTimes(1);
     const ops = batch.mock.calls[0][0];
     expect(ops).toHaveLength(3);
@@ -130,8 +129,8 @@ describe('syncCalendars', () => {
 
     await syncCalendars(account);
 
-    expect(row.prepareMarkAsDeleted).not.toHaveBeenCalled();
-    expect(ev.prepareMarkAsDeleted).not.toHaveBeenCalled();
+    expect(row.prepareDestroyPermanently).not.toHaveBeenCalled();
+    expect(ev.prepareDestroyPermanently).not.toHaveBeenCalled();
     expect(batch).not.toHaveBeenCalled();
   });
 

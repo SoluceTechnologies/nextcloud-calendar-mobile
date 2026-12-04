@@ -6,6 +6,9 @@ import {clearCachedContacts} from '@/services/nextcloud/contactCache';
 import {refreshAccounts} from '@/hooks/useAccounts';
 import {useAsyncAction} from '@/hooks/useAsyncAction';
 import {ClearDatabaseForAccount} from '@/database/DatabaseProvider';
+import {clearWidgetSnapshots} from '@/features/widget/storage/widgetStore';
+import {scheduleEventAlerts} from '@/features/notifications/scheduleAlerts';
+import {useAccountStore} from '@/stores/accountStore';
 import {storage} from '@/storage';
 import {
     AccountFieldError, diffProfile, validateProfilePatch,
@@ -62,10 +65,13 @@ export function useReconnectAccount(account: Account) {
 export function useDeleteAccount() {
     return useAsyncAction<string, { nextActiveId: string | null }>(
         useCallback(async (id: string) => {
+            const wasActive = useAccountStore.getState().activeAccountId === id;
             await ClearDatabaseForAccount(id);
             await deleteAccount(id);
             clearCachedContacts(id);
             storage.remove(`avatar:${id}`);
+            if (wasActive) clearWidgetSnapshots();
+            await scheduleEventAlerts().catch(() => undefined);
             const remaining = await refreshAccounts();
             return {nextActiveId: remaining.find((a) => a.id !== id)?.id ?? null};
         }, []),

@@ -6,19 +6,30 @@ const PRODID = '-//Nextcloud Calendar Mobile//EN';
 function foldLine(line: string): string {
     const bytes = new TextEncoder().encode(line);
     if (bytes.length <= 75) return line + '\r\n';
-    let offset = 0;
+    const isContinuationByte = (byte: number) => (byte & 0xc0) === 0x80;
     let result = '';
-    while (offset < bytes.length) {
-        const chunk = bytes.slice(offset, offset + 75);
-        result += new TextDecoder().decode(chunk);
-        offset += 75;
-        if (offset < bytes.length) result += '\r\n ';
+    let start = 0;
+    let budget = 75;
+    while (start < bytes.length) {
+        let end = Math.min(start + budget, bytes.length);
+        if (end < bytes.length) {
+            while (end > start && isContinuationByte(bytes[end])) end--;
+            if (end === start) end = Math.min(start + budget, bytes.length);
+        }
+        result += new TextDecoder().decode(bytes.slice(start, end));
+        start = end;
+        if (start < bytes.length) {
+            result += '\r\n ';
+            budget = 74;
+        }
     }
     return result + '\r\n';
 }
 
 function esc(value: string): string {
     return value
+        .replace(/\r\n/g, '\n')
+        .replace(/\r/g, '\n')
         .replace(/\\/g, '\\\\')
         .replace(/\n/g, '\\n')
         .replace(/;/g, '\\;')
@@ -98,11 +109,12 @@ function alarmLines(alarms?: number[]): string[] {
 const PARAM_NEEDS_QUOTE = /[,:;]/;
 
 function quoteParam(value: string): string {
-    return PARAM_NEEDS_QUOTE.test(value) ? `"${value}"` : value;
+    const sanitized = value.replace(/"/g, '');
+    return PARAM_NEEDS_QUOTE.test(sanitized) ? `"${sanitized}"` : sanitized;
 }
 
 function joinCalAddresses(values: string[]): string {
-    return values.map((v) => `"${v}"`).join(',');
+    return values.map((value) => `"${value.replace(/"/g, '')}"`).join(',');
 }
 
 function attendeeCalAddress(att: Attendee): string {
@@ -315,9 +327,11 @@ export function buildExceptionIcs(params: BuildIcsParams & { recurrenceId: Date;
     ]);
 }
 
+const VEVENT_BLOCK_RE = /^BEGIN:VEVENT\r?\n[\s\S]*?^END:VEVENT/gm;
+
 function editMasterVevent(ics: string, edit: (block: string) => string): string {
     let edited = false;
-    return ics.replace(/BEGIN:VEVENT[\s\S]*?END:VEVENT/g, (block) => {
+    return ics.replace(VEVENT_BLOCK_RE, (block) => {
         if (edited || /^RECURRENCE-ID[;:]/m.test(block)) return block;
         edited = true;
         return edit(block);
@@ -354,7 +368,7 @@ export function shiftIcsDates(
 export function injectExdate(masterIcs: string, occurrenceDtstart: Date, timezone: string): string {
     const exdateLine = `EXDATE;TZID=${timezone}:${localStamp(occurrenceDtstart, timezone)}`;
     return editMasterVevent(masterIcs, (block) =>
-        block.replace('END:VEVENT', `${exdateLine}\r\nEND:VEVENT`));
+        block.replace(/END:VEVENT$/, `${exdateLine}\r\nEND:VEVENT`));
 }
 
 /**
@@ -363,9 +377,9 @@ export function injectExdate(masterIcs: string, occurrenceDtstart: Date, timezon
  * resource with the same UID is refused (409 no-uid-conflict).
  */
 export function upsertOverride(masterIcs: string, overrideIcs: string): string {
-    const override = overrideIcs.match(/BEGIN:VEVENT[\s\S]*?END:VEVENT\r?\n?/)![0];
+    const override = overrideIcs.match(/^BEGIN:VEVENT\r?\n[\s\S]*?^END:VEVENT\r?\n?/m)![0];
     const recurrenceId = override.match(/^RECURRENCE-ID[^\r\n]*/m)![0];
-    const kept = masterIcs.replace(/BEGIN:VEVENT[\s\S]*?END:VEVENT\r?\n?/g, (block) =>
+    const kept = masterIcs.replace(/^BEGIN:VEVENT\r?\n[\s\S]*?^END:VEVENT\r?\n?/gm, (block) =>
         block.match(/^RECURRENCE-ID[^\r\n]*/m)?.[0] === recurrenceId ? '' : block);
     return kept.replace(/END:VCALENDAR\s*$/, `${override.replace(/\r?\n?$/, '\r\n')}END:VCALENDAR\r\n`);
 }
@@ -379,7 +393,7 @@ export function truncateRruleUntil(masterIcs: string, newUntil: Date): string {
 
 export function cloneEventIcs(ics: string, newUid: string, now: Date = new Date()): string {
     const stamp = utcStamp(now);
-    return ics.replace(/BEGIN:VEVENT[\s\S]*?END:VEVENT/g, (block) =>
+    return ics.replace(VEVENT_BLOCK_RE, (block) =>
         block
             .replace(/^UID:[^\r\n]*(\r?\n[ \t][^\r\n]*)*/m, `UID:${newUid}`)
             .replace(/^DTSTAMP[^\r\n]*/m, `DTSTAMP:${stamp}`)

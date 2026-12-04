@@ -85,7 +85,8 @@
     "calendarVisibility": "Vis {{name}}",
     "importIcs": "Importér .ics-fil",
     "workweek": "Arbejdsuge",
-    "showCompletedTasks": "Vis fuldførte opgaver"
+    "showCompletedTasks": "Vis fuldførte opgaver",
+    "authLostBanner": "Forbindelse mistet for denne konto — tryk for at genforbinde"
   },
   "task": {
     "pending": "Opgave",
@@ -421,7 +422,9 @@
     "validFrom": "Gyldigt fra",
     "validTo": "Gyldigt til",
     "trust": "Stol på og forbind",
-    "cancel": "Annuller"
+    "cancel": "Annuller",
+    "copyFingerprint": "Kopiér fingeraftryk",
+    "copied": "Kopieret"
   },
   "cleartext": {
     "title": "Ukrypteret forbindelse",

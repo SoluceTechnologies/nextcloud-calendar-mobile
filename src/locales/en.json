@@ -85,7 +85,8 @@
     "calendarNotifications": "Notifications for {{name}}",
     "calendarVisibility": "Show {{name}}",
     "importIcs": "Import .ics file",
-    "showCompletedTasks": "Show completed tasks"
+    "showCompletedTasks": "Show completed tasks",
+    "authLostBanner": "Connection lost for this account — tap to reconnect"
   },
   "task": {
     "pending": "Task",
@@ -421,7 +422,9 @@
     "validFrom": "Valid from",
     "validTo": "Valid until",
     "trust": "Trust & connect",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "copyFingerprint": "Copy fingerprint",
+    "copied": "Copied"
   },
   "cleartext": {
     "title": "Unencrypted connection",

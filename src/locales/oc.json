@@ -85,7 +85,8 @@
     "calendarNotifications": "Notificacions per {{name}}",
     "calendarVisibility": "Afichar {{name}}",
     "importIcs": "Importar un fichièr .ics",
-    "showCompletedTasks": "Mostrar los prètzfets acabats"
+    "showCompletedTasks": "Mostrar los prètzfets acabats",
+    "authLostBanner": "Connexion perduda per aqueste compte — tustez per reconnectar"
   },
   "task": {
     "pending": "Prètzfet",
@@ -408,7 +409,9 @@
     "validFrom": "Valid a partir de",
     "validTo": "Valid fins a",
     "trust": "Far fisança e se connectar",
-    "cancel": "Anullar"
+    "cancel": "Anullar",
+    "copyFingerprint": "Copiar l'emprenta",
+    "copied": "Copiada"
   },
   "search": {
     "title": "Recercar",
