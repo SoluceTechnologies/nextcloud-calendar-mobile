@@ -43,6 +43,7 @@ jest.mock('@/services/shared/nativeTlsTrust', () => {
           type: 'response',
           status,
           headers: h,
+          finalUrl: typeof res.url === 'string' && res.url ? res.url : undefined,
           bodyBase64: Buffer.from(text ?? '', 'utf8').toString('base64'),
         };
       }),

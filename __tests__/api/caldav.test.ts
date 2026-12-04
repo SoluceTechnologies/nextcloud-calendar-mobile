@@ -1,6 +1,7 @@
 import { deleteEvent, moveEvent, syncCollection, fetchEvents, fetchEventsByHrefs, fetchCalendars, putEvent, validateCredentials, MULTIGET_BATCH, buildEventHref } from '../../src/services/nextcloud/caldav';
 import type { Account, CalendarMeta } from '../../src/types';
 import { resetSubFeedCacheMemory } from '../../src/services/nextcloud/subscriptionFeedCache';
+import { TlsTrust } from '../../src/services/shared/nativeTlsTrust';
 import * as FileSystem from 'expo-file-system/legacy';
 
 const account: Account = {
@@ -1037,6 +1038,47 @@ describe('fetchEvents — subscription conditional caching', () => {
 
     expect(mockFetch.mock.calls[1][1].headers?.['If-None-Match']).toBe('"v1"');
     expect(events.map((e) => e.summary)).toEqual(['Gelbe Tonne']);
+  });
+
+  it('keys the cache by the redirect target and replays validators only there', async () => {
+    // the short URL silently redirects (native-followed) to the real feed:
+    // validators are issued by the TARGET, so they must be cached — and
+    // replayed — under the target's key through the alias.
+    const cal = subCal('https://feed.example.com/short');
+    const nativeReq = TlsTrust.request as jest.Mock;
+    const original = nativeReq.getMockImplementation();
+    nativeReq.mockImplementation(async ({ url, method, headers, bodyBase64 }: any) => {
+      const body = bodyBase64 ? Buffer.from(bodyBase64, 'base64').toString('utf8') : undefined;
+      const res: any = await global.fetch(url, { method, headers, body });
+      const text = typeof res.text === 'function' ? await res.text() : '';
+      const h: Record<string, string> = {};
+      res.headers?.forEach?.((v: string, k: string) => { h[k] = v; });
+      return {
+        type: 'response',
+        status: res.status ?? 200,
+        headers: h,
+        // simulate the silent native redirect to the real feed host
+        finalUrl: 'https://real-feed.example.com/actual.ics',
+        bodyBase64: Buffer.from(text, 'utf8').toString('base64'),
+      };
+    });
+    try {
+      mockFetch.mockResolvedValue(ok200(feedIcs('20260902'), { etag: '"v1"' }));
+      await fetchEvents(account, cal, range.s, range.e);
+
+      // second sync: the validators ARE replayed (through the alias) even
+      // though they were issued by the redirect target, not the source URL
+      mockFetch.mockResolvedValue({ status: 304, headers: hdrs({}), text: async () => '' });
+      const events = await fetchEvents(account, cal, range.s, range.e);
+      expect(mockFetch.mock.calls[1][1].headers?.['If-None-Match']).toBe('"v1"');
+      expect(events.map((e) => e.summary)).toEqual(['Gelbe Tonne']);
+
+      // the entry lives under the TARGET key: two distinct files (body+alias)
+      const keys = [...fsFiles.keys()];
+      expect(keys.some((k) => k.endsWith('.alias'))).toBe(true);
+    } finally {
+      if (original) nativeReq.mockImplementation(original);
+    }
   });
 
   it('does not leak credentials to a third-party feed host even with cached validators', async () => {

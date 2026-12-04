@@ -57,7 +57,8 @@ function sanitize(parsed: unknown): CacheEntry | null {
   };
 }
 
-export async function readSubFeedCache(sourceUrl: string): Promise<CacheEntry | null> {
+export async function readSubFeedCache(sourceKey: string): Promise<CacheEntry | null> {
+  const sourceUrl = await resolveAlias(sourceKey);
   const hit = memory.get(sourceUrl);
   if (hit) return hit;
   try {
@@ -69,6 +70,53 @@ export async function readSubFeedCache(sourceUrl: string): Promise<CacheEntry | 
   } catch {
     return null;
   }
+}
+
+// Redirect aliases: when a feed redirects, the cached body and validators
+// belong to the redirect TARGET, not the requested URL. Validators must only
+// ever be replayed against the endpoint that issued them — a stale
+// If-Modified-Since replayed against a different target could otherwise yield
+// a legitimate-looking 304 for the wrong content. The alias map is tiny
+// (keys only, never feed bodies).
+
+const aliasMemory = new Map<string, string>();
+
+function aliasPathFor(sourceKey: string): string {
+  return `${dir()}${hashKey(sourceKey)}.alias`;
+}
+
+export async function writeSubFeedAlias(sourceKey: string, targetKey: string): Promise<void> {
+  aliasMemory.set(sourceKey, targetKey);
+  try {
+    await FileSystem.makeDirectoryAsync(dir(), { intermediates: true });
+    await FileSystem.writeAsStringAsync(aliasPathFor(sourceKey), targetKey);
+  } catch {
+    // opportunistic — a lost alias only means one unconditional re-fetch
+  }
+}
+
+export async function clearSubFeedAlias(sourceKey: string): Promise<void> {
+  aliasMemory.delete(sourceKey);
+  try {
+    await FileSystem.deleteAsync(aliasPathFor(sourceKey), { idempotent: true });
+  } catch {
+    // ignore
+  }
+}
+
+async function resolveAlias(sourceKey: string): Promise<string> {
+  const mem = aliasMemory.get(sourceKey);
+  if (mem) return mem;
+  try {
+    const target = await FileSystem.readAsStringAsync(aliasPathFor(sourceKey));
+    if (target) {
+      aliasMemory.set(sourceKey, target);
+      return target;
+    }
+  } catch {
+    // no alias
+  }
+  return sourceKey;
 }
 
 export async function deleteSubFeedCache(sourceUrl: string): Promise<void> {
@@ -99,4 +147,5 @@ export async function writeSubFeedCache(
 /** Test helper: drop the session-level layer (disk layer is mocked per-test). */
 export function resetSubFeedCacheMemory(): void {
   memory.clear();
+  aliasMemory.clear();
 }

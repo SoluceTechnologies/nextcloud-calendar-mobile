@@ -14,6 +14,7 @@ export type NativeResult =
       type: 'response';
       status: number;
       headers: Record<string, string>;
+      finalUrl?: string;
       bodyBase64: string;
     }
   | {

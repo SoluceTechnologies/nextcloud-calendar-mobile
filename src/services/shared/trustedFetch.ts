@@ -45,6 +45,9 @@ export interface TrustedResponse {
     ok: boolean;
     status: number;
     headers: { get(name: string): string | null };
+    /** URL of the last request in the redirect chain — differs from the
+     *  request URL when the native client silently followed redirects. */
+    finalUrl?: string;
 
     text(): Promise<string>;
 
@@ -110,6 +113,7 @@ function buildResponse(result: Extract<NativeResult, { type: 'response' }>): Tru
         ok: status >= 200 && status < 300,
         status,
         headers: {get: (name) => lower[name.toLowerCase()] ?? null},
+        finalUrl: result.finalUrl,
         text: async () => base64ToUtf8(bodyBase64),
         arrayBuffer: async () => ab,
         base64: async () => bodyBase64,
