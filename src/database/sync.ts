@@ -467,8 +467,12 @@ export function syncVisibleRange(
         lane.running = job;
         startVisibleSync(lane, job);
     } else {
-        lane.pending?.resolve();
+        const displaced = lane.pending;
         lane.pending = job;
+        if (displaced) {
+            const settle = () => displaced.resolve();
+            job.promise.then(settle, settle);
+        }
     }
 
     return promise;
