@@ -10,6 +10,7 @@ import { contrastFor, fadeColor } from '../utils/eventInk';
 import { eventAppearance } from '../utils/eventAppearance';
 import { TentativeStripes } from './TentativeStripes';
 import { useTimeFormat } from '@/hooks/useTimeFormat';
+import { useMinutePast } from '../hooks/useMinuteClock';
 import { LONG_PRESS_MS } from '../constants';
 
 const MIN_TWO_LINE_TITLE_WIDTH = 72;
@@ -24,13 +25,13 @@ interface Props {
   hourRowHeight: number;
   columnWidth?: number;
   dimmed?: boolean;
-  past?: boolean;
   ownAddress?: string;
   onPress: (event: GridEvent) => void;
 }
 
-function TimeGridEventImpl({ event, top, height, leftPct, widthPct, zIndex, hourRowHeight, columnWidth, dimmed, past, ownAddress, onPress }: Props) {
+function TimeGridEventImpl({ event, top, height, leftPct, widthPct, zIndex, hourRowHeight, columnWidth, dimmed, ownAddress, onPress }: Props) {
   const { colors } = useTheme();
+  const past = useMinutePast(event._event.dtend.getTime());
   const scale = Math.min(Math.max((hourRowHeight - 30) / 170, 0), 1);
   const titleSize = Math.round(11 + scale * 4);
   const timeSize = Math.round(9 + scale * 2);

@@ -26,7 +26,6 @@ function page(over: Partial<React.ComponentProps<typeof TimeGridPage>> = {}) {
       dates={dates}
       dayIndex={dayIndex}
       hourRowHeight={60}
-      now={new Date(2026, 7, 7, 12, 0)}
       onPressSlot={jest.fn()}
       onPressEvent={jest.fn()}
       onMoveEvent={jest.fn()}
