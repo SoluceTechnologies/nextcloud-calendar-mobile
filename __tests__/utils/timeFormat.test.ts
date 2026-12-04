@@ -51,21 +51,35 @@ describe('resolveUse24h', () => {
     mockSystem(null, 'en-US');
     getLocales.mockReturnValue([]);
     expect(resolveUse24h('auto', 'de-DE')).toBe(true);
+    expect(resolveUse24h('auto', 'ja')).toBe(true);
+  });
+
+  it('auto honors OS 12-hour clock even when app locale is ja', () => {
+    mockSystem(false, 'ja-JP');
+    expect(resolveUse24h('auto', 'ja')).toBe(false);
   });
 });
 
 describe('formatTime', () => {
   const afternoon = new Date(2026, 8, 18, 14, 30);
+  const evening = new Date(2026, 8, 18, 17, 30);
   const pastMidnight = new Date(2026, 8, 18, 0, 5);
 
   it('formats 24h with a zero-padded hour', () => {
     expect(formatTime(afternoon, true)).toBe('14:30');
     expect(formatTime(pastMidnight, true)).toBe('00:05');
+    expect(formatTime(afternoon, true, 'ja')).toBe('14:30');
   });
 
   it('formats 12h', () => {
     expect(formatTime(afternoon, false)).toBe('2:30 PM');
     expect(formatTime(pastMidnight, false)).toBe('12:05 AM');
+  });
+
+  it('formats 12h naturally in Japanese', () => {
+    expect(formatTime(afternoon, false, 'ja')).toBe('午後2:30');
+    expect(formatTime(evening, false, 'ja')).toBe('午後5:30');
+    expect(formatTime(pastMidnight, false, 'ja')).toBe('午前12:05');
   });
 });
 
@@ -75,6 +89,7 @@ describe('formatHour', () => {
     expect(formatHour(9, true)).toBe('09:00');
     expect(formatHour(13, true)).toBe('13:00');
     expect(formatHour(23, true)).toBe('23:00');
+    expect(formatHour(13, true, 'ja')).toBe('13:00');
   });
 
   it('formats 12h as AM/PM', () => {
@@ -83,5 +98,13 @@ describe('formatHour', () => {
     expect(formatHour(12, false)).toBe('12 PM');
     expect(formatHour(13, false)).toBe('1 PM');
     expect(formatHour(23, false)).toBe('11 PM');
+  });
+
+  it('formats 12h in Japanese with 午前/午後', () => {
+    expect(formatHour(0, false, 'ja')).toBe('午前12');
+    expect(formatHour(9, false, 'ja')).toBe('午前9');
+    expect(formatHour(12, false, 'ja')).toBe('午後12');
+    expect(formatHour(13, false, 'ja')).toBe('午後1');
+    expect(formatHour(23, false, 'ja')).toBe('午後11');
   });
 });

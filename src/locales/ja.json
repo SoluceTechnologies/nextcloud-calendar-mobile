@@ -185,7 +185,7 @@
     "eventNotFound": "イベントが見つかりません。",
     "back": "← 戻る",
     "scopeThisOccurrence": "このイベントのみ",
-    "scopeThisAndFollowing": "このイベントと以降",
+    "scopeThisAndFollowing": "このイベント以降",
     "edit": "編集",
     "recurring": "繰り返し",
     "joinTalkRoom": "Talk ルームに参加",
@@ -196,10 +196,10 @@
     "allDayTime": "終日",
     "recurrenceScopeMessage": "どのイベントを変更しますか？",
     "scopeThisOnly": "このイベントのみ",
-    "scopeThisAndFollowingBtn": "このイベントと以降のイベント",
+    "scopeThisAndFollowingBtn": "このイベント以降",
     "scopeAllEvents": "すべてのイベント",
     "deleteAllMsg": "この繰り返しイベントをすべて削除しますか？",
-    "deleteThisAndFollowingMsg": "このイベントと以降のイベントをすべて削除しますか？",
+    "deleteThisAndFollowingMsg": "このイベント以降をすべて削除しますか？",
     "deleteConfirmMsg": "このイベントを削除してもよろしいですか？",
     "errorCreateFailed": "イベントの作成に失敗しました",
     "errorUpdateFailed": "イベントの更新に失敗しました",
@@ -242,7 +242,7 @@
       "title": "アクセシビリティ",
       "haptics": "触覚フィードバック",
       "hapticsHint": "タップや操作時にバイブレーションで応答します。",
-      "reduceMotion": "視差効果を減らす",
+      "reduceMotion": "アニメーションを減らす",
       "reduceMotionHint": "アプリ全体のアニメーションを最小限にします。"
     },
     "sections": {
@@ -284,7 +284,7 @@
     "about": {
       "title": "このアプリについて",
       "name": "Nextcloud Calendar",
-      "description": "Nextcloud 用のオープンソースなモバイルカレンダーアプリです。",
+      "description": "Nextcloud 用のオープンソースのモバイルカレンダーアプリです。",
       "github": "GitHub で見る",
       "reportBug": "不具合を報告"
     },
@@ -475,7 +475,7 @@
     "truncated": "最初の{{count}}件を表示しています。絞り込むにはフィルターを追加してください",
     "fromServer": "サーバーからの追加結果",
     "noResults": "結果が見つかりません",
-    "noResultsHint": "フィルターを減らすか、より短いキーワードでお試しください。",
+    "noResultsHint": "フィルターを減らすか、より簡単なキーワードでお試しください。",
     "offlineNote": "オフライン — 端末内の結果のみ表示",
     "serverFailed": "サーバーに接続できませんでした — 端末内の結果のみ表示",
     "openFailed": "このイベントを開けませんでした"

@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import dayjs from 'dayjs';
-import isoWeek from 'dayjs/plugin/isoWeek';
 import { useAccountStore } from '@/stores/accountStore';
 import { useCalendarStore } from '@/stores/calendarStore';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -30,11 +29,10 @@ import { eventToInput } from '@/features/calendar/utils/eventToInput';
 import { decideMoveEventScope } from '@/features/calendar/utils/moveEventScope';
 import { isCalMode, type CalMode } from '@/features/calendar/constants';
 import { pageShowsDay } from '@/features/calendar/utils/grid';
+import { formatCalendarHeaderTitle } from '@/features/calendar/utils/headerTitle';
 import { CalendarUnavailable } from '@/features/calendar/components/CalendarUnavailable';
 import { useUpdateEvent } from '@/features/event/hooks/useMutateEvent';
 import { askRecurrenceScope } from '@/features/event/recurrenceScope';
-
-dayjs.extend(isoWeek);
 
 export default function CalendarScreen() {
   const router = useRouter();
@@ -150,14 +148,16 @@ export default function CalendarScreen() {
       ? pageShowsDay(date, new Date(), viewMode, deferredWeekStartsOn)
       : dayjs(date).isSame(dayjs(), 'day');
 
-  const headerTitle = useMemo(() => {
-    const d = dayjs(viewMode === 'schedule' ? agendaVisibleDate : date);
-    const monthYear = d.locale(language).format('MMMM YYYY');
-    if (viewMode === 'week' || viewMode === 'workweek' || viewMode === '3days' || viewMode === 'day') {
-      return `${monthYear}  ·  ${t('calendar.weekAbbr')}${d.isoWeek()}`;
-    }
-    return monthYear;
-  }, [date, agendaVisibleDate, viewMode, language, t]);
+  const headerTitle = useMemo(
+    () =>
+      formatCalendarHeaderTitle(
+        viewMode === 'schedule' ? agendaVisibleDate : date,
+        viewMode,
+        language,
+        t('calendar.weekAbbr'),
+      ),
+    [date, agendaVisibleDate, viewMode, language, t],
+  );
 
   const handleMonthPageChange = useCallback(
     (firstOfMonth: Date) => {
