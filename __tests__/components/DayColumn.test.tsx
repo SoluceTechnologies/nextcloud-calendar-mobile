@@ -126,6 +126,24 @@ describe('DayColumn', () => {
     jest.restoreAllMocks();
   });
 
+  it('uses a single ellipsized title line in narrow columns instead of breaking words', () => {
+    const { getByText } = render(
+      <DayColumn date={date} positioned={positioned(gridEvent())} hourRowHeight={60} columnWidth={50} now={now} onPressSlot={jest.fn()} onPressEvent={jest.fn()} />
+    );
+
+    const title = getByText('Standup');
+    expect(title.props.numberOfLines).toBe(1);
+    expect(title.props.ellipsizeMode).toBe('tail');
+  });
+
+  it('keeps two title lines when the column is wide enough', () => {
+    const { getByText } = render(
+      <DayColumn date={date} positioned={positioned(gridEvent())} hourRowHeight={60} columnWidth={120} now={now} onPressSlot={jest.fn()} onPressEvent={jest.fn()} />
+    );
+
+    expect(getByText('Standup').props.numberOfLines).toBe(2);
+  });
+
   it('shows the now indicator only on the day matching the now prop', () => {
     const today = render(
       <DayColumn date={date} positioned={[]} hourRowHeight={60} now={now} onPressSlot={jest.fn()} onPressEvent={jest.fn()} />
