@@ -3,22 +3,40 @@ import {minutesToTrigger, NO_ALARM_PROP} from '@/features/notifications/alerts';
 
 const PRODID = '-//Nextcloud Calendar Mobile//EN';
 
+// RFC 5545 folding is a byte budget (75 octets/line including the leading
+// space of continuations) applied to characters: a fold must never split a
+// UTF-8 sequence, or TextDecoder turns the halves into U+FFFD and the text is
+// corrupted on the server. We cut at the budget then back off past any
+// continuation byte (10xxxxxx) so every chunk decodes cleanly.
 function foldLine(line: string): string {
     const bytes = new TextEncoder().encode(line);
     if (bytes.length <= 75) return line + '\r\n';
-    let offset = 0;
+    const isContinuation = (b: number) => (b & 0xc0) === 0x80;
     let result = '';
-    while (offset < bytes.length) {
-        const chunk = bytes.slice(offset, offset + 75);
-        result += new TextDecoder().decode(chunk);
-        offset += 75;
-        if (offset < bytes.length) result += '\r\n ';
+    let start = 0;
+    let budget = 75;
+    while (start < bytes.length) {
+        let end = Math.min(start + budget, bytes.length);
+        if (end < bytes.length) {
+            while (end > start && isContinuation(bytes[end])) end--;
+            if (end === start) end = Math.min(start + budget, bytes.length);
+        }
+        result += new TextDecoder().decode(bytes.slice(start, end));
+        start = end;
+        if (start < bytes.length) {
+            result += '\r\n ';
+            budget = 74;
+        }
     }
     return result + '\r\n';
 }
 
 function esc(value: string): string {
     return value
+        // Newlines of every flavour become the escaped LF of RFC 5545 — a raw
+        // CR passing through would break the line structure of the file.
+        .replace(/\r\n/g, '\n')
+        .replace(/\r/g, '\n')
         .replace(/\\/g, '\\\\')
         .replace(/\n/g, '\\n')
         .replace(/;/g, '\\;')
@@ -97,12 +115,16 @@ function alarmLines(alarms?: number[]): string[] {
 
 const PARAM_NEEDS_QUOTE = /[,:;]/;
 
+// RFC 5545 has no escape for a double-quote inside a param value — the only
+// safe behaviour is to strip them, otherwise a crafted displayName closes the
+// quoting early and injects extra parameters (e.g. CN="x";ROLE=CHAIR").
 function quoteParam(value: string): string {
-    return PARAM_NEEDS_QUOTE.test(value) ? `"${value}"` : value;
+    const sanitized = value.replace(/"/g, '');
+    return PARAM_NEEDS_QUOTE.test(sanitized) ? `"${sanitized}"` : sanitized;
 }
 
 function joinCalAddresses(values: string[]): string {
-    return values.map((v) => `"${v}"`).join(',');
+    return values.map((v) => `"${v.replace(/"/g, '')}"`).join(',');
 }
 
 function attendeeCalAddress(att: Attendee): string {
@@ -315,9 +337,17 @@ export function buildExceptionIcs(params: BuildIcsParams & { recurrenceId: Date;
     ]);
 }
 
+// VEVENT blocks are matched with BOTH delimiters anchored at line starts.
+// The naive /BEGIN:VEVENT[\s\S]*?END:VEVENT/ terminates the block mid-line if
+// user text (a DESCRIPTION note, say) merely contains the literal keyword
+// "END:VEVENT" — series surgery then rewrites a truncated block and corrupts
+// the resource. Real ICS structure puts delimiters at column 0; escaped user
+// text never does (folded continuations start with whitespace).
+const VEVENT_BLOCK_RE = /^BEGIN:VEVENT\r?\n[\s\S]*?^END:VEVENT/gm;
+
 function editMasterVevent(ics: string, edit: (block: string) => string): string {
     let edited = false;
-    return ics.replace(/BEGIN:VEVENT[\s\S]*?END:VEVENT/g, (block) => {
+    return ics.replace(VEVENT_BLOCK_RE, (block) => {
         if (edited || /^RECURRENCE-ID[;:]/m.test(block)) return block;
         edited = true;
         return edit(block);
@@ -354,7 +384,9 @@ export function shiftIcsDates(
 export function injectExdate(masterIcs: string, occurrenceDtstart: Date, timezone: string): string {
     const exdateLine = `EXDATE;TZID=${timezone}:${localStamp(occurrenceDtstart, timezone)}`;
     return editMasterVevent(masterIcs, (block) =>
-        block.replace('END:VEVENT', `${exdateLine}\r\nEND:VEVENT`));
+        // The structural delimiter is the one terminating the block — user
+        // text inside the block may carry the same literal keyword.
+        block.replace(/END:VEVENT$/, `${exdateLine}\r\nEND:VEVENT`));
 }
 
 /**
@@ -363,9 +395,9 @@ export function injectExdate(masterIcs: string, occurrenceDtstart: Date, timezon
  * resource with the same UID is refused (409 no-uid-conflict).
  */
 export function upsertOverride(masterIcs: string, overrideIcs: string): string {
-    const override = overrideIcs.match(/BEGIN:VEVENT[\s\S]*?END:VEVENT\r?\n?/)![0];
+    const override = overrideIcs.match(/^BEGIN:VEVENT\r?\n[\s\S]*?^END:VEVENT\r?\n?/m)![0];
     const recurrenceId = override.match(/^RECURRENCE-ID[^\r\n]*/m)![0];
-    const kept = masterIcs.replace(/BEGIN:VEVENT[\s\S]*?END:VEVENT\r?\n?/g, (block) =>
+    const kept = masterIcs.replace(/^BEGIN:VEVENT\r?\n[\s\S]*?^END:VEVENT\r?\n?/gm, (block) =>
         block.match(/^RECURRENCE-ID[^\r\n]*/m)?.[0] === recurrenceId ? '' : block);
     return kept.replace(/END:VCALENDAR\s*$/, `${override.replace(/\r?\n?$/, '\r\n')}END:VCALENDAR\r\n`);
 }
@@ -379,7 +411,7 @@ export function truncateRruleUntil(masterIcs: string, newUntil: Date): string {
 
 export function cloneEventIcs(ics: string, newUid: string, now: Date = new Date()): string {
     const stamp = utcStamp(now);
-    return ics.replace(/BEGIN:VEVENT[\s\S]*?END:VEVENT/g, (block) =>
+    return ics.replace(VEVENT_BLOCK_RE, (block) =>
         block
             .replace(/^UID:[^\r\n]*(\r?\n[ \t][^\r\n]*)*/m, `UID:${newUid}`)
             .replace(/^DTSTAMP[^\r\n]*/m, `DTSTAMP:${stamp}`)
