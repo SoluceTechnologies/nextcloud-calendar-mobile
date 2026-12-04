@@ -14,6 +14,11 @@ regex = '''ghs_[A-Za-z0-9._-]{36,}'''
 # gitleaks v8 rejects an empty [allowlist] ("must contain at least one check"),
 # which silently killed the scan. These entries cover the audited false
 # positives: e2e fixture credentials, never valid outside the test harness.
+# The regexes are anchored (^...$) and include the full fixture values on
+# purpose: with regexTarget = "secret" they only suppress a finding whose
+# extracted secret IS exactly the fixture password — a real credential merely
+# containing one as a fragment is still reported. Do not add `paths` here:
+# allowlist conditions are OR-ed, so paths would widen the exception.
 [allowlist]
 regexTarget = "secret"
-regexes = ['''(?i)(Bob|Carol|Ncm)-E2e-Passw0rd''']
+regexes = ['''^(?i)(Bob|Carol|Ncm)-E2e-Passw0rd-2026$''']
