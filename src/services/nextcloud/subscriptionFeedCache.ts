@@ -71,6 +71,15 @@ export async function readSubFeedCache(sourceUrl: string): Promise<CacheEntry | 
   }
 }
 
+export async function deleteSubFeedCache(sourceUrl: string): Promise<void> {
+  memory.delete(sourceUrl);
+  try {
+    await FileSystem.deleteAsync(pathFor(sourceUrl), { idempotent: true });
+  } catch {
+    // Opportunistic cache — a leftover file only means one stale reuse.
+  }
+}
+
 export async function writeSubFeedCache(
   sourceUrl: string,
   body: string,

@@ -3,7 +3,7 @@ import { parseIcsObjectsAsync } from '@/utils/caldav-parse';
 import { settleAll } from '@/utils/settle';
 import { httpErrorFrom } from '../shared/errors';
 import { trustedFetch, type TrustedResponse } from '../shared/trustedFetch';
-import { readSubFeedCache, writeSubFeedCache } from './subscriptionFeedCache';
+import { deleteSubFeedCache, readSubFeedCache, writeSubFeedCache } from './subscriptionFeedCache';
 
 function basicAuth(account: Pick<Account, 'username' | 'appPassword'>): string {
   return 'Basic ' + btoa(`${account.username}:${account.appPassword}`);
@@ -389,7 +389,12 @@ export async function fetchEvents(
             const lastModified = r.headers.get('last-modified');
             const cacheControl = r.headers.get('cache-control') ?? '';
             const noStore = /\bno-store\b/i.test(cacheControl);
-            if ((etag || lastModified) && !noStore) {
+            if (noStore) {
+                // The server explicitly opts out of storage — evict any copy
+                // cached before the policy appeared, or it would keep being
+                // reused on later 304s.
+                await deleteSubFeedCache(cacheKey);
+            } else if (etag || lastModified) {
                 await writeSubFeedCache(cacheKey, icsText, {
                     etag: etag ?? undefined,
                     lastModified: lastModified ?? undefined,

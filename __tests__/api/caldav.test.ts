@@ -35,7 +35,10 @@ jest.mock('expo-file-system/legacy', () => {
       if (!files.has(path)) return Promise.reject(new Error('ENOENT'));
       return Promise.resolve(files.get(path));
     }),
-    deleteAsync: jest.fn(() => Promise.resolve()),
+    deleteAsync: jest.fn((path: string) => {
+      files.delete(path);
+      return Promise.resolve();
+    }),
     EncodingType: { Base64: 'base64', UTF8: 'utf8' },
     __files: files,
   };
@@ -983,6 +986,26 @@ describe('fetchEvents — subscription conditional caching', () => {
 
     expect(mockFetch.mock.calls[1][1].headers?.['If-None-Match']).toBeUndefined();
     expect(fsFiles.size).toBe(0);
+  });
+
+  it('evicts a previously cached feed when it starts sending no-store', async () => {
+    const cal = subCal('https://feed.example.com/policy-change.ics');
+    // first response: cacheable, validators stored
+    mockFetch.mockResolvedValueOnce(ok200(feedIcs('20260902'), { etag: '"v1"' }));
+    await fetchEvents(account, cal, range.s, range.e);
+    expect(fsFiles.size).toBe(1);
+
+    // the feed then turns caching off: the stale copy must be evicted,
+    // not reused forever through its old validators
+    mockFetch.mockResolvedValue(
+      ok200(feedIcs('20260902'), { etag: '"v2"', 'cache-control': 'no-store' }),
+    );
+    await fetchEvents(account, cal, range.s, range.e);
+
+    expect(fsFiles.size).toBe(0);
+    // and the next fetch sends no validators at all
+    await fetchEvents(account, cal, range.s, range.e);
+    expect(mockFetch.mock.calls[2][1].headers?.['If-None-Match']).toBeUndefined();
   });
 
   it('never shares an authenticated feed cache across accounts', async () => {
