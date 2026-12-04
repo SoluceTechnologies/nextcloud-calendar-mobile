@@ -119,6 +119,7 @@ export default function SetupScreen() {
   }
 
   function handleAdd() {
+    if (loading) return;
     if (!baseUrl || !username || !appPassword) {
       setError(t('setup.errors.required'));
       return;
@@ -169,7 +170,7 @@ export default function SetupScreen() {
         right={<LanguageSheet variant="icon" />}
       />
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView style={styles.flex} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Stack gap={8}>
             <Typography variant="caption" color="primary" weight="700">{t('setup.brand')}</Typography>
             <Typography variant="h2">{t('setup.title')}</Typography>
@@ -220,6 +221,8 @@ export default function SetupScreen() {
               autoCorrect={false}
               value={appPassword}
               onChangeText={setAppPassword}
+              returnKeyType="go"
+              onSubmitEditing={handleAdd}
               right={
                 <IconButton variant="plain" size={36} onPress={() => setShowPassword((v) => !v)}>
                   {showPassword
@@ -229,20 +232,21 @@ export default function SetupScreen() {
               }
             />
 
-            {error ? <Typography testID="setup-error" variant="caption" color="danger">{error}</Typography> : null}
-
-            <Button
-              testID="setup-connect"
-              variant="primary"
-              title={t('setup.connect')}
-              loading={loading}
-              disabled={loading}
-              onPress={handleAdd}
-            />
-
             <Typography variant="caption" color="secondary">{t('setup.hint')}</Typography>
           </Stack>
         </ScrollView>
+
+        <Stack testID="setup-submit-area" gap={8} style={styles.submitArea}>
+          {error ? <Typography testID="setup-error" variant="caption" color="danger">{error}</Typography> : null}
+          <Button
+            testID="setup-connect"
+            variant="primary"
+            title={t('setup.connect')}
+            loading={loading}
+            disabled={loading}
+            onPress={handleAdd}
+          />
+        </Stack>
 
         <Stack padding={[16, 8]}>
           <Typography variant="caption" color="secondary" align="center">{t('setup.footer')}</Typography>
@@ -276,4 +280,5 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: 24 },
   section: { marginTop: 28 },
+  submitArea: { paddingHorizontal: 24, paddingTop: 8 },
 });
