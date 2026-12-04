@@ -180,55 +180,80 @@ export async function fetchCalendars(account: Account): Promise<CalendarMeta[]> 
   });
   if (res.status !== 207) throw new Error(`fetchCalendars HTTP ${res.status}`);
   const xml = await res.text();
+  const ms = parseMultistatus(xml);
 
   const calendars: CalendarMeta[] = [];
-  for (const chunk of splitResponses(xml)) {
-    const isCalendar = chunk.includes(':calendar/>') || chunk.includes('calendar/></d:resourcetype>');
-    const isSubscribed = chunk.includes(':subscribed-calendar/>') || chunk.includes('subscribed');
+  for (const response of ms.responses) {
+    const props = okProps(response);
+    const resourcetype = props.resourcetype;
+    const rtKeys =
+      resourcetype !== null && typeof resourcetype === 'object' ? Object.keys(resourcetype) : [];
+    const isCalendar = rtKeys.includes('calendar');
+    const isSubscribed = rtKeys.includes('subscribed-calendar');
     if (!isCalendar && !isSubscribed) continue;
 
-    if (chunk.includes('deleted-calendar') || chunk.includes('trash')) continue;
+    // Structurally scoped: a calendar merely *named* "trash" or "subscribed"
+    // must survive — only resourcetype markers exclude it.
+    if (rtKeys.includes('deleted-calendar') || rtKeys.some((k) => k.includes('trash'))) continue;
 
-    const hrefMatch = chunk.match(/<d:href>([^<]+)<\/d:href>/);
-    if (!hrefMatch) continue;
-    const path = hrefMatch[1];
+    const path = response.hrefs[0];
+    if (!path) continue;
     const calFullUrl = absUrl(account, path);
     const slug = extractSlug(path);
 
-    const displayNameMatch = chunk.match(/<d:displayname>([^<]*)<\/d:displayname>/);
-    const displayName = decodeXmlEntities(displayNameMatch?.[1] ?? '').trim() || slug;
+    const displayName = textProp(props, 'displayname') ?? slug;
 
-    const colorMatch = chunk.match(/<\w+:calendar-color[^>]*>([^<]+)<\/\w+:calendar-color>/);
-    const rawColor = colorMatch?.[1]?.trim() || '';
+    const rawColor = textProp(props, 'calendar-color') ?? '';
     const color = rawColor.startsWith('#') ? rawColor.slice(0, 7) : '#1976d2';
 
-    const orderMatch = chunk.match(/<\w+:calendar-order[^>]*>([^<]*)<\/\w+:calendar-order>/);
-    const order = Number(orderMatch?.[1]) || 0;
+    const order = Number(textProp(props, 'calendar-order')) || 0;
 
-    const ownerMatch = chunk.match(/<\w+:owner-principal[^>]*>\s*(?:<d:href>)?([^<]+)/);
-    const isShared = !!ownerMatch && extractSlug(ownerMatch[1].trim()) !== account.davUserId;
+    const ownerHref = hrefProp(props, 'owner-principal');
+    const isShared = !!ownerHref && extractSlug(ownerHref) !== account.davUserId;
 
-    const ctagMatch = chunk.match(/<cs:getctag>([^<]*)<\/cs:getctag>/);
-    const ctag = ctagMatch?.[1]?.trim() || '';
+    const ctag = textProp(props, 'getctag') ?? '';
 
-    const sourceMatch = chunk.match(/<cs:source[^>]*>[\s\S]*?<d:href>([^<]+)<\/d:href>[\s\S]*?<\/cs:source>/);
-    const sourceUrl = sourceMatch ? decodeXmlEntities(sourceMatch[1]).trim() : undefined;
+    const sourceUrl = hrefProp(props, 'source');
 
-    const hasPrivilegeSet = chunk.includes('current-user-privilege-set');
-    const hasAll = /<d:all[\s/>]/.test(chunk);
-    const hasWrite = /<d:write[\s/>]/.test(chunk);
-    const hasBind = /<d:bind[\s/>]/.test(chunk);
-    const isReadOnly = hasPrivilegeSet && !hasAll && !hasWrite && !hasBind;
+    const privilegeSet = props['current-user-privilege-set'];
+    const privilegeList =
+      privilegeSet !== null && typeof privilegeSet === 'object'
+        ? (privilegeSet as Record<string, unknown>).privilege
+        : undefined;
+    const grantKeys = new Set<string>();
+    if (Array.isArray(privilegeList)) {
+      for (const grant of privilegeList) {
+        if (grant !== null && typeof grant === 'object') {
+          for (const key of Object.keys(grant)) grantKeys.add(key);
+        }
+      }
+    }
+    const isReadOnly =
+      privilegeSet !== undefined &&
+      !grantKeys.has('all') &&
+      !grantKeys.has('write') &&
+      !grantKeys.has('bind');
 
-    const compSetMatch = chunk.match(
-      /<\w+:supported-calendar-component-set[^>]*>([\s\S]*?)<\/\w+:supported-calendar-component-set>/,
-    );
+    const compSet = props['supported-calendar-component-set'];
+    const compList =
+      compSet !== null && typeof compSet === 'object'
+        ? (compSet as Record<string, unknown>).comp
+        : undefined;
+    const compNames = Array.isArray(compList)
+      ? compList
+          .map((c) =>
+            c !== null && typeof c === 'object'
+              ? String((c as Record<string, unknown>)['@_name'] ?? '')
+              : '',
+          )
+          .filter(Boolean)
+      : undefined;
 
     const isDeckBoard = /app-generated--deck/i.test(path);
     const supportsEvents = isDeckBoard
       ? false
-      : compSetMatch
-        ? /name="VEVENT"/i.test(compSetMatch[1])
+      : compNames
+        ? compNames.some((n) => n.toUpperCase() === 'VEVENT')
         : true;
 
     calendars.push({

@@ -531,6 +531,72 @@ describe('fetchCalendars', () => {
 
     expect(cal.isReadOnly).toBe(false);
   });
+
+  it('parses the calendar list when every prefix is renamed', async () => {
+    const xml = `<?xml version="1.0"?>
+<x:multistatus xmlns:x="DAV:" xmlns:z="http://calendarserver.org/ns/" xmlns:y="urn:ietf:params:xml:ns:caldav" xmlns:w="http://apple.com/ns/ical/">
+  <x:response>
+    <x:href>/remote.php/dav/calendars/john/renamed/</x:href>
+    <x:propstat>
+      <x:prop>
+        <x:resourcetype><x:collection/><y:calendar/></x:resourcetype>
+        <x:displayname>Renamed</x:displayname>
+        <z:getctag>99</z:getctag>
+        <w:calendar-order>2</w:calendar-order>
+        <y:supported-calendar-component-set><y:comp name="VEVENT"/></y:supported-calendar-component-set>
+      </x:prop>
+      <x:status>HTTP/1.1 200 OK</x:status>
+    </x:propstat>
+  </x:response>
+</x:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const [cal] = await fetchCalendars(account);
+
+    expect(cal).toMatchObject({
+      slug: 'renamed',
+      displayName: 'Renamed',
+      ctag: '99',
+      order: 2,
+      supportsEvents: true,
+    });
+  });
+
+  it('detects a subscribed calendar structurally, not by loose substring', async () => {
+    const xml = `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cs="http://calendarserver.org/ns/" xmlns:c="urn:ietf:params:xml:ns:caldav">
+  <d:response>
+    <d:href>/remote.php/dav/calendars/john/holidays/</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:resourcetype><cs:subscribed-calendar/></d:resourcetype>
+        <d:displayname>Holidays</d:displayname>
+        <cs:getctag>5</cs:getctag>
+        <cs:source><d:href>https://feed.example.com/holidays.ics</d:href></cs:source>
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+</d:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const [cal] = await fetchCalendars(account);
+
+    expect(cal.isSubscribed).toBe(true);
+    expect(cal.sourceUrl).toBe('https://feed.example.com/holidays.ics');
+  });
+
+  it('keeps a normal calendar whose display name merely contains "subscribed" or "trash"', async () => {
+    mockFetch.mockResolvedValue({
+      status: 207,
+      text: async () => propfind('My subscribed trash talk'),
+    });
+
+    const calendars = await fetchCalendars(account);
+
+    expect(calendars).toHaveLength(1);
+    expect(calendars[0].isSubscribed).toBe(false);
+  });
 });
 
 describe('validateCredentials davUserId discovery', () => {

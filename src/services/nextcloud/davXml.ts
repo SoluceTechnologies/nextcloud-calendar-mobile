@@ -156,9 +156,18 @@ export function textProp(props: Record<string, unknown>, localName: string): str
   return decoded || undefined;
 }
 
-/** Entity-decoded href nested inside a property (`owner-principal`, `source`, ...). */
+/**
+ * Entity-decoded href nested inside a property (`owner-principal`, `source`, ...).
+ * Some servers serialize these as bare text rather than a nested href element —
+ * both forms are accepted.
+ */
 export function hrefProp(props: Record<string, unknown>, localName: string): string | undefined {
-  const container = asRecord(props[localName]);
+  const value = props[localName];
+  if (typeof value === 'string') {
+    const decoded = decodeXmlEntities(value).trim();
+    return decoded || undefined;
+  }
+  const container = asRecord(value);
   const hrefs = container?.href;
   if (!Array.isArray(hrefs)) return undefined;
   const first = hrefs.find((h): h is string => typeof h === 'string' && !!h.trim());
