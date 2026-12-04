@@ -12,6 +12,15 @@ const IMPORT_META = { calendarId: 'import', accountId: 'import', color: '#1976d2
 export class IcsImportError extends Error {}
 
 export async function readIcsUri(uri: string): Promise<string> {
+  const isContentUri = uri.startsWith('content://');
+  const isFileUri = uri.startsWith('file://');
+  if (!isContentUri && !isFileUri) {
+    throw new IcsImportError('Unsupported import URI scheme');
+  }
+  if (isFileUri && !/\.ics(\?|#|$)/i.test(uri)) {
+    throw new IcsImportError('Only .ics files can be imported');
+  }
+
   const cacheFile = `${FileSystem.cacheDirectory ?? ''}ics_import_${Date.now()}.ics`;
   if (!FileSystem.cacheDirectory) {
     throw new IcsImportError('No cache directory available');
