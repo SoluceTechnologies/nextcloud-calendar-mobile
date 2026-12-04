@@ -224,6 +224,28 @@ describe('readIcsUri — hostile size surface', () => {
     expect(readAsStringAsync).not.toHaveBeenCalled();
   });
 
+  it('rejects an oversized content:// share BEFORE copying it to cache', async () => {
+    // disk exhaustion vector: the size check on the content resolver metadata
+    // must run before copyAsync writes anything
+    getInfoAsync.mockResolvedValue({ exists: true, size: MAX + 1 });
+
+    await expect(readIcsUri('content://evil/huge.ics')).rejects.toMatchObject({ code: 'tooLarge' });
+    expect(copyAsync).not.toHaveBeenCalled();
+    expect(readAsStringAsync).not.toHaveBeenCalled();
+  });
+
+  it('rejects via cache-copy metadata when the content resolver hides the size', async () => {
+    getInfoAsync.mockImplementation((target: string) =>
+      target.startsWith('file:///cache/')
+        ? Promise.resolve({ exists: true, size: MAX + 1 })
+        : Promise.reject(new Error('no metadata')),
+    );
+    copyAsync.mockResolvedValue(undefined);
+
+    await expect(readIcsUri('content://evil/huge.ics')).rejects.toMatchObject({ code: 'tooLarge' });
+    expect(readAsStringAsync).not.toHaveBeenCalled();
+  });
+
   it('still enforces the cap through the bounded read when metadata is missing', async () => {
     // a filesystem that cannot report sizes must not be a bypass: the read
     // itself is bounded and the oversized truncated content is rejected

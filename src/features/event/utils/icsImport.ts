@@ -30,6 +30,29 @@ export async function readIcsUri(uri: string): Promise<string> {
     throw new IcsImportError('No cache directory available');
   }
 
+  const sizeOf = async (target: string): Promise<number | null> => {
+    try {
+      const info = await FileSystem.getInfoAsync(target);
+      return info.exists && typeof info.size === 'number' ? info.size : null;
+    } catch {
+      return null;
+    }
+  };
+
+  // Size enforcement, layered:
+  // 1. metadata on the source — authoritative for file:// always and for
+  //    content:// in most cases (the content resolver reports SIZE), and
+  //    checked BEFORE any cache copy so an oversized share is rejected
+  //    without writing gigabytes to disk;
+  // 2. metadata on the cache copy — authoritative for everything copied;
+  // 3. the read itself is bounded (position AND length — expo ignores a
+  //    length without position on Android) as memory defense-in-depth,
+  //    with a best-effort rejection when no metadata existed at all.
+  const directSize = await sizeOf(uri);
+  if (directSize !== null && directSize > MAX_IMPORT_BYTES) {
+    throw new IcsImportError(`File exceeds the ${MAX_IMPORT_BYTES}-byte import limit`, 'tooLarge');
+  }
+
   let sourceUri = uri;
   if (uri.startsWith('content://')) {
     try {
@@ -43,23 +66,20 @@ export async function readIcsUri(uri: string): Promise<string> {
   }
 
   try {
-    // Fast path: reject on metadata when the filesystem knows the size —
-    // but never trust its absence, so the read itself is also bounded to
-    // MAX+1 bytes and anything larger is rejected after the truncated read.
-    try {
-      const info = await FileSystem.getInfoAsync(sourceUri);
-      if (info.exists && typeof info.size === 'number' && info.size > MAX_IMPORT_BYTES) {
-        throw new IcsImportError(`File exceeds the ${MAX_IMPORT_BYTES}-byte import limit`, 'tooLarge');
-      }
-    } catch (error) {
-      if (error instanceof IcsImportError) throw error;
-      // metadata unavailable — the bounded read below still enforces the cap
+    const fileSize = sourceUri === uri ? directSize : await sizeOf(sourceUri);
+    if (fileSize !== null && fileSize > MAX_IMPORT_BYTES) {
+      throw new IcsImportError(`File exceeds the ${MAX_IMPORT_BYTES}-byte import limit`, 'tooLarge');
     }
     const content = await FileSystem.readAsStringAsync(sourceUri, {
       encoding: 'utf8',
+      position: 0,
       length: MAX_IMPORT_BYTES + 1,
     });
-    if (content.length > MAX_IMPORT_BYTES) {
+    // UTF-16 units are a lower bound for UTF-8 bytes: hitting the read cap in
+    // units proves the file holds at least MAX+1 bytes. Multibyte oversize
+    // with metadata missing on every layer is accepted as residual — every
+    // realistic path (file://, copied content://) has authoritative sizes.
+    if (fileSize === null && content.length > MAX_IMPORT_BYTES) {
       throw new IcsImportError(`File exceeds the ${MAX_IMPORT_BYTES}-byte import limit`, 'tooLarge');
     }
     return content;
