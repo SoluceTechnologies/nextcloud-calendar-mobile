@@ -6,11 +6,15 @@ import { deleteAccount } from '@/services/nextcloud/auth';
 import { refreshAccounts } from '@/hooks/useAccounts';
 import { setCachedContacts, getCachedContacts } from '@/services/nextcloud/contactCache';
 import { storage } from '@/storage';
+import { writeAgendaTimeline, readAgendaSnapshot } from '@/features/widget/storage/widgetStore';
+import { scheduleEventAlerts } from '@/features/notifications/scheduleAlerts';
+import { useAccountStore } from '@/stores/accountStore';
 
 jest.mock('@/database/DatabaseProvider', () => ({ ClearDatabaseForAccount: jest.fn() }));
 jest.mock('@/services/nextcloud/auth', () => ({ deleteAccount: jest.fn(), saveAccount: jest.fn() }));
 jest.mock('@/services/nextcloud/caldav', () => ({ validateCredentials: jest.fn() }));
 jest.mock('@/hooks/useAccounts', () => ({ refreshAccounts: jest.fn(async () => []) }));
+jest.mock('@/features/notifications/scheduleAlerts', () => ({ scheduleEventAlerts: jest.fn(async () => undefined) }));
 
 const clearDb = ClearDatabaseForAccount as jest.MockedFunction<typeof ClearDatabaseForAccount>;
 const dropCredentials = deleteAccount as jest.MockedFunction<typeof deleteAccount>;
@@ -37,6 +41,36 @@ describe('useDeleteAccount', () => {
     expect(clearDb).toHaveBeenCalledWith('acc1');
     expect(getCachedContacts('acc1')).toBeNull();
     expect(storage.getString('avatar:acc1')).toBeUndefined();
+  });
+
+  it('clears widget snapshots when the deleted account was the active one', async () => {
+    writeAgendaTimeline([{ atIso: new Date().toISOString(), snapshot: { entries: [] } } as never]);
+    expect(readAgendaSnapshot()).not.toBeNull();
+    useAccountStore.setState({ activeAccountId: 'acc1' });
+
+    const { result } = renderHook(() => useDeleteAccount());
+    await act(async () => { await result.current.mutateAsync('acc1'); });
+
+    expect(readAgendaSnapshot()).toBeNull();
+    useAccountStore.setState({ activeAccountId: null });
+  });
+
+  it('keeps widget snapshots when deleting a non-active account', async () => {
+    writeAgendaTimeline([{ atIso: new Date().toISOString(), snapshot: { entries: [] } } as never]);
+    useAccountStore.setState({ activeAccountId: 'other-acc' });
+
+    const { result } = renderHook(() => useDeleteAccount());
+    await act(async () => { await result.current.mutateAsync('acc1'); });
+
+    expect(readAgendaSnapshot()).not.toBeNull();
+    useAccountStore.setState({ activeAccountId: null });
+  });
+
+  it('reschedules event alerts after deletion so orphan notifications cannot fire', async () => {
+    const { result } = renderHook(() => useDeleteAccount());
+    await act(async () => { await result.current.mutateAsync('acc1'); });
+
+    expect(scheduleEventAlerts as jest.Mock).toHaveBeenCalled();
   });
 
   it('keeps the account when the purge fails, so the rows stay reachable for a retry', async () => {

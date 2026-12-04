@@ -45,6 +45,13 @@ function readMonthCache(now: Date): MonthWidgetCache {
   return { baseMonth: baseMonth(now), snapshots: {} };
 }
 
+export function clearWidgetSnapshots(): void {
+  store().remove(AGENDA_KEY);
+  store().remove(LIVE_KEY);
+  store().remove(MONTH_KEY);
+  store().remove(MONTH_CACHE_KEY);
+}
+
 export function writeAgendaTimeline(entries: AgendaTimelineEntry[]): void {
   store().set(AGENDA_KEY, JSON.stringify(entries));
 }
