@@ -148,7 +148,14 @@ export default function EventDetailScreen() {
           {
             text: t('event.delete'), style: 'destructive',
             onPress: async () => {
-              await deleteMutation.mutateAsync({ event, scope });
+              try {
+                await deleteMutation.mutateAsync({ event, scope });
+              } catch {
+                // Rollback + alert already happened inside the mutation:
+                // stay on the event screen rather than navigating away
+                // as if the delete had succeeded.
+                return;
+              }
               goBackOrHome(router);
             },
           },

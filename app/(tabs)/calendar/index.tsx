@@ -132,7 +132,10 @@ export default function CalendarScreen() {
           input: { ...eventToInput(event, activeAccount), dtstart: nextStart, dtend: nextEnd },
           scope,
           datesOnly: true,
-        });
+          // The mutation alerts and rolls back on failure — the rethrown
+          // error is informational for callers that navigate; drag-move has
+          // nothing further to do.
+        }).catch(() => undefined);
       };
       const decision = decideMoveEventScope(event);
       if (decision.kind === 'prompt') {

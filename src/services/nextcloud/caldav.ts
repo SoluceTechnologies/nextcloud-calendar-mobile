@@ -419,12 +419,34 @@ export async function fetchEventsForCalendars(
   };
 }
 
+/**
+ * ETags observed on event resources, keyed by href. Recorded on every GET and
+ * after every successful PUT, they let updateEvent send If-Match preconditions
+ * so a concurrent external edit fails visibly (412) instead of silently
+ * overwriting or being overwritten. Module-private: the mechanism is
+ * transparent to callers, and every edit flow re-reads the resource first,
+ * which keeps the recorded etag fresh by construction.
+ */
+const eventEtags = new Map<string, string>();
+
+/** Test hook: read the recorded etag for a resource. */
+export function recordedEventEtag(href: string): string | undefined {
+  return eventEtags.get(href);
+}
+
+/** Test hook: clear all recorded etags. */
+export function clearRecordedEventEtags(): void {
+  eventEtags.clear();
+}
+
 export async function fetchEventIcs(account: Account, href: string): Promise<string> {
   const res = await davFetch(href, account, {
     method: 'GET',
     headers: { Accept: 'text/calendar' },
   });
   if (!res.ok) throw new Error(`fetchEventIcs HTTP ${res.status}`);
+  const etag = res.headers.get('etag');
+  if (etag) eventEtags.set(href, etag);
   return res.text();
 }
 
@@ -456,9 +478,13 @@ export async function updateEvent(
   href: string,
   ics: string
 ): Promise<void> {
+  const etag = eventEtags.get(href);
   const res = await davFetch(href, account, {
     method: 'PUT',
-    headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
+    headers: {
+      'Content-Type': 'text/calendar; charset=utf-8',
+      ...(etag ? { 'If-Match': etag } : {}),
+    },
     body: ics,
   });
   if (!res.ok) {
@@ -466,6 +492,9 @@ export async function updateEvent(
     console.error('[updateEvent] error body:', body.slice(0, 300));
     throw httpErrorFrom(res, 'updateEvent');
   }
+  const newEtag = res.headers.get('etag');
+  if (newEtag) eventEtags.set(href, newEtag);
+  else eventEtags.delete(href);
 }
 
 export async function moveEvent(
