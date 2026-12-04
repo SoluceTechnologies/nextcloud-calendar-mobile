@@ -50,7 +50,7 @@ function makeRow(href: string, start?: number, end?: number) {
     calendarId: calendar.id,
     start: s,
     end: e,
-    prepareMarkAsDeleted: jest.fn(() => ({ _op: 'del', href })),
+    prepareDestroyPermanently: jest.fn(() => ({ _op: 'del', href })),
     prepareUpdate: jest.fn(() => ({ _op: 'upd', href })),
   };
 }
@@ -95,7 +95,7 @@ function fullRow(ev: CalendarEvent) {
     recurrenceId: undefined,
     alarms: undefined,
     isTask: false,
-    prepareMarkAsDeleted: jest.fn(() => ({ _op: 'del', uid: ev.uid })),
+    prepareDestroyPermanently: jest.fn(() => ({ _op: 'del', uid: ev.uid })),
     prepareUpdate: jest.fn(() => ({ _op: 'upd', uid: ev.uid })),
   };
 }
@@ -149,7 +149,7 @@ describe('syncCalendarDelta — non-destructive guards', () => {
     await expect(syncCalendarDelta(account, calendar)).rejects.toThrow(/fetchEvents/);
 
     expect(batch).not.toHaveBeenCalled();
-    existing.forEach((r) => expect(r.prepareMarkAsDeleted).not.toHaveBeenCalled());
+    existing.forEach((r) => expect(r.prepareDestroyPermanently).not.toHaveBeenCalled());
   });
 
   it('bounds the first sync to the expansion window instead of multigetting history', async () => {
@@ -193,7 +193,7 @@ describe('syncCalendarDelta — non-destructive guards', () => {
     await expect(syncCalendarDelta(account, calendar)).rejects.toThrow(/multiget/);
 
     expect(batch).not.toHaveBeenCalled();
-    [h1, h2, h3].forEach((r) => expect(r.prepareMarkAsDeleted).not.toHaveBeenCalled());
+    [h1, h2, h3].forEach((r) => expect(r.prepareDestroyPermanently).not.toHaveBeenCalled());
     expect(prepareCreate).not.toHaveBeenCalled();
   });
 
@@ -206,7 +206,7 @@ describe('syncCalendarDelta — non-destructive guards', () => {
 
     await syncCalendarDelta(account, calendar);
 
-    expect(existing[0].prepareMarkAsDeleted).toHaveBeenCalled();
+    expect(existing[0].prepareDestroyPermanently).toHaveBeenCalled();
     expect(batch).toHaveBeenCalled();
   });
 
@@ -224,8 +224,8 @@ describe('syncCalendarDelta — non-destructive guards', () => {
 
     await syncCalendarDelta(account, calendar);
 
-    expect(staleIn.prepareMarkAsDeleted).toHaveBeenCalled();
-    expect(staleOut.prepareMarkAsDeleted).not.toHaveBeenCalled();
+    expect(staleIn.prepareDestroyPermanently).toHaveBeenCalled();
+    expect(staleOut.prepareDestroyPermanently).not.toHaveBeenCalled();
     expect(batch).toHaveBeenCalled();
   });
 
@@ -240,8 +240,8 @@ describe('syncCalendarDelta — non-destructive guards', () => {
 
     await syncCalendarDelta(account, calendar);
 
-    expect(h1old.prepareMarkAsDeleted).toHaveBeenCalled();
-    expect(h3stale.prepareMarkAsDeleted).toHaveBeenCalled();
+    expect(h1old.prepareDestroyPermanently).toHaveBeenCalled();
+    expect(h3stale.prepareDestroyPermanently).toHaveBeenCalled();
     expect(prepareCreate).toHaveBeenCalledTimes(2);
     expect(row.prepareUpdate).toHaveBeenCalled();
     expect(batch).toHaveBeenCalled();
@@ -259,9 +259,9 @@ describe('syncCalendarDelta — non-destructive guards', () => {
     await syncCalendarDelta(account, calendar);
 
     expect(h1old.prepareUpdate).toHaveBeenCalled();
-    expect(h1old.prepareMarkAsDeleted).not.toHaveBeenCalled();
-    expect(h2gone.prepareMarkAsDeleted).toHaveBeenCalled();
-    expect(h9other.prepareMarkAsDeleted).not.toHaveBeenCalled();
+    expect(h1old.prepareDestroyPermanently).not.toHaveBeenCalled();
+    expect(h2gone.prepareDestroyPermanently).toHaveBeenCalled();
+    expect(h9other.prepareDestroyPermanently).not.toHaveBeenCalled();
     expect(prepareCreate).not.toHaveBeenCalled();
   });
 
@@ -289,8 +289,8 @@ describe('syncCalendarDelta — non-destructive guards', () => {
 
     await syncCalendarDelta(account, calendar);
 
-    expect(h1.prepareMarkAsDeleted).toHaveBeenCalled();
-    expect(h9.prepareMarkAsDeleted).not.toHaveBeenCalled();
+    expect(h1.prepareDestroyPermanently).toHaveBeenCalled();
+    expect(h9.prepareDestroyPermanently).not.toHaveBeenCalled();
     expect(batch).toHaveBeenCalled();
   });
 
@@ -307,7 +307,7 @@ describe('syncCalendarDelta — non-destructive guards', () => {
 
     await syncCalendarDelta(account, calendar);
 
-    expect(h1.prepareMarkAsDeleted).not.toHaveBeenCalled();
+    expect(h1.prepareDestroyPermanently).not.toHaveBeenCalled();
     expect(prepareCreate).toHaveBeenCalledTimes(1);
     expect(batch).toHaveBeenCalled();
     expect(row.prepareUpdate).toHaveBeenCalled();
@@ -326,7 +326,7 @@ describe('syncCalendarDelta — non-destructive guards', () => {
 
     await syncCalendarDelta(account, calendar);
 
-    expect(orphan.prepareMarkAsDeleted).not.toHaveBeenCalled();
+    expect(orphan.prepareDestroyPermanently).not.toHaveBeenCalled();
     expect(prepareCreate).toHaveBeenCalledTimes(1);
     expect(batch).toHaveBeenCalled();
     expect(row.prepareUpdate).toHaveBeenCalled();
@@ -344,7 +344,7 @@ describe('syncCalendarDelta — in-place diff', () => {
 
     await syncCalendarDelta(account, calendar);
 
-    expect(row.prepareMarkAsDeleted).not.toHaveBeenCalled();
+    expect(row.prepareDestroyPermanently).not.toHaveBeenCalled();
     expect(row.prepareUpdate).not.toHaveBeenCalled();
     expect(prepareCreate).not.toHaveBeenCalled();
     // Only the sync-token bookkeeping op is batched — no event write at all.
@@ -363,7 +363,7 @@ describe('syncCalendarDelta — in-place diff', () => {
     await syncCalendarDelta(account, calendar);
 
     expect(row.prepareUpdate).toHaveBeenCalledTimes(1);
-    expect(row.prepareMarkAsDeleted).not.toHaveBeenCalled();
+    expect(row.prepareDestroyPermanently).not.toHaveBeenCalled();
     expect(prepareCreate).not.toHaveBeenCalled();
   });
 
@@ -381,9 +381,9 @@ describe('syncCalendarDelta — in-place diff', () => {
 
     await syncCalendarDelta(account, calendar);
 
-    expect(masterRow.prepareMarkAsDeleted).not.toHaveBeenCalled();
+    expect(masterRow.prepareDestroyPermanently).not.toHaveBeenCalled();
     expect(masterRow.prepareUpdate).not.toHaveBeenCalled();
-    expect(occ2Row.prepareMarkAsDeleted).toHaveBeenCalled();
+    expect(occ2Row.prepareDestroyPermanently).toHaveBeenCalled();
     expect(prepareCreate).toHaveBeenCalledTimes(1);
   });
 
@@ -398,8 +398,8 @@ describe('syncCalendarDelta — in-place diff', () => {
 
     await syncCalendarDelta(account, calendar);
 
-    expect(first.prepareMarkAsDeleted).not.toHaveBeenCalled();
-    expect(dupe.prepareMarkAsDeleted).toHaveBeenCalled();
+    expect(first.prepareDestroyPermanently).not.toHaveBeenCalled();
+    expect(dupe.prepareDestroyPermanently).toHaveBeenCalled();
     expect(prepareCreate).not.toHaveBeenCalled();
   });
 
@@ -428,7 +428,7 @@ describe('syncEvents — pending local writes win over remote pulls', () => {
       accountId: account.id,
       calendarId: calendar.id,
       summary: 'old',
-      prepareMarkAsDeleted: jest.fn(() => ({ _op: 'del', uid })),
+      prepareDestroyPermanently: jest.fn(() => ({ _op: 'del', uid })),
       prepareUpdate: jest.fn(() => ({ _op: 'upd', uid })),
     };
   }
@@ -474,8 +474,8 @@ describe('syncEvents — pending local writes win over remote pulls', () => {
     await syncEvents(account, [calendar], start, end);
 
     expect(edited.prepareUpdate).not.toHaveBeenCalled();
-    expect(edited.prepareMarkAsDeleted).not.toHaveBeenCalled();
-    expect(dropped.prepareMarkAsDeleted).toHaveBeenCalled();
+    expect(edited.prepareDestroyPermanently).not.toHaveBeenCalled();
+    expect(dropped.prepareDestroyPermanently).toHaveBeenCalled();
     expect(batch).toHaveBeenCalled();
   });
 
@@ -493,7 +493,7 @@ describe('syncEvents — pending local writes win over remote pulls', () => {
     await syncEvents(account, [calendar], start, end);
 
     expect(row.prepareUpdate).not.toHaveBeenCalled();
-    expect(row.prepareMarkAsDeleted).not.toHaveBeenCalled();
+    expect(row.prepareDestroyPermanently).not.toHaveBeenCalled();
     expect(batch).not.toHaveBeenCalled();
   });
 
@@ -517,7 +517,7 @@ describe('syncEvents — pending local writes win over remote pulls', () => {
 
     await syncEvents(account, [calendar], start, end);
 
-    expect(stale.prepareMarkAsDeleted).toHaveBeenCalled();
+    expect(stale.prepareDestroyPermanently).toHaveBeenCalled();
     expect(batch).toHaveBeenCalled();
   });
 
@@ -554,7 +554,7 @@ describe('syncEvents — one failing calendar must not wipe the others', () => {
       accountId: account.id,
       calendarId: cal.id,
       summary: 'old',
-      prepareMarkAsDeleted: jest.fn(() => ({ _op: 'del', uid })),
+      prepareDestroyPermanently: jest.fn(() => ({ _op: 'del', uid })),
       prepareUpdate: jest.fn(() => ({ _op: 'upd', uid })),
     };
   }
@@ -586,7 +586,7 @@ describe('syncEvents — one failing calendar must not wipe the others', () => {
 
     await syncEvents(account, [calendar, other], start, end);
 
-    expect(kept.prepareMarkAsDeleted).not.toHaveBeenCalled();
+    expect(kept.prepareDestroyPermanently).not.toHaveBeenCalled();
   });
 
   it('still removes a stale row of a calendar that answered', async () => {
@@ -602,8 +602,8 @@ describe('syncEvents — one failing calendar must not wipe the others', () => {
 
     await syncEvents(account, [calendar, other], start, end);
 
-    expect(stale.prepareMarkAsDeleted).toHaveBeenCalled();
-    expect(kept.prepareMarkAsDeleted).not.toHaveBeenCalled();
+    expect(stale.prepareDestroyPermanently).toHaveBeenCalled();
+    expect(kept.prepareDestroyPermanently).not.toHaveBeenCalled();
   });
 
   it('removes rows orphaned by a calendar that no longer exists', async () => {
@@ -618,7 +618,7 @@ describe('syncEvents — one failing calendar must not wipe the others', () => {
 
     await syncEvents(account, [calendar], start, end);
 
-    expect(orphan.prepareMarkAsDeleted).toHaveBeenCalled();
+    expect(orphan.prepareDestroyPermanently).toHaveBeenCalled();
   });
 
   it('throws and touches nothing when every calendar fetch failed', async () => {
@@ -634,7 +634,7 @@ describe('syncEvents — one failing calendar must not wipe the others', () => {
     await expect(syncEvents(account, [calendar, other], start, end)).rejects.toThrow(
       '2/2 calendar fetch(es) failed',
     );
-    expect(kept.prepareMarkAsDeleted).not.toHaveBeenCalled();
+    expect(kept.prepareDestroyPermanently).not.toHaveBeenCalled();
     expect(batch).not.toHaveBeenCalled();
   });
 
@@ -646,7 +646,7 @@ describe('syncEvents — one failing calendar must not wipe the others', () => {
     await syncEvents(account, [], start, end);
 
     expect(mockFetchForCalendars).not.toHaveBeenCalled();
-    expect(kept.prepareMarkAsDeleted).not.toHaveBeenCalled();
+    expect(kept.prepareDestroyPermanently).not.toHaveBeenCalled();
     expect(batch).not.toHaveBeenCalled();
   });
 });
@@ -683,7 +683,7 @@ describe('syncEvents — an all-day event on the window edge must not be re-crea
       color: '#fff',
       attendees: '[]',
       isTask: false,
-      prepareMarkAsDeleted: jest.fn(() => ({ _op: 'del' })),
+      prepareDestroyPermanently: jest.fn(() => ({ _op: 'del' })),
       prepareUpdate: jest.fn(() => ({ _op: 'upd' })),
     };
   }
@@ -713,7 +713,7 @@ describe('syncEvents — an all-day event on the window edge must not be re-crea
     await syncEvents(account, [calendar], start, end);
 
     expect(prepareCreate).not.toHaveBeenCalled();
-    expect(row.prepareMarkAsDeleted).not.toHaveBeenCalled();
+    expect(row.prepareDestroyPermanently).not.toHaveBeenCalled();
     expect(batch).not.toHaveBeenCalled();
   });
 
@@ -727,8 +727,8 @@ describe('syncEvents — an all-day event on the window edge must not be re-crea
     await syncEvents(account, [calendar], start, end);
 
     expect(prepareCreate).not.toHaveBeenCalled();
-    expect(kept.prepareMarkAsDeleted).not.toHaveBeenCalled();
-    expect(dupe.prepareMarkAsDeleted).toHaveBeenCalled();
+    expect(kept.prepareDestroyPermanently).not.toHaveBeenCalled();
+    expect(dupe.prepareDestroyPermanently).toHaveBeenCalled();
   });
 
   it('never deletes a uid-matched row that lies outside the synced window', async () => {
@@ -739,6 +739,6 @@ describe('syncEvents — an all-day event on the window edge must not be re-crea
 
     await syncEvents(account, [calendar], start, end);
 
-    expect(outside.prepareMarkAsDeleted).not.toHaveBeenCalled();
+    expect(outside.prepareDestroyPermanently).not.toHaveBeenCalled();
   });
 });

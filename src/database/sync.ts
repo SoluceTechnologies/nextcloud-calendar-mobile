@@ -185,7 +185,7 @@ async function syncCalendarsUncoordinated(account: Account): Promise<CalendarMet
         }
 
         const removed = existing.filter((r) => !seen.has(r.remoteId));
-        for (const r of removed) ops.push(r.prepareMarkAsDeleted());
+        for (const r of removed) ops.push(r.prepareDestroyPermanently());
 
         if (removed.length > 0) {
             const orphans = await events
@@ -194,7 +194,7 @@ async function syncCalendarsUncoordinated(account: Account): Promise<CalendarMet
                     Q.where('calendar_id', Q.oneOf(removed.map((r) => r.remoteId))),
                 )
                 .fetch();
-            for (const ev of orphans) ops.push(ev.prepareMarkAsDeleted());
+            for (const ev of orphans) ops.push(ev.prepareDestroyPermanently());
         }
 
         if (ops.length > 0) await db.batch(ops);
@@ -285,7 +285,7 @@ export async function syncEvents(
             const k = rowKey(r);
             const kept = byKey.get(k);
             if (!kept) byKey.set(k, r);
-            else if (kept.id !== r.id) ops.push(r.prepareMarkAsDeleted());
+            else if (kept.id !== r.id) ops.push(r.prepareDestroyPermanently());
         }
 
         const seen = new Set<string>();
@@ -310,7 +310,7 @@ export async function syncEvents(
                 if (!inWindow.has(r.id)) continue;
                 if (pending.has(k)) continue;
                 if (syncedIds.has(r.calendarId) || !knownIds.has(r.calendarId)) {
-                    ops.push(r.prepareMarkAsDeleted());
+                    ops.push(r.prepareDestroyPermanently());
                 }
             }
         }
@@ -535,7 +535,7 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
             for (const r of existing) {
                 if (pending.has(rowKey(r))) continue;
                 if (r.start < endMs && r.end > startMs) {
-                    ops.push(r.prepareMarkAsDeleted());
+                    ops.push(r.prepareDestroyPermanently());
                 }
             }
             for (const ev of fetched) {
@@ -575,13 +575,13 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
         for (const r of existing) {
             if (pending.has(rowKey(r))) continue;
             if (deletedSet.has(r.href)) {
-                ops.push(r.prepareMarkAsDeleted());
+                ops.push(r.prepareDestroyPermanently());
                 continue;
             }
             const k = rowKey(r);
             const remote = remoteByKey.get(k);
             if (!remote || claimedKeys.has(k)) {
-                ops.push(r.prepareMarkAsDeleted());
+                ops.push(r.prepareDestroyPermanently());
                 continue;
             }
             claimedKeys.add(k);
