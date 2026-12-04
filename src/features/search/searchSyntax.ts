@@ -1,4 +1,4 @@
-import type { FilterKey, Resolve, Resolved, SearchModel, Segment, Token } from './searchModel';
+import type { FilterKey, Resolve, Resolved, SearchModel, Segment, Token } from './searchTypes';
 
 export const FILTER_KEYS: readonly FilterKey[] = ['calendar', 'attendee', 'date', 'title', 'location', 'description'];
 

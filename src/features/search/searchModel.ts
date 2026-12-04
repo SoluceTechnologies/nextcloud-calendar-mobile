@@ -9,12 +9,11 @@ import {
   unquote,
 } from './searchSyntax';
 
-export type FilterKey = 'calendar' | 'attendee' | 'date' | 'title' | 'location' | 'description';
-export type Token = { id: string; key: FilterKey; value: string; label: string; color?: string };
-export type Segment = { kind: 'token'; token: Token } | { kind: 'text'; text: string };
-export type SearchModel = { segments: Segment[]; input: string; pending: FilterKey | null; selectedId: string | null };
-export type Resolved = { value: string; label: string; color?: string };
-export type Resolve = (key: FilterKey, raw: string) => Resolved | null;
+// The shared types live in ./searchTypes (extracted to break the
+// searchModel↔searchSyntax cycle); re-exported here so existing importers
+// keep working unchanged.
+export type { FilterKey, Token, Segment, SearchModel, Resolved, Resolve } from './searchTypes';
+import type { FilterKey, Resolved, Resolve, SearchModel, Token } from './searchTypes';
 
 export type SearchAction =
   | { type: 'input'; text: string }
