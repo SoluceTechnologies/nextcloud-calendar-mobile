@@ -421,7 +421,9 @@
     "validFrom": "Válido desde",
     "validTo": "Válido até",
     "trust": "Confiar e ligar",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "copyFingerprint": "Copiar impressão digital",
+    "copied": "Copiada"
   },
   "cleartext": {
     "title": "Ligação não encriptada",

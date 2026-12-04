@@ -421,7 +421,9 @@
     "validFrom": "Valid from",
     "validTo": "Valid until",
     "trust": "Trust & connect",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "copyFingerprint": "Copy fingerprint",
+    "copied": "Copied"
   },
   "cleartext": {
     "title": "Unencrypted connection",

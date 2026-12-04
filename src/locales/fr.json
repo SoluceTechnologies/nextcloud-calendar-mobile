@@ -421,7 +421,9 @@
     "validFrom": "Valide à partir du",
     "validTo": "Valide jusqu'au",
     "trust": "Approuver et se connecter",
-    "cancel": "Annuler"
+    "cancel": "Annuler",
+    "copyFingerprint": "Copier l'empreinte",
+    "copied": "Copiée"
   },
   "cleartext": {
     "title": "Connexion non chiffrée",

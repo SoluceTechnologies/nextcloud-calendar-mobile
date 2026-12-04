@@ -421,7 +421,9 @@
     "validFrom": "Valido dal",
     "validTo": "Valido fino al",
     "trust": "Autorizza e connetti",
-    "cancel": "Annulla"
+    "cancel": "Annulla",
+    "copyFingerprint": "Copia impronta",
+    "copied": "Copiata"
   },
   "cleartext": {
     "title": "Connessione non cifrata",

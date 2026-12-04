@@ -421,7 +421,9 @@
     "validFrom": "Geldig vanaf",
     "validTo": "Geldig tot",
     "trust": "Vertrouwen en verbinden",
-    "cancel": "Annuleren"
+    "cancel": "Annuleren",
+    "copyFingerprint": "Vingerafdruk kopiëren",
+    "copied": "Gekopieerd"
   },
   "cleartext": {
     "title": "Onversleutelde verbinding",

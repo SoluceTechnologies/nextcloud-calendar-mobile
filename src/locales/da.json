@@ -421,7 +421,9 @@
     "validFrom": "Gyldigt fra",
     "validTo": "Gyldigt til",
     "trust": "Stol på og forbind",
-    "cancel": "Annuller"
+    "cancel": "Annuller",
+    "copyFingerprint": "Kopiér fingeraftryk",
+    "copied": "Kopieret"
   },
   "cleartext": {
     "title": "Ukrypteret forbindelse",
