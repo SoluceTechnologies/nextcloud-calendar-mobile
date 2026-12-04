@@ -237,7 +237,7 @@ export async function fetchCalendars(account: Account): Promise<CalendarMeta[]> 
       /<\w+:supported-calendar-component-set[^>]*>([\s\S]*?)<\/\w+:supported-calendar-component-set>/,
     );
 
-    const isDeckBoard = /app-generated--deck/i.test(path);
+    const isDeckBoard = /\/app-generated--deck--board-[^/]+\/?$/.test(path);
     const supportsEvents = isDeckBoard
       ? false
       : compSetMatch
@@ -390,9 +390,13 @@ export async function fetchEvents(
     // Honor supported-calendar-component-set: a calendar advertising only
     // VEVENT (most of them) should not pay for a doomed VTODO REPORT, and a
     // VTODO-only surface (Deck boards) should not pay for the VEVENT one.
-    // Absent metadata (older rows, terse servers) keeps the legacy behavior.
+    // Absent metadata (older rows, terse servers) keeps the legacy behavior —
+    // and so does contradictory metadata (both explicitly false): never skip
+    // a REPORT unless the other component is explicitly allowed.
+    const skipVevents = calendar.supportsEvents === false && calendar.supportsTasks !== false;
+    const skipVtodos = calendar.supportsTasks === false && calendar.supportsEvents !== false;
     const [vevents, vtodos] = await Promise.all([
-        calendar.supportsEvents === false
+        skipVevents
             ? []
             : reportCalendarObjects(
                   account,
@@ -403,9 +407,12 @@ export async function fetchEvents(
                   true,
                   calendar.slug !== BIRTHDAY_CALENDAR_SLUG,
               ),
-        calendar.supportsTasks === false
+        skipVtodos
             ? []
-            : reportCalendarObjects(account, calendar, 'VTODO', start, end, false),
+            : // When VTODO is the only REPORT fired, it becomes required:
+              // treating its failure as an empty result would erase the
+              // cached tasks of a task-only calendar on the next range sync.
+              reportCalendarObjects(account, calendar, 'VTODO', start, end, skipVevents),
     ]);
     return [...vevents, ...vtodos];
 }

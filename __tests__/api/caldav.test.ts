@@ -212,6 +212,50 @@ describe('fetchEvents', () => {
     expect(events.map((e) => e.uid)).toEqual(['deck-1']);
   });
 
+  it('treats a VTODO failure as fatal when it is the only REPORT fired', async () => {
+    // task-only surface (Deck board): VEVENT is skipped, so the VTODO REPORT
+    // carrying every task must not silently degrade to an empty result —
+    // the range sync would erase all cached tasks.
+    mockFetch.mockImplementation((_url: string, opts: any) => {
+      const body = opts.body as string;
+      if (body.includes('name="VTODO"')) return Promise.resolve({ status: 500, text: async () => '' });
+      return Promise.resolve({ status: 207, text: async () => multistatus('') });
+    });
+
+    await expect(
+      fetchEvents(account, { ...targetCalendar, supportsEvents: false }, range.s, range.e),
+    ).rejects.toThrow('fetchEvents HTTP 500');
+    // and the VEVENT REPORT was indeed skipped (500s are retried, hence >1 call)
+    expect(
+      mockFetch.mock.calls.every((c) => !(c[1].body as string).includes('name="VEVENT"')),
+    ).toBe(true);
+  });
+
+  it('still tolerates a VTODO failure when the VEVENT REPORT also fired', async () => {
+    const eventIcs = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:ev-1\r\nSUMMARY:Meeting\r\nDTSTART:20260815T090000Z\r\nDTEND:20260815T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR';
+    mockFetch.mockImplementation((_url: string, opts: any) => {
+      const body = opts.body as string;
+      if (body.includes('name="VTODO"')) return Promise.resolve({ status: 500, text: async () => '' });
+      return Promise.resolve({ status: 207, text: async () => multistatus(respFor(eventIcs, '/cal/ev-1.ics')) });
+    });
+
+    const events = await fetchEvents(account, targetCalendar, range.s, range.e);
+    expect(events.map((e) => e.uid)).toEqual(['ev-1']);
+  });
+
+  it('fires both REPORTs when the component metadata is contradictory (both false)', async () => {
+    const eventIcs = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:ev-1\r\nSUMMARY:Meeting\r\nDTSTART:20260815T090000Z\r\nDTEND:20260815T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR';
+    mockFetch.mockImplementation((_url: string, opts: any) => {
+      const body = opts.body as string;
+      if (body.includes('name="VTODO"')) return Promise.resolve({ status: 400, text: async () => '' });
+      return Promise.resolve({ status: 207, text: async () => multistatus(respFor(eventIcs, '/cal/ev-1.ics')) });
+    });
+
+    await fetchEvents(account, { ...targetCalendar, supportsEvents: false, supportsTasks: false }, range.s, range.e);
+
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
   it('fires both REPORTs when component support is unknown (legacy rows)', async () => {
     const eventIcs = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:ev-1\r\nSUMMARY:Meeting\r\nDTSTART:20260815T090000Z\r\nDTEND:20260815T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR';
     mockFetch.mockImplementation((_url: string, opts: any) => {
@@ -487,6 +531,31 @@ describe('fetchCalendars', () => {
 
     expect(cal.supportsEvents).toBe(true);
     expect(cal.supportsTasks).toBe(true);
+  });
+
+  it('does not misclassify calendars of a subdirectory install containing the deck marker', async () => {
+    // a Nextcloud installed under /app-generated--deck-demo/ has every href
+    // carry the marker as a *parent* segment — only the trailing calendar
+    // slug may decide the Deck classification.
+    const xml = `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cs="http://calendarserver.org/ns/" xmlns:c="urn:ietf:params:xml:ns:caldav">
+  <d:response>
+    <d:href>/app-generated--deck-demo/remote.php/dav/calendars/john/personal/</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:resourcetype><d:collection/><c:calendar/></d:resourcetype>
+        <d:displayname>Personal</d:displayname>
+        <cs:getctag>7</cs:getctag>
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+</d:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const [cal] = await fetchCalendars(account);
+
+    expect(cal.supportsEvents).toBe(true);
   });
 
   it('treats a Deck board calendar as not event-capable via its URI', async () => {
