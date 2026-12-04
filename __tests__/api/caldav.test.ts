@@ -168,10 +168,14 @@ describe('fetchEvents', () => {
 
   it('still returns VEVENTs when the VTODO query is rejected by the server', async () => {
     const eventIcs = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:ev-1\r\nSUMMARY:Meeting\r\nDTSTART:20260815T090000Z\r\nDTEND:20260815T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR';
+    const resp = `<d:response><d:href>/cal/ev-1.ics</d:href><d:propstat><d:prop><cal:calendar-data>${eventIcs}</cal:calendar-data></d:prop></d:propstat></d:response>`;
     mockFetch.mockImplementation((_url: string, opts: any) => {
       const body = opts.body as string;
       if (body.includes('name="VTODO"')) return Promise.resolve({ status: 400, text: async () => '' });
-      return Promise.resolve({ status: 207, text: async () => multistatus(respFor(eventIcs, '/cal/ev-1.ics')) });
+      return Promise.resolve({
+        status: 207,
+        text: async () => `<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">${resp}</d:multistatus>`,
+      });
     });
 
     const events = await fetchEvents(account, targetCalendar, range.s, range.e);
@@ -539,13 +543,44 @@ describe('fetchCalendars', () => {
     expect(cal.supportsTasks).toBe(false);
   });
 
-  it('assumes event support when the component set is absent', async () => {
+  it('keeps component support unknown when the component set is absent', async () => {
     mockFetch.mockResolvedValue({ status: 207, text: async () => propfind('Legacy') });
 
     const [cal] = await fetchCalendars(account);
 
-    expect(cal.supportsEvents).toBe(true);
-    expect(cal.supportsTasks).toBe(true);
+    // unknown ≠ supported: terse servers omit the set entirely, and treating
+    // that as affirmative task support would hard-fail syncs whose servers
+    // reject VTODO on event-only collections
+    expect(cal.supportsEvents).toBeUndefined();
+    expect(cal.supportsTasks).toBeUndefined();
+  });
+
+  it('still syncs events when task support is unknown and the server rejects VTODO', async () => {
+    // end-to-end of the review scenario: discovery output feeds fetchEvents;
+    // an event-only legacy calendar answering 400 to VTODO must still deliver
+    // its events instead of failing the whole calendar.
+    mockFetch.mockResolvedValue({ status: 207, text: async () => propfind('Legacy') });
+    const [cal] = await fetchCalendars(account);
+
+    const eventIcs = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:ev-1\r\nSUMMARY:Meeting\r\nDTSTART:20260815T090000Z\r\nDTEND:20260815T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR';
+    mockFetch.mockImplementation((_url: string, opts: any) => {
+      const body = opts.body as string;
+      if (body.includes('name="VTODO"')) return Promise.resolve({ status: 400, text: async () => '' });
+      const resp = `<d:response><d:href>/cal/ev-1.ics</d:href><d:propstat><d:prop><cal:calendar-data>${eventIcs}</cal:calendar-data></d:prop></d:propstat></d:response>`;
+      return Promise.resolve({
+        status: 207,
+        text: async () => `<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">${resp}</d:multistatus>`,
+      });
+    });
+
+    const events = await fetchEvents(
+      account,
+      cal,
+      new Date('2026-01-01T00:00:00Z'),
+      new Date('2026-12-31T00:00:00Z'),
+    );
+
+    expect(events.map((e) => e.uid)).toEqual(['ev-1']);
   });
 
   it('does not misclassify calendars of a subdirectory install containing the deck marker', async () => {
@@ -570,7 +605,7 @@ describe('fetchCalendars', () => {
 
     const [cal] = await fetchCalendars(account);
 
-    expect(cal.supportsEvents).toBe(true);
+    expect(cal.supportsEvents).toBeUndefined();
   });
 
   it('treats a Deck board calendar as not event-capable via its URI', async () => {

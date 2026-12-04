@@ -44,7 +44,6 @@ function calendarRow(remoteId: string) {
     slug: remoteId,
     isSubscribed: false,
     isReadOnly: false,
-    supportsEvents: true,
     sourceUrl: undefined,
     prepareMarkAsDeleted: jest.fn(() => ({ _op: 'del-cal', remoteId })),
     prepareUpdate: jest.fn(() => ({ _op: 'upd-cal', remoteId })),

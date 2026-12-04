@@ -238,16 +238,21 @@ export async function fetchCalendars(account: Account): Promise<CalendarMeta[]> 
     );
 
     const isDeckBoard = /\/app-generated--deck--board-[^/]+\/?$/.test(path);
+    // Absent metadata means UNKNOWN, not supported: terse servers omit the
+    // component set entirely, and some of them reject VTODO REPORTs on
+    // event-only collections. Conflating the two would make task support
+    // look affirmative and turn a rejected VTODO query into a hard failure
+    // that blocks event sync (see fetchEvents).
     const supportsEvents = isDeckBoard
       ? false
       : compSetMatch
         ? /name="VEVENT"/i.test(compSetMatch[1])
-        : true;
+        : undefined;
     const supportsTasks = isDeckBoard
       ? true
       : compSetMatch
         ? /name="VTODO"/i.test(compSetMatch[1])
-        : true;
+        : undefined;
 
     calendars.push({
       id: calFullUrl,

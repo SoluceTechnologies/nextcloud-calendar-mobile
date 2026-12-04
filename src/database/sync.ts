@@ -47,8 +47,8 @@ function writeCalendar(row: Calendar, c: CalendarMeta, accountId: string): void 
     row.isSubscribed = c.isSubscribed ?? false;
     row.isReadOnly = c.isReadOnly ?? false;
     row.sourceUrl = c.sourceUrl ?? undefined;
-    row.supportsEvents = c.supportsEvents ?? true;
-    row.supportsTasks = c.supportsTasks ?? true;
+    row.supportsEvents = c.supportsEvents;
+    row.supportsTasks = c.supportsTasks;
     row.calendarOrder = c.order ?? 0;
     row.isShared = c.isShared ?? false;
 }
@@ -110,8 +110,8 @@ function calendarUnchanged(row: Calendar, c: CalendarMeta): boolean {
         row.slug === c.slug &&
         (row.isSubscribed ?? false) === (c.isSubscribed ?? false) &&
         (row.isReadOnly ?? false) === (c.isReadOnly ?? false) &&
-        (row.supportsEvents ?? true) === (c.supportsEvents ?? true) &&
-        (row.supportsTasks ?? true) === (c.supportsTasks ?? true) &&
+        (row.supportsEvents ?? null) === (c.supportsEvents ?? null) &&
+        (row.supportsTasks ?? null) === (c.supportsTasks ?? null) &&
         (row.calendarOrder ?? 0) === (c.order ?? 0) &&
         (row.isShared ?? false) === (c.isShared ?? false) &&
         (row.sourceUrl ?? undefined) === (c.sourceUrl ?? undefined)
