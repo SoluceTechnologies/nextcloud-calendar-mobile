@@ -112,8 +112,64 @@ function calendarUnchanged(row: Calendar, c: CalendarMeta): boolean {
     );
 }
 
-function eventUnchanged(row: Event, ev: CalendarEvent): boolean {
-    return (
+/**
+ * Deterministic JSON serialization: object keys sorted recursively, array
+ * order preserved (attendee list order is document order and significant).
+ * Used for comparison only — never for storage.
+ */
+function canonicalJson(value: unknown): string {
+    if (Array.isArray(value)) {
+        return `[${value.map(canonicalJson).join(',')}]`;
+    }
+    if (value !== null && typeof value === 'object') {
+        const entries = Object.keys(value as Record<string, unknown>)
+            .sort()
+            .map((k) => `${JSON.stringify(k)}:${canonicalJson((value as Record<string, unknown>)[k])}`);
+        return `{${entries.join(',')}}`;
+    }
+    return JSON.stringify(value) ?? 'undefined';
+}
+
+/**
+ * E4-4 instrumentation: counts attendee diffs that are purely serialisation
+ * noise — same attendees, different object key order — so we can decide with
+ * real numbers whether canonical serialisation is worth a storage migration.
+ * Behaviour is intentionally unchanged: a phantom diff still rewrites the row.
+ */
+export const phantomAttendeeDiffs = {
+    count: 0,
+    logged: 0,
+    reset() {
+        this.count = 0;
+        this.logged = 0;
+    },
+};
+
+function detectPhantomAttendeeDiff(row: Event, ev: CalendarEvent): boolean {
+    let stored: unknown;
+    try {
+        stored = JSON.parse(row.attendees ?? '[]');
+    } catch {
+        return false;
+    }
+    const phantom = canonicalJson(stored) === canonicalJson(ev.attendees ?? []);
+    if (phantom) {
+        phantomAttendeeDiffs.count += 1;
+        if (phantomAttendeeDiffs.logged < 5) {
+            phantomAttendeeDiffs.logged += 1;
+            console.warn(
+                `[sync] phantom attendee diff on ${ev.href ?? ev.uid}: key ordering only ` +
+                    `(total ${phantomAttendeeDiffs.count})` +
+                    (phantomAttendeeDiffs.logged === 5 ? ' — further occurrences counted silently' : ''),
+            );
+        }
+    }
+    return phantom;
+}
+
+export function eventUnchanged(row: Event, ev: CalendarEvent): boolean {
+    const attendeesMatch = (row.attendees ?? '[]') === JSON.stringify(ev.attendees ?? []);
+    const othersUnchanged =
         row.start === ev.dtstart.getTime() &&
         row.end === ev.dtend.getTime() &&
         row.summary === ev.summary &&
@@ -128,7 +184,6 @@ function eventUnchanged(row: Event, ev: CalendarEvent): boolean {
         !!row.isTask === !!ev.isTask &&
         (row.alarms ?? undefined) === serializeAlarms(ev.alarms) &&
         (row.geo ?? undefined) === serializeGeo(ev.geo) &&
-        (row.attendees ?? '[]') === JSON.stringify(ev.attendees ?? []) &&
         (row.organizerEmail ?? undefined) === (ev.organizerEmail ?? undefined) &&
         (row.talkUrl ?? undefined) === (ev.talkUrl ?? undefined) &&
         (row.transp ?? undefined) === (ev.transp ?? undefined) &&
@@ -137,8 +192,11 @@ function eventUnchanged(row: Event, ev: CalendarEvent): boolean {
         (row.taskStatus ?? undefined) === (ev.taskStatus ?? undefined) &&
         (row.taskCompletedAt ?? undefined) === (ev.taskCompletedAt?.getTime() ?? undefined) &&
         (row.taskPercent ?? undefined) === (ev.taskPercent ?? undefined) &&
-        (row.attachments ?? undefined) === serializeAttachments(ev.attachments)
-    );
+        (row.attachments ?? undefined) === serializeAttachments(ev.attachments);
+    if (!othersUnchanged) return false;
+    if (attendeesMatch) return true;
+    detectPhantomAttendeeDiff(row, ev);
+    return false;
 }
 
 
