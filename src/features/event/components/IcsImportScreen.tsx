@@ -18,6 +18,7 @@ import {
   eventToFormValues,
   extractOrganizerName,
   splitIcsByUid,
+  stripOccurrencesFromGroupIcs,
   uploadIcsEvents,
 } from '@/features/event/utils/icsImport';
 import { eventExists, seriesExists } from '@/database/eventWrites';
@@ -168,7 +169,19 @@ export function IcsImportScreen({ uri }: Props) {
       // so the user gets the overwrite choice instead of a generic error.
       const conflicts: string[] = [];
       const failed = await uploadIcsEvents(pending, async (uid) => {
-        const ics = byUid.get(uid)!;
+        // Occurrences of this group already saved individually must not be
+        // re-uploaded inside the group — the server would keep both the
+        // standalone copy and the original override.
+        const savedSlots = new Set<number>();
+        for (const saved of savedUids) {
+          if (saved.startsWith(`${uid}_occ_`)) {
+            const slot = Number(saved.slice(uid.length + 5));
+            if (Number.isFinite(slot)) savedSlots.add(slot);
+          }
+        }
+        const stripped = stripOccurrencesFromGroupIcs(byUid.get(uid)!, savedSlots);
+        if (stripped == null) return; // every occurrence of the group already saved
+        const ics = stripped;
         // Explicit overwrite consent: replace unconditionally.
         if (overwriteConsented) {
           await putEvent(activeAccount, targetCalendar, uid, ics);
@@ -213,7 +226,7 @@ export function IcsImportScreen({ uri }: Props) {
       }
       goBackOrHome(router);
     },
-    [activeAccount, originalIcs, router, t, targetCalendar, visibleEvents],
+    [activeAccount, originalIcs, router, savedUids, t, targetCalendar, visibleEvents],
   );
 
   const handleImportAll = useCallback(async () => {
