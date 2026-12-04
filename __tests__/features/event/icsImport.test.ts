@@ -118,6 +118,24 @@ describe('readIcsUri', () => {
     deleteAsync.mockReset();
   });
 
+  it('rejects a crafted deep link with a non-file/content scheme', async () => {
+    await expect(readIcsUri('https://evil.test/x.ics')).rejects.toBeInstanceOf(IcsImportError);
+    await expect(readIcsUri('nextcloud-calendar://event/import')).rejects.toBeInstanceOf(IcsImportError);
+    expect(readAsStringAsync).not.toHaveBeenCalled();
+  });
+
+  it('rejects file:// URIs that do not name an .ics file', async () => {
+    // the private-storage read a hostile deep link would attempt
+    await expect(readIcsUri('file:///data/data/com.soluce.nextcloudcalendar/databases/db')).rejects.toBeInstanceOf(IcsImportError);
+    await expect(readIcsUri('file:///sdcard/Documents/notes.txt')).rejects.toBeInstanceOf(IcsImportError);
+    expect(readAsStringAsync).not.toHaveBeenCalled();
+  });
+
+  it('accepts file:// URIs ending in .ics (case-insensitive)', async () => {
+    readAsStringAsync.mockResolvedValue(sampleIcs);
+    await expect(readIcsUri('file:///sdcard/Download/CALENDAR.ICS')).resolves.toBe(sampleIcs);
+  });
+
   it('copies a content:// URI to cache, reads, and cleans up', async () => {
     copyAsync.mockResolvedValue(undefined);
     readAsStringAsync.mockResolvedValue(sampleIcs);

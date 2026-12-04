@@ -12,6 +12,22 @@ const IMPORT_META = { calendarId: 'import', accountId: 'import', color: '#1976d2
 export class IcsImportError extends Error {}
 
 export async function readIcsUri(uri: string): Promise<string> {
+  // Deep links reach this screen directly (`nextcloud-calendar://event/import?uri=…`),
+  // bypassing the scheme/extension filters of +native-intent.ts — so validation
+  // must happen here, at the point of file access. Without it a crafted link
+  // makes the app read arbitrary readable files (its own private storage
+  // included) and inject their content into the calendar.
+  const isContentUri = uri.startsWith('content://');
+  const isFileUri = uri.startsWith('file://');
+  if (!isContentUri && !isFileUri) {
+    throw new IcsImportError('Unsupported import URI scheme');
+  }
+  // content:// URIs are opaque provider paths with no reliable extension;
+  // file:// must name an actual .ics file.
+  if (isFileUri && !/\.ics(\?|#|$)/i.test(uri)) {
+    throw new IcsImportError('Only .ics files can be imported');
+  }
+
   const cacheFile = `${FileSystem.cacheDirectory ?? ''}ics_import_${Date.now()}.ics`;
   if (!FileSystem.cacheDirectory) {
     throw new IcsImportError('No cache directory available');
