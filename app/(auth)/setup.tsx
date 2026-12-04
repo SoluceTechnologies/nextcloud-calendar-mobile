@@ -127,6 +127,8 @@ export default function SetupScreen() {
   }
 
   async function proceedWithQrLogin(data: NcLoginData) {
+    setBaseUrl(data.server);
+    setUsername(data.user);
     if (!data.oneTime) {
       setAppPassword(data.password);
       connectWith({ baseUrl: data.server, username: data.user, appPassword: data.password });
@@ -159,8 +161,6 @@ export default function SetupScreen() {
 
   function handleQrScanned(data: NcLoginData) {
     setShowScanner(false);
-    setBaseUrl(data.server);
-    setUsername(data.user);
     // A scanned QR carries server+credentials from an untrusted physical
     // surface — require explicit confirmation of the server before any
     // network contact or credential use, so a hostile QR cannot silently
