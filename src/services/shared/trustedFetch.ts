@@ -69,6 +69,11 @@ const DEFAULT_TIMEOUT_MS = 20000;
 const BASE_RETRY_DELAY_MS = 500;
 const MAX_RETRY_DELAY_MS = 8000;
 const NATIVE_WATCHDOG_GRACE_MS = 5000;
+const MAX_REDIRECTS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+// Credentials must never leak across origins: the native client forwarded
+// every header on every redirect it followed silently.
+const REDIRECT_STRIPPED_HEADERS = new Set(['authorization', 'proxy-authorization', 'cookie']);
 
 function toRecord(h?: Record<string, string> | Headers): Record<string, string> {
     if (!h) return {};
@@ -145,6 +150,76 @@ async function doRequest(
     }
 }
 
+function headerValue(headers: Record<string, string>, name: string): string | null {
+    const lower = name.toLowerCase();
+    for (const [k, v] of Object.entries(headers)) {
+        if (k.toLowerCase() === lower) return v;
+    }
+    return null;
+}
+
+function sameOrigin(a: string, b: string): boolean {
+    try {
+        return new URL(a).origin === new URL(b).origin;
+    } catch {
+        return false;
+    }
+}
+
+// Redirects are followed here in JS — never natively — so that every hop is
+// re-validated: cleartext consent applies to the TARGET of a redirect, not
+// just the original URL; TLS pins apply per-hop because each hop is a fresh
+// native request keyed by its own host; and credentials are stripped when the
+// chain crosses origins. Method rewriting follows RFC 7231 (303, and the
+// de-facto 301/302 POST→GET behaviour OkHttp itself implemented).
+async function requestFollowingRedirects(
+    initialUrl: string,
+    init: Init,
+): Promise<Extract<NativeResult, { type: 'response' }>> {
+    let url = initialUrl;
+    let method = init.method ?? 'GET';
+    let body = init.body;
+    let headers = toRecord(init.headers);
+
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+        if (!isCleartextAllowed(url)) {
+            throw new CleartextNotConsentedError(hostKeyFromUrl(url));
+        }
+
+        const result = await doRequest(url, { ...init, method, body, headers });
+        if (result.type === 'untrusted_cert') {
+            throw new UntrustedCertError(result);
+        }
+
+        if (!REDIRECT_STATUSES.has(result.status)) return result;
+        const location = headerValue(result.headers, 'location');
+        if (!location || hop === MAX_REDIRECTS) return result;
+
+        let next: string;
+        try {
+            next = new URL(location, url).toString();
+        } catch {
+            return result;
+        }
+
+        if (!sameOrigin(url, next)) {
+            headers = Object.fromEntries(
+                Object.entries(headers).filter(([k]) => !REDIRECT_STRIPPED_HEADERS.has(k.toLowerCase())),
+            );
+        }
+        if (
+            result.status === 303 ||
+            ((result.status === 301 || result.status === 302) && method !== 'GET' && method !== 'HEAD')
+        ) {
+            method = 'GET';
+            body = undefined;
+        }
+        url = next;
+    }
+
+    throw new Error('unreachable: redirect loop bound');
+}
+
 export async function trustedFetch(url: string, init: Init = {}): Promise<TrustedResponse> {
     if (!isCleartextAllowed(url)) {
         throw new CleartextNotConsentedError(hostKeyFromUrl(url));
@@ -155,27 +230,22 @@ export async function trustedFetch(url: string, init: Init = {}): Promise<Truste
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
         try {
-            const result = await doRequest(url, init);
+            const result = await requestFollowingRedirects(url, init);
 
-            if (result.type === 'untrusted_cert') {
-                throw new UntrustedCertError(result);
-            }
-
-            if (result.type === 'response') {
-                if (isRetryableStatus(result.status)) {
-                    if (attempt < maxRetries) {
-                        const retryAfter = parseRetryAfter(result.headers['retry-after'] ?? null);
-                        const delayMs = result.status === 429 && retryAfter != null
-                            ? Math.min(retryAfter * 1000, MAX_RETRY_DELAY_MS)
-                            : clampedBackoffMs(attempt);
-                        await sleep(delayMs);
-                        continue;
-                    }
+            if (isRetryableStatus(result.status)) {
+                if (attempt < maxRetries) {
+                    const retryAfter = parseRetryAfter(headerValue(result.headers, 'retry-after'));
+                    const delayMs = result.status === 429 && retryAfter != null
+                        ? Math.min(retryAfter * 1000, MAX_RETRY_DELAY_MS)
+                        : clampedBackoffMs(attempt);
+                    await sleep(delayMs);
+                    continue;
                 }
-                return buildResponse(result);
             }
+            return buildResponse(result);
         } catch (e) {
             if (e instanceof UntrustedCertError) throw e;
+            if (e instanceof CleartextNotConsentedError) throw e;
             if ((e as { code?: string }).code === 'RESPONSE_TOO_LARGE') {
                 throw new ResponseTooLargeError();
             }

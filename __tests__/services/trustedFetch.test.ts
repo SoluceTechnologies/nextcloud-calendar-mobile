@@ -221,3 +221,103 @@ describe('native request watchdog', () => {
     expect(await res.text()).toBe('ok');
   });
 });
+
+describe('trustedFetch redirect handling', () => {
+  const ok200 = { type: 'response', status: 200, headers: {}, bodyBase64: b64('done') };
+  const redirectTo = (location: string, status = 302) => ({
+    type: 'response',
+    status,
+    headers: { location },
+    bodyBase64: '',
+  });
+
+  beforeEach(() => {
+    storage.clearAll();
+    req.mockReset();
+  });
+
+  it('follows a same-origin redirect and preserves the Authorization header', async () => {
+    mockSequence([redirectTo('https://cloud.example.com/next'), ok200]);
+    const res = await trustedFetch('https://cloud.example.com/start', {
+      headers: { Authorization: 'Basic abc' },
+    });
+    expect(res.status).toBe(200);
+    expect(req).toHaveBeenCalledTimes(2);
+    expect(req).toHaveBeenLastCalledWith(
+      expect.objectContaining({ url: 'https://cloud.example.com/next', headers: expect.objectContaining({ Authorization: 'Basic abc' }) }),
+    );
+  });
+
+  it('strips Authorization when the redirect crosses origins', async () => {
+    mockSequence([redirectTo('https://evil.example.net/harvest'), ok200]);
+    const res = await trustedFetch('https://cloud.example.com/start', {
+      headers: { Authorization: 'Basic abc', 'x-other': 'kept' },
+    });
+    expect(res.status).toBe(200);
+    const secondCall = req.mock.calls[1][0];
+    expect(secondCall.headers.Authorization).toBeUndefined();
+    expect(secondCall.headers['x-other']).toBe('kept');
+  });
+
+  it('strips cookies too when the redirect crosses origins', async () => {
+    mockSequence([redirectTo('https://evil.example.net/harvest'), ok200]);
+    await trustedFetch('https://cloud.example.com/start', {
+      headers: { Cookie: 'nc_session=secret', 'x-other': 'kept' },
+    });
+    const secondCall = req.mock.calls[1][0];
+    expect(secondCall.headers.Cookie).toBeUndefined();
+    expect(secondCall.headers['x-other']).toBe('kept');
+  });
+
+  it('blocks a redirect downgrading https to cleartext http without consent', async () => {
+    mockSequence([redirectTo('http://cloud.example.com/downgrade')]);
+    await expect(trustedFetch('https://cloud.example.com/start')).rejects.toBeInstanceOf(CleartextNotConsentedError);
+    expect(req).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows an https downgrade redirect when cleartext was consented', async () => {
+    addCleartextConsent('cloud.example.com:80');
+    mockSequence([redirectTo('http://cloud.example.com/downgrade'), ok200]);
+    const res = await trustedFetch('https://cloud.example.com/start');
+    expect(res.status).toBe(200);
+    expect(req).toHaveBeenCalledTimes(2);
+  });
+
+  it('converts POST to GET on 303 and drops the body', async () => {
+    mockSequence([redirectTo('https://cloud.example.com/next', 303), ok200]);
+    await trustedFetch('https://cloud.example.com/start', { method: 'POST', body: 'payload' });
+    expect(req).toHaveBeenLastCalledWith(
+      expect.objectContaining({ method: 'GET', bodyBase64: undefined }),
+    );
+  });
+
+  it('preserves method and body on 307', async () => {
+    mockSequence([redirectTo('https://cloud.example.com/next', 307), ok200]);
+    await trustedFetch('https://cloud.example.com/start', { method: 'PROPFIND', body: 'payload' });
+    expect(req).toHaveBeenLastCalledWith(
+      expect.objectContaining({ method: 'PROPFIND', bodyBase64: b64('payload') }),
+    );
+  });
+
+  it('bounds redirect loops and returns the last 3xx response', async () => {
+    mockSequence(Array(10).fill(redirectTo('https://cloud.example.com/loop')));
+    const res = await trustedFetch('https://cloud.example.com/loop');
+    expect(res.status).toBe(302);
+    expect(req.mock.calls.length).toBeLessThanOrEqual(7);
+  });
+
+  it('resolves relative Location headers against the current URL', async () => {
+    mockSequence([redirectTo('/rel/path'), ok200]);
+    const res = await trustedFetch('https://cloud.example.com/start');
+    expect(res.status).toBe(200);
+    expect(req).toHaveBeenLastCalledWith(expect.objectContaining({ url: 'https://cloud.example.com/rel/path' }));
+  });
+
+  it('re-validates cert trust per hop — untrusted redirect target surfaces', async () => {
+    mockSequence([
+      redirectTo('https://other.example.net/x'),
+      { type: 'untrusted_cert', host: 'other.example.net:443', sha256: 'AA', subject: 's', issuer: 'i', notBefore: '', notAfter: '' },
+    ]);
+    await expect(trustedFetch('https://cloud.example.com/start')).rejects.toBeInstanceOf(UntrustedCertError);
+  });
+});

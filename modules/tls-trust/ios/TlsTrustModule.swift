@@ -75,6 +75,21 @@ final class TrustDelegate: NSObject, URLSessionDataDelegate {
     self.promise = promise
   }
 
+  // Redirects are followed in the JS layer (trustedFetch), where every hop is
+  // re-validated for cleartext consent, per-host pins and credential
+  // forwarding. Returning nil surfaces the 3xx response itself instead of
+  // following it silently — a silent https→http downgrade or cross-origin hop
+  // would bypass every one of those checks.
+  func urlSession(
+    _ session: URLSession,
+    task: URLSessionTask,
+    willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest,
+    completionHandler: @escaping (URLRequest?) -> Void
+  ) {
+    completionHandler(nil)
+  }
+
   func urlSession(
     _ session: URLSession,
     dataTask: URLSessionDataTask,

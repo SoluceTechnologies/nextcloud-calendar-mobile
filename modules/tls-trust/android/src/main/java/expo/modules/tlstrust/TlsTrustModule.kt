@@ -84,6 +84,12 @@ class TlsTrustModule : Module() {
     val sslContext = SSLContext.getInstance("TLS")
     sslContext.init(null, arrayOf<TrustManager>(trustManager), null)
     return sharedClient.newBuilder()
+      // Redirects are followed in the JS layer (trustedFetch), where every hop
+      // is re-validated for cleartext consent, per-host pins and credential
+      // forwarding. Never follow them here — a silent https→http downgrade or
+      // a cross-origin hop would bypass every one of those checks.
+      .followRedirects(false)
+      .followSslRedirects(false)
       .sslSocketFactory(sslContext.socketFactory, trustManager)
       .hostnameVerifier(
         HostnameVerifier { hostname, session ->
