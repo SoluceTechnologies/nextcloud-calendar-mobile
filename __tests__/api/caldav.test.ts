@@ -136,6 +136,41 @@ describe('syncCollection', () => {
     const res = await syncCollection(account, cal, 'stale');
     expect(res.reset).toBe(true);
   });
+
+  it('parses responses with renamed namespace prefixes', async () => {
+    const xml = `<x:multistatus xmlns:x="DAV:">
+  <x:response>
+    <x:href>/remote.php/dav/calendars/john/work/a.ics</x:href>
+    <x:propstat><x:status>HTTP/1.1 200 OK</x:status></x:propstat>
+  </x:response>
+  <x:response>
+    <x:href>/remote.php/dav/calendars/john/work/gone.ics</x:href>
+    <x:status>HTTP/1.1 404 Not Found</x:status>
+  </x:response>
+  <x:sync-token>http://sabre.io/ns/sync/43</x:sync-token>
+</x:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const res = await syncCollection(account, cal, 't0');
+    expect(res.changed).toEqual(['https://cloud.example.com/remote.php/dav/calendars/john/work/a.ics']);
+    expect(res.deleted).toEqual(['https://cloud.example.com/remote.php/dav/calendars/john/work/gone.ics']);
+    expect(res.newToken).toBe('http://sabre.io/ns/sync/43');
+  });
+
+  it('parses a default-namespace multistatus with no prefix at all', async () => {
+    const xml = `<multistatus xmlns="DAV:">
+  <response>
+    <href>/remote.php/dav/calendars/john/work/b.ics</href>
+    <propstat><status>HTTP/1.1 200 OK</status></propstat>
+  </response>
+  <sync-token>tok-9</sync-token>
+</multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const res = await syncCollection(account, cal, 't0');
+    expect(res.changed).toEqual(['https://cloud.example.com/remote.php/dav/calendars/john/work/b.ics']);
+    expect(res.newToken).toBe('tok-9');
+  });
 });
 
 describe('fetchEvents', () => {

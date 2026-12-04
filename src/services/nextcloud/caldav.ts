@@ -1,4 +1,5 @@
 import type { Account, CalendarMeta, CalendarEvent } from '@/types';
+import { parseMultistatus, okProps, textProp, hrefProp, decodeXmlEntities } from './davXml';
 import { parseIcsObjectsAsync } from '@/utils/caldav-parse';
 import { settleAll } from '@/utils/settle';
 import { httpErrorFrom } from '../shared/errors';
@@ -25,27 +26,8 @@ function extractSlug(url: string): string {
   }
 }
 
-const NAMED_XML_ENTITIES: Record<string, string> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-};
-
-export function decodeXmlEntities(input: string): string {
-  if (!input.includes('&')) return input;
-  return input.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);/g, (match, entity) => {
-    if (entity[0] === '#') {
-      const code =
-        entity[1] === 'x' || entity[1] === 'X'
-          ? parseInt(entity.slice(2), 16)
-          : parseInt(entity.slice(1), 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : match;
-    }
-    return NAMED_XML_ENTITIES[entity] ?? match;
-  });
-}
+// decodeXmlEntities moved to ./davXml — re-exported for backwards compatibility.
+export { decodeXmlEntities } from './davXml';
 
 function extractPropHref(xml: string, localName: string): string | undefined {
   const prop = new RegExp(
@@ -148,20 +130,25 @@ export async function syncCollection(
   if (res.status !== 207) throw new Error(`syncCollection HTTP ${res.status}`);
 
   const xml = await res.text();
+  const ms = parseMultistatus(xml);
   const changed: string[] = [];
   const deleted: string[] = [];
 
-  for (const chunk of splitResponses(xml)) {
-    const hrefMatch = chunk.match(/<d:href>([^<]+)<\/d:href>/);
-    if (!hrefMatch) continue;
-    const abs = absUrl(account, hrefMatch[1]);
-    if (/<d:status>[^<]*\b404\b/.test(chunk)) deleted.push(abs);
+  for (const response of ms.responses) {
+    const href = response.hrefs[0];
+    if (!href) continue;
+    const abs = absUrl(account, href);
+    // RFC 6578: deleted entries carry a response-level 404. Be conservative
+    // about deleting: a changed entry may legitimately carry propstat-level
+    // 404s for unsupported properties, so an entry only counts as deleted
+    // when no propstat succeeded.
+    const allPropstats404 =
+      response.propstats.length > 0 && response.propstats.every((ps) => ps.status === 404);
+    if (response.status === 404 || allPropstats404) deleted.push(abs);
     else changed.push(abs);
   }
 
-  const tokenMatch = xml.match(/<d:sync-token>([^<]*)<\/d:sync-token>/);
-  const newToken = tokenMatch?.[1]?.trim() || undefined;
-  return { changed, deleted, newToken, reset: false };
+  return { changed, deleted, newToken: ms.syncToken, reset: false };
 }
 
 export async function fetchCalendars(account: Account): Promise<CalendarMeta[]> {
