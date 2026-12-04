@@ -436,12 +436,19 @@ export async function putEvent(
   account: Account,
   calendar: CalendarMeta,
   uid: string,
-  ics: string
+  ics: string,
+  options?: { ifNoneMatch?: boolean }
 ): Promise<void> {
   const url = buildEventHref(calendar, uid);
   const res = await davFetch(url, account, {
     method: 'PUT',
-    headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
+    headers: {
+      'Content-Type': 'text/calendar; charset=utf-8',
+      // Conditional create: the server rejects with 412 if the resource
+      // already exists — authoritative protection when the local cache is
+      // incomplete (events outside the sync horizon have no local rows).
+      ...(options?.ifNoneMatch ? { 'If-None-Match': '*' } : {}),
+    },
     body: ics,
   });
   if (!res.ok) {

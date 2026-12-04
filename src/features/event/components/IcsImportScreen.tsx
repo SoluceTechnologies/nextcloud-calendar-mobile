@@ -11,6 +11,7 @@ import { useAccounts } from '@/hooks/useAccounts';
 import { useCalendars } from '@/hooks/useCalendars';
 import { useAccountStore } from '@/stores/accountStore';
 import { useCreateEvent } from '@/features/event/hooks/useMutateEvent';
+import { HttpError } from '@/services/shared/errors';
 import { useImportIcs } from '@/features/event/hooks/useImportIcs';
 import { resolveOrganizer } from '@/features/event/utils/organizer';
 import {
@@ -19,7 +20,7 @@ import {
   splitIcsByUid,
   uploadIcsEvents,
 } from '@/features/event/utils/icsImport';
-import { eventExists } from '@/database/eventWrites';
+import { eventExists, seriesExists } from '@/database/eventWrites';
 import { syncCalendarDelta } from '@/database/sync';
 import { putEvent } from '@/services/nextcloud/caldav';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -50,6 +51,24 @@ function formatEventDate(event: CalendarEvent): string {
   const start = dayjs(event.dtstart).format('lll');
   const end = dayjs(event.dtend).format('lll');
   return event.allDay ? dayjs(event.dtstart).format('LL') : `${start} – ${end}`;
+}
+
+// Upload units are per-UID groups of original components. Recovered orphan
+// occurrences carry a synthetic display uid (`<uid>_occ_<ts>`), so match them
+// back to the group their source components live in. Multiple orphans of the
+// same series share one group and must upload it once. The same mapping drives
+// duplicate detection, so prompt, skip and upload decisions all use the CalDAV
+// resource identity rather than display identities.
+function groupUidOf(
+  event: { uid: string; recurrenceId?: Date; isRecurring?: boolean },
+  byUid: Map<string, string>,
+): string | null {
+  if (byUid.has(event.uid)) return event.uid;
+  if (event.recurrenceId && !event.isRecurring) {
+    const stripped = event.uid.replace(/_occ_\d+$/, '');
+    if (byUid.has(stripped)) return stripped;
+  }
+  return null;
 }
 
 export function IcsImportScreen({ uri }: Props) {
@@ -131,34 +150,37 @@ export function IcsImportScreen({ uri }: Props) {
   );
 
   const putAll = useCallback(
-    async (skipExisting: boolean) => {
+    async (skipExisting: boolean, overwriteConsented = false) => {
       if (!activeAccount || !targetCalendar) return;
       setImportingAll(true);
       const byUid = splitIcsByUid(originalIcs);
-      // Upload units are per-UID groups of original components. Recovered
-      // orphan occurrences carry a synthetic display uid (`<uid>_occ_<ts>`),
-      // so match them back to the group their source components live in —
-      // otherwise Import All silently skips them. Multiple orphans of the
-      // same series share one group and must upload it once.
-      const groupUidOf = (event: (typeof visibleEvents)[number]): string | null => {
-        if (byUid.has(event.uid)) return event.uid;
-        if (event.recurrenceId && !event.isRecurring) {
-          const stripped = event.uid.replace(/_occ_\d+$/, '');
-          if (byUid.has(stripped)) return stripped;
-        }
-        return null;
-      };
       const seen = new Set<string>();
       const pending = visibleEvents
-        .map((event) => groupUidOf(event))
+        .map((event) => groupUidOf(event, byUid))
         .filter((uid): uid is string => {
           if (!uid || seen.has(uid)) return false;
           seen.add(uid);
           return true;
         });
       const failed = await uploadIcsEvents(pending, async (uid) => {
-        if (skipExisting && (await eventExists(activeAccount.id, targetCalendar.id, uid))) return;
-        await putEvent(activeAccount, targetCalendar, uid, byUid.get(uid)!);
+        const ics = byUid.get(uid)!;
+        // Explicit overwrite consent: replace unconditionally.
+        if (overwriteConsented) {
+          await putEvent(activeAccount, targetCalendar, uid, ics);
+          return;
+        }
+        // Skip mode and unconsented-fresh mode must never overwrite: the
+        // local cache is incomplete (events outside the sync horizon have no
+        // local rows), so only the server can authoritatively tell a create
+        // from a replacement. 412 means the resource exists server-side —
+        // intended skip in skip mode, honest failure otherwise.
+        if (skipExisting && (await seriesExists(activeAccount.id, targetCalendar.id, uid))) return;
+        try {
+          await putEvent(activeAccount, targetCalendar, uid, ics, { ifNoneMatch: true });
+        } catch (error) {
+          if (skipExisting && error instanceof HttpError && error.status === 412) return;
+          throw error;
+        }
       });
       await syncCalendarDelta(activeAccount, targetCalendar).catch(() => undefined);
       setImportingAll(false);
@@ -173,8 +195,17 @@ export function IcsImportScreen({ uri }: Props) {
 
   const handleImportAll = useCallback(async () => {
     if (!activeAccount || !targetCalendar) return;
+    const byUid = splitIcsByUid(originalIcs);
     const existing = await Promise.all(
-      visibleEvents.map((event) => eventExists(activeAccount.id, targetCalendar.id, event.uid)),
+      visibleEvents.map((event) => {
+        const group = groupUidOf(event, byUid);
+        // Series rows are stored as occurrences, so exact-uid checks miss them
+        // entirely — detection must happen at series granularity, keyed by the
+        // CalDAV resource identity the upload will use.
+        return group
+          ? seriesExists(activeAccount.id, targetCalendar.id, group)
+          : eventExists(activeAccount.id, targetCalendar.id, event.uid);
+      }),
     );
     if (!existing.some(Boolean)) {
       await putAll(false);
@@ -183,7 +214,7 @@ export function IcsImportScreen({ uri }: Props) {
     Alert.alert(t('import.duplicateTitle'), t('import.duplicateAllMessage'), [
       { text: t('common.cancel'), style: 'cancel' },
       { text: t('import.skipExisting'), onPress: () => void putAll(true) },
-      { text: t('import.overwrite'), style: 'destructive', onPress: () => void putAll(false) },
+      { text: t('import.overwrite'), style: 'destructive', onPress: () => void putAll(false, true) },
     ]);
   }, [activeAccount, putAll, t, targetCalendar, visibleEvents]);
 
