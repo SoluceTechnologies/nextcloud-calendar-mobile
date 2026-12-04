@@ -65,6 +65,7 @@
     "expo-task-manager": "~57.0.24",
     "expo-web-browser": "~57.0.3",
     "expo-widgets": "~57.0.28",
+    "fast-xml-parser": "5.12.1",
     "i18next": "^26.7.2",
     "ical.js": "patch:ical.js@npm%3A2.2.1#~/.yarn/patches/ical.js-npm-2.2.1-bffc8d4f45.patch",
     "lucide-react-native": "^1.83.0",
