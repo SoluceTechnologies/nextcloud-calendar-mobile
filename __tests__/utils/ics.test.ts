@@ -791,3 +791,205 @@ describe('GEO emission', () => {
     expect(event.geo).toEqual({ lat: 48.8566, lon: 2.3522 });
   });
 });
+
+
+function unfold(ics: string): string {
+  return ics.replace(/\r\n[ \t]/g, '');
+}
+
+describe('line folding integrity', () => {
+  it('does not corrupt multibyte characters straddling the fold boundary', () => {
+    const summary = 'x'.repeat(66) + '🎉' + 'z'.repeat(40);
+    const ics = buildIcs({ ...base, summary });
+    expect(ics).not.toContain('\uFFFD');
+    const [event] = parseIcsObjects(
+      [{ ics, href: '/cal/e.ics' }],
+      { calendarId: 'c1', accountId: 'a1', color: '#000' },
+    );
+    expect(event.summary).toBe(summary);
+  });
+
+  it('does not corrupt accented latin text across folds', () => {
+    const summary = 'Réunion équipe — café croissant été àôù'.repeat(4);
+    const ics = buildIcs({ ...base, summary });
+    expect(ics).not.toContain('\uFFFD');
+    const [event] = parseIcsObjects(
+      [{ ics, href: '/cal/e.ics' }],
+      { calendarId: 'c1', accountId: 'a1', color: '#000' },
+    );
+    expect(event.summary).toBe(summary);
+  });
+
+  it('still folds long lines at or below 75 octets', () => {
+    const summary = 'x'.repeat(200);
+    const ics = buildIcs({ ...base, summary });
+    for (const line of ics.split('\r\n')) {
+      expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(75);
+    }
+  });
+
+  it('round-trips CJK text across folds', () => {
+    const summary = ''.repeat(8);
+    const ics = buildIcs({ ...base, summary });
+    const [event] = parseIcsObjects(
+      [{ ics, href: '/cal/e.ics' }],
+      { calendarId: 'c1', accountId: 'a1', color: '#000' },
+    );
+    expect(event.summary).toBe(summary);
+  });
+});
+
+describe('CR injection in TEXT values', () => {
+  it('never emits a bare CR inside content', () => {
+    const ics = buildIcs({ ...base, summary: 'line one\rline two\r\nline three' });
+    const withoutCrlf = ics.replace(/\r\n/g, '');
+    expect(withoutCrlf).not.toContain('\r');
+  });
+
+  it('normalizes CR and CRLF into escaped newlines semantically', () => {
+    const ics = buildIcs({ ...base, summary: 'one\rtwo' });
+    const [event] = parseIcsObjects(
+      [{ ics, href: '/cal/e.ics' }],
+      { calendarId: 'c1', accountId: 'a1', color: '#000' },
+    );
+    expect(event.summary).toBe('one\ntwo');
+  });
+});
+
+describe('series surgery with ICS keywords inside user text', () => {
+  const trickyDescription = 'notes END:VEVENT more text BEGIN:VEVENT UID:evil still user text';
+
+  function buildSeriesIcs(): string {
+    return buildIcs({
+      ...base,
+      description: trickyDescription,
+      rrule: { freq: 'WEEKLY' },
+    });
+  }
+
+  it('shiftIcsDates keeps exactly one well-formed master block', () => {
+    const master = buildSeriesIcs();
+    const shifted = shiftIcsDates(
+      master,
+      new Date('2026-06-02T14:00:00Z'),
+      new Date('2026-06-02T15:00:00Z'),
+      'UTC',
+      false,
+      1,
+    );
+    const flat = unfold(shifted);
+    expect((flat.match(/^BEGIN:VEVENT/gm) ?? []).length).toBe(1);
+    expect((flat.match(/^END:VEVENT/gm) ?? []).length).toBe(1);
+    expect(flat).toContain('END:VEVENT more text');
+    const events = parseIcsObjects(
+      [{ ics: shifted, href: '/cal/e.ics' }],
+      { calendarId: 'c1', accountId: 'a1', color: '#000' },
+      new Date('2026-06-01T00:00:00Z'),
+      new Date('2026-07-01T00:00:00Z'),
+    );
+    expect(events.length).toBeGreaterThan(0);
+    expect(events[0].description).toBe(trickyDescription);
+  });
+
+  it('injectExdate does not truncate the master block at keyword text', () => {
+    const master = buildSeriesIcs();
+    const out = injectExdate(master, new Date('2026-06-08T14:00:00Z'), 'UTC');
+    const flat = unfold(out);
+    expect((flat.match(/^BEGIN:VEVENT/gm) ?? []).length).toBe(1);
+    expect(flat).toContain('EXDATE');
+    expect(flat).toContain('RRULE:FREQ=WEEKLY');
+    expect(flat).toContain('END:VEVENT more text');
+    const events = parseIcsObjects(
+      [{ ics: out, href: '/cal/e.ics' }],
+      { calendarId: 'c1', accountId: 'a1', color: '#000' },
+      new Date('2026-06-01T00:00:00Z'),
+      new Date('2026-07-01T00:00:00Z'),
+    );
+    expect(events.length).toBeGreaterThan(0);
+    expect(events[0].description).toBe(trickyDescription);
+    const starts = events.map((e) => e.dtstart.getTime());
+    expect(starts).not.toContain(new Date('2026-06-08T14:00:00Z').getTime());
+    expect(starts).toContain(new Date('2026-06-15T14:00:00Z').getTime());
+  });
+
+  it('cloneEventIcs preserves structure with keyword-laden descriptions', () => {
+    const master = buildSeriesIcs();
+    const cloned = cloneEventIcs(master, 'new-uid-456');
+    const flat = unfold(cloned);
+    expect((flat.match(/^BEGIN:VEVENT/gm) ?? []).length).toBe(1);
+    expect((flat.match(/^END:VEVENT/gm) ?? []).length).toBe(1);
+    expect(flat).toContain('UID:new-uid-456');
+    expect(flat).toContain('END:VEVENT more text');
+    const events = parseIcsObjects(
+      [{ ics: cloned, href: '/cal/e.ics' }],
+      { calendarId: 'c1', accountId: 'a1', color: '#000' },
+      new Date('2026-06-01T00:00:00Z'),
+      new Date('2026-07-01T00:00:00Z'),
+    );
+    expect(events.length).toBeGreaterThan(0);
+    expect(events[0].description).toBe(trickyDescription);
+  });
+
+  it('upsertOverride does not drop content when the master carries keyword text', () => {
+    const master = buildSeriesIcs();
+    const override = buildExceptionIcs({
+      ...base,
+      description: 'override text',
+      recurrenceId: new Date('2026-06-08T14:00:00Z'),
+    });
+    const merged = upsertOverride(master, override);
+    const flat = unfold(merged);
+    expect(flat).toContain('END:VEVENT more text');
+    expect(flat).toContain('RECURRENCE-ID');
+    expect((flat.match(/^BEGIN:VEVENT/gm) ?? []).length).toBe(2);
+    expect((flat.match(/^END:VEVENT/gm) ?? []).length).toBe(2);
+    const events = parseIcsObjects(
+      [{ ics: merged, href: '/cal/e.ics' }],
+      { calendarId: 'c1', accountId: 'a1', color: '#000' },
+      new Date('2026-06-01T00:00:00Z'),
+      new Date('2026-07-01T00:00:00Z'),
+    );
+    expect(events.length).toBeGreaterThan(0);
+    const masters = events.filter((e) => e.description === trickyDescription);
+    expect(masters.length).toBeGreaterThan(0);
+  });
+
+  it('truncateRruleUntil still finds the RRULE when description carries keywords', () => {
+    const master = buildSeriesIcs();
+    const out = truncateRruleUntil(master, new Date(Date.UTC(2026, 5, 20)));
+    const flat = unfold(out);
+    expect(flat).toMatch(/RRULE:FREQ=WEEKLY;UNTIL=20260620T000000Z/);
+    expect((flat.match(/^BEGIN:VEVENT/gm) ?? []).length).toBe(1);
+  });
+});
+
+describe('parameter value injection', () => {
+  it('does not let a displayName inject extra ATTENDEE parameters', () => {
+    const ics = buildIcs({
+      ...base,
+      attendees: [{ email: 'mallory@example.com', displayName: 'Evil";ROLE=CHAIR;X-HACK="yes' }],
+    });
+    const flat = unfold(ics);
+    const [event] = parseIcsObjects(
+      [{ ics, href: '/cal/e.ics' }],
+      { calendarId: 'c1', accountId: 'a1', color: '#000' },
+    );
+    const att = event.attendees?.find((a) => a.email.includes('mallory'));
+    expect(att).toBeDefined();
+    expect(att?.role ?? '').not.toBe('CHAIR');
+    expect(att?.displayName ?? '').not.toContain('"');
+  });
+
+  it('keeps commas and semicolons inside quoted CN params intact', () => {
+    const ics = buildIcs({
+      ...base,
+      attendees: [{ email: 'a@example.com', displayName: 'Doe, John; Senior' }],
+    });
+    const [event] = parseIcsObjects(
+      [{ ics, href: '/cal/e.ics' }],
+      { calendarId: 'c1', accountId: 'a1', color: '#000' },
+    );
+    const att = event.attendees?.find((a) => a.email.includes('a@example.com'));
+    expect(att?.displayName).toBe('Doe, John; Senior');
+  });
+});
