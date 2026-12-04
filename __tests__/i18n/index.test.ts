@@ -17,6 +17,8 @@ describe('i18n instance', () => {
   it('switches to Japanese when changeLanguage is called', async () => {
     await i18n.changeLanguage('ja');
     expect(i18n.t('setup.connect')).toBe('接続');
+    expect(i18n.t('event.unitDays', { count: 1 })).toBe('日ごと');
+    expect(i18n.t('event.unitDays', { count: 2 })).toBe('日ごと');
   });
 
   it('interpolates variables', async () => {
