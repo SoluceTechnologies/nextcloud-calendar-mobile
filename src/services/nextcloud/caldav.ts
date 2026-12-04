@@ -409,10 +409,21 @@ export async function fetchEvents(
               ),
         skipVtodos
             ? []
-            : // When VTODO is the only REPORT fired, it becomes required:
-              // treating its failure as an empty result would erase the
-              // cached tasks of a task-only calendar on the next range sync.
-              reportCalendarObjects(account, calendar, 'VTODO', start, end, skipVevents),
+            : // VTODO is required whenever the calendar explicitly supports
+              // tasks — not only when it is the sole REPORT: on mixed
+              // calendars (Nextcloud stores tasks in the same collections)
+              // a silently-empty VTODO result would erase every cached task
+              // on the next range sync, and a delta full-fetch would advance
+              // the token past them. Unknown support (legacy rows) stays
+              // tolerant: some servers reject VTODO on event-only collections.
+              reportCalendarObjects(
+                  account,
+                  calendar,
+                  'VTODO',
+                  start,
+                  end,
+                  skipVevents || calendar.supportsTasks === true,
+              ),
     ]);
     return [...vevents, ...vtodos];
 }

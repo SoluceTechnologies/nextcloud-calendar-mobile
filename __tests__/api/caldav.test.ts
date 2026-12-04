@@ -231,6 +231,21 @@ describe('fetchEvents', () => {
     ).toBe(true);
   });
 
+  it('treats a VTODO failure as fatal on mixed calendars that explicitly support tasks', async () => {
+    // Nextcloud stores tasks in the same collections as events and advertises
+    // both components — a failed VTODO REPORT must not silently degrade to an
+    // empty result, or the next range sync would erase every cached task.
+    mockFetch.mockImplementation((_url: string, opts: any) => {
+      const body = opts.body as string;
+      if (body.includes('name="VTODO"')) return Promise.resolve({ status: 500, text: async () => '' });
+      return Promise.resolve({ status: 207, text: async () => multistatus('') });
+    });
+
+    await expect(
+      fetchEvents(account, { ...targetCalendar, supportsTasks: true }, range.s, range.e),
+    ).rejects.toThrow('fetchEvents HTTP 500');
+  });
+
   it('still tolerates a VTODO failure when the VEVENT REPORT also fired', async () => {
     const eventIcs = 'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:ev-1\r\nSUMMARY:Meeting\r\nDTSTART:20260815T090000Z\r\nDTEND:20260815T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR';
     mockFetch.mockImplementation((_url: string, opts: any) => {
