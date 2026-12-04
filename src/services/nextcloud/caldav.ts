@@ -1,5 +1,5 @@
 import type { Account, CalendarMeta, CalendarEvent } from '@/types';
-import { parseMultistatus, okProps, textProp, hrefProp, decodeXmlEntities } from './davXml';
+import { parseMultistatus, okProps, textProp, hrefProp } from './davXml';
 import { parseIcsObjectsAsync } from '@/utils/caldav-parse';
 import { settleAll } from '@/utils/settle';
 import { httpErrorFrom } from '../shared/errors';
@@ -29,23 +29,6 @@ function extractSlug(url: string): string {
 // decodeXmlEntities moved to ./davXml — re-exported for backwards compatibility.
 export { decodeXmlEntities } from './davXml';
 
-function extractPropHref(xml: string, localName: string): string | undefined {
-  const prop = new RegExp(
-    `<[A-Za-z0-9_.-]*:?${localName}(?:\\s[^>]*)?>([\\s\\S]*?)</[A-Za-z0-9_.-]*:?${localName}\\s*>`,
-    'i',
-  ).exec(xml)?.[1];
-  const href = prop && /<[A-Za-z0-9_.-]*:?href(?:\s[^>]*)?>([\s\S]*?)</i.exec(prop)?.[1];
-  return href ? decodeXmlEntities(href).trim() : undefined;
-}
-
-function splitResponses(xml: string): string[] {
-  const chunks: string[] = [];
-  const re = /<d:response[^>]*>([\s\S]*?)<\/d:response>/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(xml)) !== null) chunks.push(m[0]);
-  return chunks;
-}
-
 async function davFetch(
   url: string,
   account: Pick<Account, 'username' | 'appPassword'>,
@@ -74,7 +57,7 @@ export async function validateCredentials(params: {
   });
   if (res.status !== 207 && !res.ok) throw httpErrorFrom(res, 'validateCredentials');
 
-  const principalPath = extractPropHref(await res.text(), 'current-user-principal');
+  const principalPath = firstHrefProp(await res.text(), 'current-user-principal');
 
   if (!principalPath) {
     const principalUrl = `${params.baseUrl}/remote.php/dav/principals/users/${encodeURIComponent(params.username)}/`;
@@ -95,7 +78,7 @@ export async function validateCredentials(params: {
     return { davUserId: extractSlug(principalPath) || params.username };
   }
 
-  const homePath = extractPropHref(await homeRes.text(), 'calendar-home-set');
+  const homePath = firstHrefProp(await homeRes.text(), 'calendar-home-set');
   return { davUserId: extractSlug(homePath ?? principalPath) || params.username };
 }
 
@@ -276,6 +259,15 @@ export async function fetchCalendars(account: Account): Promise<CalendarMeta[]> 
 }
 
 export const BIRTHDAY_CALENDAR_SLUG = 'contact_birthdays';
+
+function firstHrefProp(xml: string, localName: string): string | undefined {
+  const ms = parseMultistatus(xml);
+  for (const response of ms.responses) {
+    const href = hrefProp(okProps(response), localName);
+    if (href) return href;
+  }
+  return undefined;
+}
 
 function caldavStamp(d: Date): string {
   return `${d.toISOString().replace(/[-:]/g, '').split('.')[0]}Z`;

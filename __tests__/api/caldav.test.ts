@@ -698,6 +698,28 @@ describe('validateCredentials davUserId discovery', () => {
     expect(mockFetch.mock.calls[1][0]).toBe('https://cloud.example.com/remote.php/dav/principals/users/jdoe/');
   });
 
+  it('parses the principal even with renamed namespace prefixes', async () => {
+    mockFetch
+      .mockResolvedValueOnce({
+        status: 207, ok: true,
+        text: async () =>
+          `<x:multistatus xmlns:x="DAV:"><x:response><x:href>/remote.php/dav/</x:href><x:propstat><x:prop>` +
+          `<x:current-user-principal><x:href>/remote.php/dav/principals/users/jdoe/</x:href></x:current-user-principal>` +
+          `</x:prop></x:propstat></x:response></x:multistatus>`,
+      })
+      .mockResolvedValueOnce({
+        status: 207, ok: true,
+        text: async () =>
+          `<x:multistatus xmlns:x="DAV:" xmlns:y="urn:ietf:params:xml:ns:caldav"><x:response><x:href>/x</x:href><x:propstat><x:prop>` +
+          `<y:calendar-home-set><x:href>/remote.php/dav/calendars/jdoe/</x:href></y:calendar-home-set>` +
+          `</x:prop></x:propstat></x:response></x:multistatus>`,
+      });
+
+    const res = await validateCredentials(creds);
+
+    expect(res.davUserId).toBe('jdoe');
+  });
+
   it('resolves the principal against the origin on a subdirectory install', async () => {
     const uuid = 'ABCDEF';
     mockFetch
