@@ -62,8 +62,6 @@ function EventBlock({ event }: { event: AgendaEventItem }) {
         borderRadius: widgetRadius.sm,
         padding: 10,
       }}
-      clickAction="OPEN_URI"
-      clickActionData={{ uri: event.deepLink }}
     >
       <TextWidget text={event.title} maxLines={1} style={{ fontSize: widgetType.body, fontWeight: '500', color: fg }} />
       <TextWidget text={event.timeLabel} maxLines={1} style={{ fontSize: widgetType.time, color: fg, marginTop: 2 }} />
@@ -73,7 +71,11 @@ function EventBlock({ event }: { event: AgendaEventItem }) {
 
 function EventRow({ event }: { event: AgendaEventItem }) {
   return (
-    <FlexWidget style={{ width: 'match_parent', flexDirection: 'column', paddingTop: widgetSpacing.sm }}>
+    <FlexWidget
+      style={{ width: 'match_parent', flexDirection: 'column', paddingTop: widgetSpacing.sm }}
+      clickAction="OPEN_URI"
+      clickActionData={{ uri: event.deepLink }}
+    >
       <EventBlock event={event} />
     </FlexWidget>
   );
@@ -135,7 +137,11 @@ function NextEventsRow({ group, event, firstOfDay, palette }: {
   palette: Palette;
 }) {
   return (
-    <FlexWidget style={{ width: 'match_parent', flexDirection: 'row', paddingTop: widgetSpacing.sm }}>
+    <FlexWidget
+      style={{ width: 'match_parent', flexDirection: 'row', paddingTop: widgetSpacing.sm }}
+      clickAction="OPEN_URI"
+      clickActionData={{ uri: event.deepLink }}
+    >
       <FlexWidget style={{ width: 40, alignItems: 'center', paddingTop: 10 }}>
         {firstOfDay && (
           <TextWidget

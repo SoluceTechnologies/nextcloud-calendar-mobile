@@ -1,3 +1,4 @@
+import { render } from '@testing-library/react-native';
 import type { AgendaSnapshot, AgendaTimelineEntry } from '@/features/widget/core/types';
 
 jest.mock('react-native-android-widget', () => ({
@@ -214,4 +215,48 @@ describe('month widget links', () => {
     expect(monthWidgetDayUri('2026-10-03'))
       .toBe('nextcloud-calendar:///calendar?date=2026-10-03');
   });
+});
+
+describe('scrollable agenda widgets', () => {
+  const event = {
+    uid: 'standup',
+    title: 'Standup',
+    startIso: '2026-08-26T09:00:00.000Z',
+    endIso: '2026-08-26T09:15:00.000Z',
+    allDay: false,
+    color: '#0082C9',
+    timeLabel: '09:00',
+    deepLink: 'nextcloud-calendar://event/standup',
+  };
+  const snapshotWithEvent: AgendaSnapshot = {
+    ...makeSnapshot('26'),
+    events: [event],
+    sections: [{ dayKey: '2026-08-26', dayLabel: 'WED', dayNumber: '26', weekdayLong: 'Wednesday', isToday: true, items: [event] }],
+  };
+
+  async function renderedListRows(widgetName: string) {
+    const store = require('@/features/widget/storage/widgetStore');
+    store.readAgendaSnapshot.mockReturnValue(snapshotWithEvent);
+    const { widgetTaskHandler } = require('@/features/widget/surfaces/homeWidget/homeWidget.android');
+    const props = { ...handlerProps('WIDGET_CLICK'), widgetInfo: { ...handlerProps('WIDGET_CLICK').widgetInfo, widgetName } };
+    await widgetTaskHandler(props);
+    const { UNSAFE_root } = render(props.renderWidget.mock.calls[0][0].light);
+    const list = UNSAFE_root.find((node) => (node.type as unknown) === 'ListWidget');
+    type RenderedNode = { type: unknown; props: Record<string, unknown>; children: RenderedNode[] };
+    const firstHostNode = (node: RenderedNode): RenderedNode =>
+      typeof node.type === 'string' ? node : firstHostNode(node.children[0]);
+    return (list.children as RenderedNode[]).map(firstHostNode);
+  }
+
+  it.each(['CalendarLargeWidget', 'CalendarNextEventsWidget'])(
+    'opens the tapped event from a %s row',
+    async (widgetName) => {
+      const rows = await renderedListRows(widgetName);
+      const eventRows = rows.filter((row) => row.props.clickAction !== undefined);
+
+      expect(eventRows).toHaveLength(1);
+      expect(eventRows[0].props.clickAction).toBe('OPEN_URI');
+      expect(eventRows[0].props.clickActionData).toEqual({ uri: event.deepLink });
+    },
+  );
 });
