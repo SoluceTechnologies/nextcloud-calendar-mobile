@@ -291,6 +291,48 @@ describe('fetchEventsByHrefs', () => {
     expect(returnedHrefs).toEqual(new Set(['https://cloud.example.com/p/a.ics']));
   });
 
+  it('halves an oversized batch instead of failing the sync', async () => {
+    const tooLarge = Object.assign(new Error('response body exceeds limit'), { code: 'RESPONSE_TOO_LARGE' });
+    const nativeReq = TlsTrust.request as jest.Mock;
+    // the initial 4-href batch blows the cap; both halves then succeed
+    nativeReq.mockImplementationOnce(() => Promise.reject(tooLarge));
+    mockFetch.mockImplementation((_url: string, opts: any) => {
+      const body = opts.body as string;
+      const paths = [...body.matchAll(/<d:href>([^<]+)<\/d:href>/g)].map((m) => m[1]);
+      const inner = paths
+        .map((p2) => respFor(p2, p2.split('/').pop()!.replace('.ics', '')))
+        .join('');
+      return Promise.resolve({
+        status: 207,
+        text: async () => `<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">${inner}</d:multistatus>`,
+      });
+    });
+
+    const hrefs = ['a', 'b', 'c', 'd'].map((h) => `https://cloud.example.com/p/${h}.ics`);
+    const { events } = await fetchEventsByHrefs(account, cal, hrefs, range.s, range.e);
+
+    expect(events.map((e) => e.uid).sort()).toEqual(['a', 'b', 'c', 'd']);
+    // 1 failed batch of 4 + 2 halves of 2
+    const sizes = mockFetch.mock.calls.map(
+      (c) => [...(c[1].body as string).matchAll(/<d:href>/g)].length,
+    );
+    expect(sizes).toEqual([2, 2]);
+  });
+
+  it('still fails when a single object exceeds the cap', async () => {
+    const tooLarge = Object.assign(new Error('response body exceeds limit'), { code: 'RESPONSE_TOO_LARGE' });
+    const nativeReq = TlsTrust.request as jest.Mock;
+    const original = nativeReq.getMockImplementation();
+    nativeReq.mockImplementation(() => Promise.reject(tooLarge));
+    try {
+      await expect(
+        fetchEventsByHrefs(account, cal, ['https://cloud.example.com/p/a.ics'], range.s, range.e),
+      ).rejects.toThrow();
+    } finally {
+      if (original) nativeReq.mockImplementation(original);
+    }
+  });
+
   it('splits into multiple requests above MULTIGET_BATCH', async () => {
     mockFetch.mockResolvedValue({
       status: 207,

@@ -2,7 +2,7 @@ import type { Account, CalendarMeta, CalendarEvent } from '@/types';
 import { parseIcsObjectsAsync } from '@/utils/caldav-parse';
 import { settleAll } from '@/utils/settle';
 import { httpErrorFrom } from '../shared/errors';
-import { trustedFetch, type TrustedResponse } from '../shared/trustedFetch';
+import { trustedFetch, type TrustedResponse, ResponseTooLargeError } from '../shared/trustedFetch';
 
 function basicAuth(account: Pick<Account, 'username' | 'appPassword'>): string {
   return 'Basic ' + btoa(`${account.username}:${account.appPassword}`);
@@ -567,12 +567,31 @@ export async function fetchEventsByHrefs(
     );
   };
 
+  // A whole batch can legitimately exceed the response cap when its events
+  // carry inline attachments — failing it outright would stall the sync
+  // forever (the sync token never advances past the batch). Halve the batch
+  // until each part fits; a single object over the cap is genuinely
+  // pathological and still fails.
+  const fetchBatchAdaptive = async (batch: string[]): Promise<CalendarEvent[]> => {
+    try {
+      return await fetchBatch(batch);
+    } catch (e) {
+      if (!(e instanceof ResponseTooLargeError) || batch.length <= 1) throw e;
+      const mid = Math.ceil(batch.length / 2);
+      const [left, right] = await Promise.all([
+        fetchBatchAdaptive(batch.slice(0, mid)),
+        fetchBatchAdaptive(batch.slice(mid)),
+      ]);
+      return [...left, ...right];
+    }
+  };
+
   for (let i = 0; i < hrefs.length; i += MULTIGET_BATCH * MULTIGET_CONCURRENCY) {
     const windowTasks: Promise<CalendarEvent[]>[] = [];
     for (let j = 0; j < MULTIGET_CONCURRENCY; j++) {
       const start = i + j * MULTIGET_BATCH;
       if (start >= hrefs.length) break;
-      windowTasks.push(fetchBatch(hrefs.slice(start, start + MULTIGET_BATCH)));
+      windowTasks.push(fetchBatchAdaptive(hrefs.slice(start, start + MULTIGET_BATCH)));
     }
     const results = await Promise.all(windowTasks);
     for (const r of results) out.push(...r);
