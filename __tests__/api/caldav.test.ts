@@ -294,6 +294,40 @@ describe('fetchEventsByHrefs', () => {
     expect(events).toEqual([]);
     expect(returnedHrefs.size).toBe(0);
   });
+
+  it('extracts calendar-data whatever prefix the server uses', async () => {
+    const xml = `<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/p/x.ics</d:href><d:propstat><d:prop><c:calendar-data>${icsFor('x')}</c:calendar-data></d:prop></d:propstat></d:response></d:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const { events } = await fetchEventsByHrefs(
+      account, cal, ['https://cloud.example.com/p/x.ics'], range.s, range.e,
+    );
+
+    expect(events.map((e) => e.uid)).toEqual(['x']);
+  });
+
+  it('extracts CDATA-wrapped calendar-data', async () => {
+    const xml = `<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/p/cd.ics</d:href><d:propstat><d:prop><cal:calendar-data><![CDATA[${icsFor('cd')}]]></cal:calendar-data></d:prop></d:propstat></d:response></d:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const { events } = await fetchEventsByHrefs(
+      account, cal, ['https://cloud.example.com/p/cd.ics'], range.s, range.e,
+    );
+
+    expect(events.map((e) => e.uid)).toEqual(['cd']);
+  });
+
+  it('decodes entities inside calendar-data exactly once', async () => {
+    const escIcs = icsFor('ent').replace('SUMMARY:ent', 'SUMMARY:A &amp;amp; B');
+    const xml = `<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav"><d:response><d:href>/p/ent.ics</d:href><d:propstat><d:prop><cal:calendar-data>${escIcs}</cal:calendar-data></d:prop></d:propstat></d:response></d:multistatus>`;
+    mockFetch.mockResolvedValue({ status: 207, text: async () => xml });
+
+    const { events } = await fetchEventsByHrefs(
+      account, cal, ['https://cloud.example.com/p/ent.ics'], range.s, range.e,
+    );
+
+    expect(events.map((e) => e.summary)).toEqual(['A &amp; B']);
+  });
 });
 
 describe('fetchCalendars', () => {

@@ -319,14 +319,15 @@ async function reportCalendarObjects(
     return [];
   }
   const xml = await res.text();
+  const ms = parseMultistatus(xml);
 
   const items: { ics: string; href: string }[] = [];
-  for (const chunk of splitResponses(xml)) {
-    const hrefMatch = chunk.match(/<d:href>([^<]+)<\/d:href>/);
-    const dataMatch = chunk.match(/<[\w]+:calendar-data[^>]*>([\s\S]*?)<\/[\w]+:calendar-data>/);
-    if (dataMatch?.[1] && hrefMatch?.[1]) {
-      const href = absUrl(account, hrefMatch[1]);
-      items.push({ ics: decodeXmlEntities(dataMatch[1].trim()), href });
+  for (const response of ms.responses) {
+    const href = response.hrefs[0];
+    if (!href) continue;
+    const data = textProp(okProps(response), 'calendar-data');
+    if (data) {
+      items.push({ ics: data, href: absUrl(account, href) });
     }
   }
 
@@ -550,14 +551,17 @@ export async function fetchEventsByHrefs(
     });
     if (res.status !== 207) throw new Error(`fetchEventsByHrefs HTTP ${res.status}`);
     const xml = await res.text();
+    const ms = parseMultistatus(xml);
 
     const items: { ics: string; href: string }[] = [];
-    for (const chunk of splitResponses(xml)) {
-      const hrefMatch = chunk.match(/<d:href>([^<]+)<\/d:href>/);
-      if (hrefMatch?.[1]) returnedHrefs.add(absUrl(account, hrefMatch[1]));
-      const dataMatch = chunk.match(/<cal:calendar-data[^>]*>([\s\S]*?)<\/cal:calendar-data>/);
-      if (dataMatch?.[1] && hrefMatch?.[1]) {
-        items.push({ ics: decodeXmlEntities(dataMatch[1].trim()), href: absUrl(account, hrefMatch[1]) });
+    for (const response of ms.responses) {
+      const href = response.hrefs[0];
+      if (!href) continue;
+      const abs = absUrl(account, href);
+      returnedHrefs.add(abs);
+      const data = textProp(okProps(response), 'calendar-data');
+      if (data) {
+        items.push({ ics: data, href: abs });
       }
     }
 
