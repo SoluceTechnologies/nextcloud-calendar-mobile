@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { storage } from '@/storage';
 import { trustedFetch } from '@/services/shared/trustedFetch';
 import type { Account } from '@/types';
+import { logger } from '@/utils/logger';
 
 type AccountRef = Pick<Account, 'id' | 'baseUrl' | 'username' | 'appPassword'>;
 
@@ -29,7 +30,7 @@ function loadPhoto(account: AccountRef, photoUrl: string, key: string): Promise<
   const request = (async () => {
     const res = await trustedFetch(photoUrl, { headers: { Authorization: basicAuth(account) } });
     if (!res.ok) {
-      console.warn('[useContactAvatar] non-ok response', res.status, photoUrl);
+      logger.warn('[useContactAvatar] non-ok response', res.status, photoUrl);
       return null;
     }
     const contentType = res.headers.get('content-type') || 'image/jpeg';
@@ -38,7 +39,7 @@ function loadPhoto(account: AccountRef, photoUrl: string, key: string): Promise<
     return uri;
   })()
     .catch((e) => {
-      console.warn('[useContactAvatar] failed to load photo', photoUrl, e);
+      logger.warn('[useContactAvatar] failed to load photo', photoUrl, e);
       return null;
     })
     .finally(() => {

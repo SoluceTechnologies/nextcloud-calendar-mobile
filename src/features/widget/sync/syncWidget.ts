@@ -14,6 +14,7 @@ import {selectOngoingEvent, shouldClearLiveEvent} from '../core/liveEvent';
 import {readLiveEvent} from '../storage/widgetStore';
 import {homeWidget} from '../surfaces/homeWidget';
 import {liveActivity} from '../surfaces/liveActivity';
+import { logger } from '@/utils/logger';
 
 let running = false;
 let pending = false;
@@ -57,7 +58,7 @@ async function runSync(now: Date): Promise<void> {
             else if (shouldClearLiveEvent(readLiveEvent(), liveEvents.length, now)) await liveActivity.clear();
         }
     } catch (error) {
-        console.warn('[widget] sync failed', error);
+        logger.warn('[widget] sync failed', error);
     }
 }
 

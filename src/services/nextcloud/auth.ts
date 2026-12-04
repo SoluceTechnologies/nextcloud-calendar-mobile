@@ -4,6 +4,7 @@ import type { Account } from '@/types';
 import { fetchUserInfo } from './nextcloud';
 import { hostKeyFromUrl, removePinsForHost } from '@/services/shared/certPins';
 import { removeCleartextConsent } from '@/services/shared/cleartextConsent';
+import { logger } from '@/utils/logger';
 
 const ACCOUNT_IDS_KEY = 'account_ids';
 const ACTIVE_ACCOUNT_KEY = 'active_account_id';
@@ -56,7 +57,7 @@ async function migrateKeychainAccessibility(accounts: Account[]): Promise<void> 
     }
     storage.set(ACCESSIBILITY_MIGRATED_KEY, true);
   } catch (error) {
-    console.warn('[auth] keychain accessibility migration failed:', String(error));
+    logger.warn('[auth] keychain accessibility migration failed:', String(error));
   }
 }
 

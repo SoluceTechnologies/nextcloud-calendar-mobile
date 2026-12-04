@@ -10,6 +10,7 @@ import {useSettingsStore} from '@/stores/settingsStore';
 import i18n from '@/utils/i18n';
 
 import { syncWidget } from './syncWidget';
+import { logger } from '@/utils/logger';
 
 export const WIDGET_BACKGROUND_TASK = 'widget-agenda-refresh';
 
@@ -45,7 +46,7 @@ TaskManager.defineTask(WIDGET_BACKGROUND_TASK, async () => {
     await runBackgroundWidgetSync();
     return BackgroundTask.BackgroundTaskResult.Success;
   } catch (error) {
-    if (__DEV__) console.warn('[widget] background sync failed', error);
+    if (__DEV__) logger.warn('[widget] background sync failed', error);
     return BackgroundTask.BackgroundTaskResult.Failed;
   }
 });
@@ -59,7 +60,7 @@ export async function registerWidgetBackgroundSync(): Promise<void> {
       minimumInterval: MINIMUM_INTERVAL_MINUTES,
     });
   } catch (error) {
-    if (__DEV__) console.warn('[widget] background sync registration failed', error);
+    if (__DEV__) logger.warn('[widget] background sync registration failed', error);
   }
 }
 

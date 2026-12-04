@@ -11,6 +11,7 @@ import { normalizeEvents } from '@/utils/normalizeEvent';
 import { monthRange } from '../utils/range';
 import { AGENDA_QUERY_RADIUS_DAYS } from '../utils/agendaSections';
 import type { CalendarEvent } from '@/types';
+import { logger } from '@/utils/logger';
 
 export function useCalendarData(date: Date, agendaEnabled = false) {
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
@@ -43,7 +44,7 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
     if (!activeAccount || calendars.length === 0) return;
     if (calendars.some((c) => c.accountId !== activeAccount.id)) {
       if (__DEV__) {
-        console.warn('[useCalendarData] stale calendars for account, skipping sync', activeAccount.id);
+        logger.warn('[useCalendarData] stale calendars for account, skipping sync', activeAccount.id);
       }
       return;
     }
@@ -53,7 +54,7 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
       try {
         await syncVisibleRange(activeAccount, calendars, start, end);
       } catch (error) {
-        console.warn('[useCalendarData] syncVisibleRange failed:', String(error));
+        logger.warn('[useCalendarData] syncVisibleRange failed:', String(error));
       } finally {
         if (active) setSyncing(false);
       }

@@ -8,6 +8,7 @@ import i18n from '@/utils/i18n';
 
 import { alertBody } from './alertContent';
 import { alertTimes } from './alerts';
+import { logger } from '@/utils/logger';
 
 const CHANNEL_ID = 'event-alerts';
 const HORIZON_DAYS = 30;
@@ -112,6 +113,6 @@ async function scheduleOnce(now: Date): Promise<void> {
     }
     lastFingerprint = fingerprint;
   } catch (error) {
-    if (__DEV__) console.warn('[alerts] scheduling failed', error);
+    if (__DEV__) logger.warn('[alerts] scheduling failed', error);
   }
 }

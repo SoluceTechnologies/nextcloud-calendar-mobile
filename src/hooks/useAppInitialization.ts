@@ -19,6 +19,7 @@ import { syncCalendars } from '@/database/sync';
 import { migrateFromAsyncStorage } from '@/storage';
 import { yieldToUI } from '@/utils/scheduling';
 import { pushPinsToNative } from '@/services/shared/certPins';
+import { logger } from '@/utils/logger';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -66,7 +67,7 @@ export function useAppInitialization() {
           void yieldToUI()
             .then(() => syncCalendars(activeAccount))
             .catch((e) => {
-              console.warn('[useAppInitialization] syncCalendars failed:', String(e));
+              logger.warn('[useAppInitialization] syncCalendars failed:', String(e));
             });
           // Profile refresh only ever enriches display names and timezones. It
           // re-reads secure storage, so an empty result means that read failed,
@@ -78,20 +79,20 @@ export function useAppInitialization() {
               if (refreshed.length > 0) setAccounts(refreshed);
             })
             .catch((e) => {
-              console.warn('[useAppInitialization] refreshAccountProfiles failed:', String(e));
+              logger.warn('[useAppInitialization] refreshAccountProfiles failed:', String(e));
             });
           void fetchCapabilities(activeAccount)
             .then((caps) => {
               if (mounted && caps) setCapabilities(caps);
             })
             .catch((e) => {
-              console.warn('[useAppInitialization] fetchCapabilities failed:', String(e));
+              logger.warn('[useAppInitialization] fetchCapabilities failed:', String(e));
             });
         }
         if (mounted) setIsAppReady(true);
       } catch (e) {
         attempts += 1;
-        console.warn(`[useAppInitialization] boot attempt ${attempts} failed:`, String(e));
+        logger.warn(`[useAppInitialization] boot attempt ${attempts} failed:`, String(e));
         // Hold the splash and retry on the next foreground, when secure storage
         // is readable again. Give up after a few tries so a permanent failure
         // still lets the user reach the setup screen instead of a dead splash.

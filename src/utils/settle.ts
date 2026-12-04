@@ -1,3 +1,5 @@
+import { logger } from '@/utils/logger';
+
 export interface SettleResult<T> {
     values: T[];
     failures: unknown[];
@@ -47,7 +49,7 @@ export async function settleAll<T>(
     });
 
     if (failures.length > 0) {
-        console.warn(
+        logger.warn(
             `[settleAll] ${failures.length}/${results.length} task(s) failed:`,
             failures.map((f) => String(f)).slice(0, 5),
         );

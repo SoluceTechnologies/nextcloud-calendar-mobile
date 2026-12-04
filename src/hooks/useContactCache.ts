@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useAccounts } from '@/hooks/useAccounts';
 import { useAccountStore } from '@/stores/accountStore';
 import { prefetchContacts } from '@/services/nextcloud/contactCache';
+import { logger } from '@/utils/logger';
 
 export function useContactCache(): void {
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
@@ -11,7 +12,7 @@ export function useContactCache(): void {
   useEffect(() => {
     if (!activeAccount) return;
     void prefetchContacts(activeAccount).catch((e) => {
-      console.warn('[useContactCache] prefetch failed:', String(e));
+      logger.warn('[useContactCache] prefetch failed:', String(e));
     });
   }, [activeAccount]);
 }

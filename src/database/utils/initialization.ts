@@ -1,6 +1,7 @@
 import { Database } from '@nozbe/watermelondb';
 
 import { getDatabaseInstance } from '../DatabaseProvider';
+import { logger } from '@/utils/logger';
 
 export class DatabaseInitializer {
   private static instance: DatabaseInitializer;
@@ -22,9 +23,9 @@ export class DatabaseInitializer {
       const db = getDatabaseInstance();
       await this.probeDatabase(db);
       this.isInitialized = true;
-      console.log('Database initialization completed successfully');
+      logger.log('Database initialization completed successfully');
     } catch (err) {
-      console.error(`Database initialization failed: ${err}`);
+      logger.error(`Database initialization failed: ${err}`);
       throw err;
     }
   }
@@ -32,7 +33,7 @@ export class DatabaseInitializer {
   private async probeDatabase(db: Database): Promise<void> {
     const startedAt = Date.now();
     await db.collections.get('events').query().fetchCount();
-    console.log(`Database probe completed (${Date.now() - startedAt}ms)`);
+    logger.log(`Database probe completed (${Date.now() - startedAt}ms)`);
   }
 
   isReady(): boolean {

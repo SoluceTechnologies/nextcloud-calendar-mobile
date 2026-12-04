@@ -3,6 +3,7 @@ import {utf8ToBase64, base64ToBytes, base64ToUtf8} from './base64';
 import {parseRetryAfter} from './errors';
 import { isCleartextAllowed } from './cleartextConsent';
 import { hostKeyFromUrl } from './certPins';
+import { logger } from '@/utils/logger';
 
 export class UntrustedCertError extends Error {
     host: string;
@@ -191,6 +192,6 @@ export async function trustedFetch(url: string, init: Init = {}): Promise<Truste
         }
     }
 
-    console.warn('[trustedFetch] request failed', init.method ?? 'GET', url, lastError);
+    logger.warn('[trustedFetch] request failed', init.method ?? 'GET', url, lastError);
     throw new Error('Network request failed');
 }

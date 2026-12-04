@@ -3,6 +3,7 @@ import { parseIcsObjectsAsync } from '@/utils/caldav-parse';
 import { settleAll } from '@/utils/settle';
 import { httpErrorFrom } from '../shared/errors';
 import { trustedFetch, type TrustedResponse } from '../shared/trustedFetch';
+import { logger } from '@/utils/logger';
 
 function basicAuth(account: Pick<Account, 'username' | 'appPassword'>): string {
   return 'Basic ' + btoa(`${account.username}:${account.appPassword}`);
@@ -325,7 +326,7 @@ async function reportCalendarObjects(
   }, start, end);
 
   if (items.length > 0 && parsed.length === 0) {
-    console.warn(
+    logger.warn(
       `[fetchEvents] ${calendar.slug}: extracted ${items.length} ICS items but parsed 0 events`,
     );
   }
@@ -446,7 +447,7 @@ export async function putEvent(
   });
   if (!res.ok) {
     const body = await res.text().catch(() => '');
-    console.error('[putEvent] error body:', body.slice(0, 300));
+    logger.error('[putEvent] error body:', body.slice(0, 300));
     throw httpErrorFrom(res, 'putEvent');
   }
 }
@@ -463,7 +464,7 @@ export async function updateEvent(
   });
   if (!res.ok) {
     const body = await res.text().catch(() => '');
-    console.error('[updateEvent] error body:', body.slice(0, 300));
+    logger.error('[updateEvent] error body:', body.slice(0, 300));
     throw httpErrorFrom(res, 'updateEvent');
   }
 }
@@ -481,7 +482,7 @@ export async function moveEvent(
   });
   if (!res.ok && res.status !== 201 && res.status !== 204) {
     const body = await res.text().catch(() => '');
-    console.error('[moveEvent] error body:', body.slice(0, 300));
+    logger.error('[moveEvent] error body:', body.slice(0, 300));
     throw httpErrorFrom(res, 'moveEvent');
   }
 }
@@ -491,7 +492,7 @@ export async function deleteEvent(
   href: string
 ): Promise<void> {
   const res = await davFetch(href, account, { method: 'DELETE' });
-  if (res.status === 404) console.warn('[deleteEvent] 404, nothing deleted at', href);
+  if (res.status === 404) logger.warn('[deleteEvent] 404, nothing deleted at', href);
   if (!res.ok && res.status !== 404) throw httpErrorFrom(res, 'deleteEvent');
 }
 

@@ -25,6 +25,7 @@ import { releasePending } from '@/database/pendingWrites';
 import { eventKey } from '@/database/sync';
 import { occurrenceSlot } from '@/features/event/occurrenceTarget';
 import type { Account, CalendarMeta, CalendarEvent, CreateEventInput, RecurrenceEditScope } from '@/types';
+import { logger } from '@/utils/logger';
 
 const TALK_URL_PATTERN = /\/call\//;
 
@@ -362,7 +363,7 @@ export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
                 sequence = extractSequence(masterIcs) + 1;
                 preserved = filterPreserved(extractExtraVeventLines(masterIcs));
               } catch (error) {
-                console.warn('[useUpdateEvent] failed to fetch master ics for sequence/extra lines:', error);
+                logger.warn('[useUpdateEvent] failed to fetch master ics for sequence/extra lines:', error);
               }
             }
             await updateEvent(account, event.href, buildIcsForInput(uid, masterInput, location, description, timezone, sequence, preserved));

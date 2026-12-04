@@ -23,6 +23,7 @@ import { buildFreshTimeline } from '../../core/buildTimeline';
 import { buildMonthWidgetSnapshot } from '../../core/monthSnapshot';
 import { useSettingsStore } from '@/stores/settingsStore';
 import i18n from '@/utils/i18n';
+import { logger } from '@/utils/logger';
 
 type Palette = ReturnType<typeof widgetPalette>;
 
@@ -569,7 +570,7 @@ export const widgetTaskHandler = async (props: WidgetTaskHandlerProps) => {
         }
       }
     } catch (error) {
-      if (__DEV__) console.warn('[widget] handler refresh failed', error);
+      if (__DEV__) logger.warn('[widget] handler refresh failed', error);
     }
   }
 };

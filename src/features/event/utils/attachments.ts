@@ -23,6 +23,7 @@ import { utf8ToBase64 } from '@/services/shared/base64';
 import { base64Fingerprint, extractEventAttachments } from '@/utils/caldav-parse';
 import i18n from '@/utils/i18n';
 import type { Account, EventAttachment } from '@/types';
+import { logger } from '@/utils/logger';
 
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const ATTACHMENT_CACHE_TTL_MS = 60 * 60 * 1000;
@@ -274,7 +275,7 @@ export async function openAttachment(
       await openUriAttachment(att, account);
     }
   } catch (error) {
-    console.warn('[attachments] open failed', error);
+    logger.warn('[attachments] open failed', error);
     Alert.alert(i18n.t('event.attachmentOpenError'));
   }
 }

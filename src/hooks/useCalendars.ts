@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { syncCalendars } from '@/database/sync';
 import { useCalendarsFromDb } from '@/database/useCalendars';
 import type { Account, CalendarMeta } from '@/types';
+import { logger } from '@/utils/logger';
 
 const LIVE_POLL_MS = 30000;
 
@@ -18,7 +19,7 @@ export function useCalendars(account: Account | null): { data: CalendarMeta[]; i
       if (withSpinner) setIsFetching(true);
       syncCalendars(account)
         .catch((e) => {
-          console.warn('[useCalendars] syncCalendars failed:', String(e));
+          logger.warn('[useCalendars] syncCalendars failed:', String(e));
         })
         .finally(() => {
           if (active && withSpinner) setIsFetching(false);

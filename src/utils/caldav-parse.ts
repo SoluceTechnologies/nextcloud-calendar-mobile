@@ -5,6 +5,7 @@ import { taskIsCompleted } from '@/utils/vtodo';
 import { yieldToUI } from '@/utils/scheduling';
 import { isValidTimeZone, zonedWallTimeToUtc } from '@/utils/timezone';
 import { NO_ALARM_PROP, triggerToMinutes } from '@/features/notifications/alerts';
+import { logger } from '@/utils/logger';
 
 interface ParseCalMeta {
   calendarId: string;
@@ -303,7 +304,7 @@ function eventTzid(vevent: ICAL.Component): string | undefined {
   const raw = vevent.getFirstProperty('dtstart')?.getParameter('tzid');
   if (typeof raw !== 'string' || !raw) return undefined;
   if (isValidTimeZone(raw)) return raw;
-  console.warn(`[caldav-parse] unresolvable TZID "${raw}", falling back to ical.js`);
+  logger.warn(`[caldav-parse] unresolvable TZID "${raw}", falling back to ical.js`);
   return undefined;
 }
 
@@ -621,7 +622,7 @@ function* parseIcsItemGen(
       }
     }
   } catch (error) {
-    console.warn(`[caldav-parse] failed to parse ICS (${href}):`, error);
+    logger.warn(`[caldav-parse] failed to parse ICS (${href}):`, error);
   }
 
   return events;

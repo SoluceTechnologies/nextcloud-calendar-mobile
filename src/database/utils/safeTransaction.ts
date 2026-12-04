@@ -1,4 +1,5 @@
 import { Database } from '@nozbe/watermelondb';
+import { logger } from '@/utils/logger';
 
 export async function safeWrite<T>(
   database: Database,
@@ -12,11 +13,11 @@ export async function safeWrite<T>(
     const result = await database.write(operation, operationName);
     const duration = Date.now() - startedAt;
     if (duration > timeoutMs) {
-      console.warn(`Database write operation "${operationName}" was slow (${duration}ms)`);
+      logger.warn(`Database write operation "${operationName}" was slow (${duration}ms)`);
     }
     return result;
   } catch (err) {
-    console.error(
+    logger.error(
       `Failed database write operation "${operationName}" after ${Date.now() - startedAt}ms:`,
       String(err),
     );
