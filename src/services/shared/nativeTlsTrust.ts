@@ -7,7 +7,6 @@ export type NativeRequest = {
   bodyBase64?: string;
   timeoutMs: number;
   maxBodyBytes?: number;
-  requestId?: string;
 };
 
 export type NativeResult =
@@ -30,7 +29,6 @@ export type NativeResult =
 export interface TlsTrustNative {
   setPins(pins: Record<string, string[]>): void;
   request(params: NativeRequest): Promise<NativeResult>;
-  cancel(requestId: string): void;
 }
 
 export const TlsTrust: TlsTrustNative = requireNativeModule<TlsTrustNative>('TlsTrust');
