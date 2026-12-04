@@ -393,10 +393,10 @@
     "tasks": "タスク"
   },
   "widget": {
-    "liveRemaining": "残り {{duration}}",
+    "liveRemaining": "残り{{duration}}",
     "liveRemainingShort": "{{duration}}",
-    "durationHour": "h",
-    "durationMinute": "m",
+    "durationHour": "時間",
+    "durationMinute": "分",
     "emptyAgenda": "今後のイベントはありません",
     "videoConference": "ビデオ会議: {{provider}}"
   },

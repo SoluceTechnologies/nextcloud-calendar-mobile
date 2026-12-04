@@ -243,6 +243,14 @@ describe('formatRemaining', () => {
     expect(formatRemaining(206, { hour: 'ч', minute: 'м' })).toBe('3ч26');
     expect(formatRemaining(47, { hour: 'ч', minute: 'м' })).toBe('47м');
   });
+
+  it('keeps the minute suffix without zero-padding when appendMinute is enabled (Japanese)', () => {
+    const jaUnits = { hour: '時間', minute: '分', appendMinute: true };
+    expect(formatRemaining(5, jaUnits)).toBe('5分');
+    expect(formatRemaining(120, jaUnits)).toBe('2時間');
+    expect(formatRemaining(65, jaUnits)).toBe('1時間5分');
+    expect(formatRemaining(0, jaUnits)).toBe('0分');
+  });
 });
 
 describe('buildAgendaTimeline', () => {

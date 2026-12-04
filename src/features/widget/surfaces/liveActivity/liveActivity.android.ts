@@ -43,12 +43,14 @@ export const liveActivity: WidgetSurface<LiveEventState> = {
   },
   update: async (state) => {
     writeLiveEvent(state);
+    const isJapanese = i18n.language.toLowerCase().startsWith('ja');
     await LiveUpdates.update({
       title: state.title,
       textTemplate: template('widget.liveRemaining'),
       shortTemplate: template('widget.liveRemainingShort'),
       hourUnit: template('widget.durationHour'),
       minuteUnit: template('widget.durationMinute'),
+      ...(isJapanese ? { shortHourUnit: 'h', shortMinuteUnit: 'm', appendMinute: true } : {}),
       location: state.location,
       attendees: state.attendees,
       startMs: new Date(state.startIso).getTime(),
