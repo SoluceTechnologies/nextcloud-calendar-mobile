@@ -473,6 +473,12 @@ function* parseIcsItemGen(
       if (todo) events.push(todo);
     }
 
+    const masterUids = new Set(
+      vevents
+        .filter((v) => !v.getFirstPropertyValue('recurrence-id'))
+        .map((v) => v.getFirstPropertyValue('uid')),
+    );
+
     for (const vevent of vevents) {
       if (vevent.getFirstPropertyValue('recurrence-id')) continue;
 
@@ -619,6 +625,65 @@ function* parseIcsItemGen(
           dtend: resolveInstant(icalEvent.endDate, tzid, true),
         });
       }
+    }
+
+    // Overrides whose master lives outside this object (non-compliant producer,
+    // server-side corruption): they carry recoverable information and must not
+    // vanish silently. Emit them as standalone occurrences with the same
+    // occurrence identity the series expansion would use, so a master that
+    // appears later deduplicates by key instead of duplicating.
+    const rangeStartMs = rangeStart?.getTime() ?? -Infinity;
+    const rangeEndMs = rangeEnd?.getTime() ?? Infinity;
+    for (const vevent of vevents) {
+      const recurrenceProp = propTime(vevent.getFirstProperty('recurrence-id'));
+      if (!recurrenceProp) continue;
+      const uid = vevent.getFirstPropertyValue('uid');
+      if (typeof uid !== 'string' || !uid || masterUids.has(uid)) continue;
+
+      const tzid = eventTzid(vevent);
+      const startProp = propTime(vevent.getFirstProperty('dtstart'));
+      const endProp = propTime(vevent.getFirstProperty('dtend'));
+      if (!startProp) continue;
+      const occTzid = startProp.tzid ?? tzid;
+      const occStart = resolveInstant(startProp.time, occTzid);
+      const occEnd = endProp
+        ? resolveInstant(endProp.time, endProp.tzid ?? occTzid, true)
+        : occStart;
+      if (!Number.isFinite(occStart.getTime())) continue;
+      if (!(occStart.getTime() < rangeEndMs && occEnd.getTime() > rangeStartMs)) continue;
+
+      const recurrenceInstant = resolveInstant(recurrenceProp.time, recurrenceProp.tzid ?? tzid);
+      const location =
+        (vevent.getFirstPropertyValue('location') as string | null) ??
+        appleLocationTitle(vevent) ??
+        undefined;
+      events.push({
+        uid: `${uid}_occ_${recurrenceProp.time.toUnixTime()}`,
+        href,
+        calendarId: meta.calendarId,
+        accountId: meta.accountId,
+        summary: (vevent.getFirstPropertyValue('summary') as string) ?? '',
+        description: (vevent.getFirstPropertyValue('description') as string) ?? undefined,
+        location,
+        allDay: startProp.time.isDate,
+        color: meta.color,
+        attendees: readAttendees(vevent.getAllProperties('attendee')),
+        organizerEmail: organizerEmailOf(vevent),
+        talkUrl: location && TALK_URL_PATTERN.test(location) ? location : undefined,
+        geo: geoOf(vevent),
+        isRecurring: false,
+        rrule: undefined,
+        recurrenceId: recurrenceInstant,
+        dtstart: occStart,
+        dtend: occEnd,
+        alarms: alarmMinutesList(vevent),
+        transp: enumProp(vevent, 'transp', EVENT_TRANSP_VALUES),
+        status: enumProp(vevent, 'status', EVENT_STATUS_VALUES),
+        eventColor: colorProp(vevent),
+        attachments: readAttachments(vevent.getAllProperties('attach')).map((a) =>
+          stripInlineContent(a),
+        ),
+      });
     }
   } catch (error) {
     console.warn(`[caldav-parse] failed to parse ICS (${href}):`, error);

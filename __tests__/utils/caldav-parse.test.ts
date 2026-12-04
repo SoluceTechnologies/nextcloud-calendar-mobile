@@ -179,6 +179,69 @@ END:VCALENDAR`;
   });
 });
 
+describe('orphan RECURRENCE-ID overrides (no master in the object)', () => {
+  const calMeta = { calendarId: 'cal-1', accountId: 'acc-1', color: '#0082c9' };
+  const rangeStart = new Date('2026-07-27T00:00:00Z');
+  const rangeEnd = new Date('2026-08-24T00:00:00Z');
+
+  const orphanOnly = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0',
+    'BEGIN:VEVENT',
+    'UID:series-x',
+    'SUMMARY:Moved occurrence',
+    'RECURRENCE-ID:20260729T133000Z',
+    'DTSTART:20260805T150000Z',
+    'DTEND:20260805T154500Z',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+
+  it('emits an override-only object instead of dropping it silently', () => {
+    const events = parseIcsObjects([{ ics: orphanOnly, href: '/cal/x.ics' }], calMeta, rangeStart, rangeEnd);
+    expect(events.length).toBe(1);
+    expect(events[0].summary).toBe('Moved occurrence');
+    expect(events[0].dtstart.toISOString()).toBe('2026-08-05T15:00:00.000Z');
+    expect(events[0].dtend.toISOString()).toBe('2026-08-05T15:45:00.000Z');
+    // occurrence identity consistent with series expansion: base uid + slot
+    expect(events[0].uid).toMatch(/^series-x_occ_\d+$/);
+    expect(events[0].recurrenceId?.toISOString()).toBe('2026-07-29T13:30:00.000Z');
+  });
+
+  it('does not duplicate overrides already covered by a master in the same object', () => {
+    const both = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:series-x',
+      'SUMMARY:Series',
+      'DTSTART:20260729T133000Z',
+      'DTEND:20260729T140000Z',
+      'RRULE:FREQ=WEEKLY;COUNT=4',
+      'END:VEVENT',
+      'BEGIN:VEVENT',
+      'UID:series-x',
+      'SUMMARY:Moved occurrence',
+      'RECURRENCE-ID:20260729T133000Z',
+      'DTSTART:20260805T150000Z',
+      'DTEND:20260805T154500Z',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+    const events = parseIcsObjects([{ ics: both, href: '/cal/x.ics' }], calMeta, rangeStart, rangeEnd);
+    const moved = events.filter((e) => e.summary === 'Moved occurrence');
+    expect(moved.length).toBe(1);
+  });
+
+  it('drops orphan overrides outside the requested range', () => {
+    const events = parseIcsObjects(
+      [{ ics: orphanOnly, href: '/cal/x.ics' }],
+      calMeta,
+      new Date('2027-01-01T00:00:00Z'),
+      new Date('2027-02-01T00:00:00Z'),
+    );
+    expect(events.length).toBe(0);
+  });
+});
+
 describe('recurring expansion — moved occurrences (RECURRENCE-ID overrides)', () => {
   const calMeta = { calendarId: 'cal-1', accountId: 'acc-1', color: '#0082c9' };
   const rangeStart = new Date('2026-07-27T00:00:00Z');
