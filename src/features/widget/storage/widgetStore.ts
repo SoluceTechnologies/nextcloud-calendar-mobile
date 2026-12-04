@@ -14,6 +14,7 @@ const AGENDA_KEY = 'widget.agenda.v1';
 const LIVE_KEY = 'widget.live.v1';
 const MONTH_KEY = 'widget.month.v1';
 const MONTH_CACHE_KEY = 'widget.month.cache.v1';
+const MONTH_SELECTION_KEY = 'widget.month.selection.v1';
 
 interface MonthWidgetCache {
   baseMonth: string;
@@ -45,6 +46,13 @@ function readMonthCache(now: Date): MonthWidgetCache {
   return { baseMonth: baseMonth(now), snapshots: {} };
 }
 
+export function clearWidgetSnapshots(): void {
+  store().remove(AGENDA_KEY);
+  store().remove(LIVE_KEY);
+  store().remove(MONTH_KEY);
+  store().remove(MONTH_CACHE_KEY);
+}
+
 export function writeAgendaTimeline(entries: AgendaTimelineEntry[]): void {
   store().set(AGENDA_KEY, JSON.stringify(entries));
 }
@@ -66,6 +74,9 @@ export function readAgendaSnapshot(now: Date = new Date()): AgendaSnapshot | nul
 export function writeMonthWidgetSnapshot(snapshot: MonthWidgetSnapshot | null): void {
   if (snapshot) {
     store().set(MONTH_KEY, JSON.stringify(snapshot));
+    if (typeof snapshot.monthOffset === 'number' && Number.isFinite(snapshot.monthOffset)) {
+      writeMonthSelection(snapshot.monthOffset);
+    }
     cacheMonthWidgetSnapshot(snapshot);
   } else {
     store().remove(MONTH_KEY);
@@ -104,6 +115,21 @@ export function readCachedMonthWidgetSnapshot(
 ): MonthWidgetSnapshot | null {
   const snapshot = readMonthCache(now).snapshots[String(monthOffset)];
   return snapshot && validMonthSnapshot(snapshot) ? snapshot : null;
+}
+
+export function writeMonthSelection(monthOffset: number): void {
+  if (Number.isFinite(monthOffset)) store().set(MONTH_SELECTION_KEY, JSON.stringify(monthOffset));
+}
+
+export function readMonthSelection(): number | null {
+  const raw = store().getString(MONTH_SELECTION_KEY);
+  if (!raw) return null;
+  try {
+    const offset = JSON.parse(raw) as number;
+    return typeof offset === 'number' && Number.isFinite(offset) ? offset : null;
+  } catch {
+    return null;
+  }
 }
 
 export function writeLiveEvent(state: LiveEventState | null): void {
