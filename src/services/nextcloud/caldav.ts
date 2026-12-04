@@ -123,8 +123,9 @@ export async function syncCollection(
     const abs = absUrl(account, href);
     // RFC 6578: deleted entries carry a response-level 404. Be conservative
     // about deleting: a changed entry may legitimately carry propstat-level
-    // 404s for unsupported properties, so an entry only counts as deleted
-    // when no propstat succeeded.
+    // 404s for unsupported properties, so a propstat-level deletion only
+    // counts when *every* propstat is 404 (non-conformant servers that put
+    // the deletion status inside propstats).
     const allPropstats404 =
       response.propstats.length > 0 && response.propstats.every((ps) => ps.status === 404);
     if (response.status === 404 || allPropstats404) deleted.push(abs);
@@ -170,7 +171,9 @@ export async function fetchCalendars(account: Account): Promise<CalendarMeta[]> 
     const props = okProps(response);
     const resourcetype = props.resourcetype;
     const rtKeys =
-      resourcetype !== null && typeof resourcetype === 'object' ? Object.keys(resourcetype) : [];
+      resourcetype !== null && typeof resourcetype === 'object'
+        ? Object.keys(resourcetype).filter((k) => !k.startsWith('@_'))
+        : [];
     const isCalendar = rtKeys.includes('calendar');
     const isSubscribed = rtKeys.includes('subscribed-calendar');
     if (!isCalendar && !isSubscribed) continue;
