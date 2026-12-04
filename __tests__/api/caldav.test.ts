@@ -381,6 +381,43 @@ describe('fetchCalendars', () => {
   </d:response>
 </d:multistatus>`;
 
+  const propfindWithResourceType = (displayname: string, resourceType: string) =>
+    propfind(displayname).replace('<d:collection/><c:calendar/>', resourceType);
+
+  it('keeps a calendar whose name mentions trash or subscribed', async () => {
+    mockFetch.mockResolvedValue({ status: 207, text: async () => propfind('trash pickup, subscribed') });
+
+    const calendars = await fetchCalendars(account);
+
+    expect(calendars).toHaveLength(1);
+    expect(calendars[0].isSubscribed).toBe(false);
+  });
+
+  it('reads a subscription from its resource type', async () => {
+    mockFetch.mockResolvedValue({
+      status: 207,
+      text: async () => propfindWithResourceType('Holidays', '<d:collection/><cs:subscribed/>'),
+    });
+
+    const [calendar] = await fetchCalendars(account);
+
+    expect(calendar.isSubscribed).toBe(true);
+  });
+
+  it('skips deleted calendars and the trash bin', async () => {
+    mockFetch.mockResolvedValueOnce({
+      status: 207,
+      text: async () => propfindWithResourceType('Old', '<d:collection/><c:calendar/><x1:deleted-calendar xmlns:x1="http://nextcloud.com/ns"/>'),
+    });
+    mockFetch.mockResolvedValueOnce({
+      status: 207,
+      text: async () => propfindWithResourceType('trashbin', '<d:collection/><x1:trash-bin xmlns:x1="http://nextcloud.com/ns"/>'),
+    });
+
+    expect(await fetchCalendars(account)).toEqual([]);
+    expect(await fetchCalendars(account)).toEqual([]);
+  });
+
   it('decodes XML entities in the display name', async () => {
     mockFetch.mockResolvedValue({ status: 207, text: async () => propfind('Calvin &amp; Hobbes') });
 

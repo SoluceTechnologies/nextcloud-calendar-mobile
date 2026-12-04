@@ -196,11 +196,13 @@ export async function fetchCalendars(account: Account): Promise<CalendarMeta[]> 
 
   const calendars: CalendarMeta[] = [];
   for (const chunk of splitResponses(xml)) {
-    const isCalendar = chunk.includes(':calendar/>') || chunk.includes('calendar/></d:resourcetype>');
-    const isSubscribed = chunk.includes(':subscribed-calendar/>') || chunk.includes('subscribed');
+    const resourceType = chunk.match(/<\w+:resourcetype\s*>([\s\S]*?)<\/\w+:resourcetype>/)?.[1] ?? '';
+    const hasResourceType = (name: string) => new RegExp(`<(\\w+:)?${name}[\\s/>]`).test(resourceType);
+    const isCalendar = hasResourceType('calendar');
+    const isSubscribed = hasResourceType('subscribed') || hasResourceType('subscribed-calendar');
     if (!isCalendar && !isSubscribed) continue;
 
-    if (chunk.includes('deleted-calendar') || chunk.includes('trash')) continue;
+    if (hasResourceType('deleted-calendar') || hasResourceType('trash-bin')) continue;
 
     const hrefMatch = chunk.match(/<d:href>([^<]+)<\/d:href>/);
     if (!hrefMatch) continue;
