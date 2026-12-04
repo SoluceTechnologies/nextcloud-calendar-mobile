@@ -20,6 +20,21 @@ function escapeJsString(value: string): string {
     return value.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 }
 
+function escapeHtmlText(value: string): string {
+    return value
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+// JSON.stringify does not escape '<', so a label containing '</script>' would
+// close the inline script block early and hand the rest of the label to the
+// HTML parser — a full script-injection primitive from event location text.
+// The \u003c escape is valid both in JSON strings and JS string literals.
+function embedJson(value: unknown): string {
+    return JSON.stringify(value).replace(/</g, '\\u003c');
+}
+
 function escapeAttr(value: string): string {
     return value
         .replace(/&/g, '&amp;')
@@ -43,7 +58,7 @@ export function buildMapHtml({
                                  closeLabel = 'Close',
                                  openInMapsLabel = 'Open in maps',
                              }: MapHtmlData): string {
-    const data = JSON.stringify({
+    const data = embedJson({
         lat,
         lon,
         zoom,
@@ -61,6 +76,10 @@ export function buildMapHtml({
 <html>
 <head>
 <meta charset="utf-8" />
+<meta
+  http-equiv="Content-Security-Policy"
+  content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https://*.tile.openstreetmap.org data:;"
+/>
 <meta
   name="viewport"
   content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=${interactive ? 'yes' : 'no'}"
@@ -300,7 +319,7 @@ ${
     aria-label="${escapeAttr(closeLabel)}"
   >&#10005;</div>
 
-  <div class="chrome-bar-title">${escapeJsString(label)}</div>
+  <div class="chrome-bar-title">${escapeHtmlText(label)}</div>
 
   <div
     class="chrome-bar-button"
