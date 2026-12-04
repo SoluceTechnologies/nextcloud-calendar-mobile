@@ -26,8 +26,8 @@ function toProps(state: LiveEventState): ActivityProps {
   const use24h = resolveUse24h(timeFormat, language);
   return {
     title: state.title,
-    timeRange: `${formatTime(state.startIso, use24h)} – ${formatTime(state.endIso, use24h)}`,
-    startLabel: formatTime(state.startIso, use24h),
+    timeRange: `${formatTime(state.startIso, use24h, language)} – ${formatTime(state.endIso, use24h, language)}`,
+    startLabel: formatTime(state.startIso, use24h, language),
     location: state.location,
     color: state.color,
     startMs: new Date(state.startIso).getTime(),

@@ -11,6 +11,9 @@ export interface LiveUpdateEvent {
   shortTemplate: string;
   hourUnit: string;
   minuteUnit: string;
+  shortHourUnit?: string;
+  shortMinuteUnit?: string;
+  appendMinute?: boolean;
   location: string;
   attendees: string[];
   startMs: number;

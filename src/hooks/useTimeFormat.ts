@@ -11,7 +11,7 @@ export function useTimeFormat() {
   return useMemo(() => ({
     use24h,
     timeFormat,
-    formatTime: (date: Date | dayjs.Dayjs | string | number) => formatTimeUtil(date, use24h),
-    formatHour: (hour: number) => formatHourUtil(hour, use24h),
-  }), [use24h, timeFormat]);
+    formatTime: (date: Date | dayjs.Dayjs | string | number) => formatTimeUtil(date, use24h, language),
+    formatHour: (hour: number) => formatHourUtil(hour, use24h, language),
+  }), [use24h, timeFormat, language]);
 }

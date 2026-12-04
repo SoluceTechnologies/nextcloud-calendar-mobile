@@ -47,6 +47,12 @@ describe('buildAgendaSnapshot', () => {
     expect(snap.relativeLabel).toBe('No upcoming event');
   });
 
+  it('keeps dayNumber purely numeric for Japanese locale to fit compact widget columns', () => {
+    const snap = buildAgendaSnapshot([], { now, timeZone: 'Asia/Tokyo', locale: 'ja' });
+    expect(snap.dayNumber).toBe('1');
+    expect(snap.relativeLabel).toBe('今後のイベントはありません');
+  });
+
   it('falls back to a valid colour so an uncoloured event never crashes the native render', () => {
     const events = [
       ev({ uid: 'nocolor', color: undefined as unknown as string, dtstart: new Date('2026-08-01T12:00:00Z'), dtend: new Date('2026-08-01T13:00:00Z') }),
@@ -236,6 +242,14 @@ describe('formatRemaining', () => {
   it('takes localized unit suffixes', () => {
     expect(formatRemaining(206, { hour: 'ч', minute: 'м' })).toBe('3ч26');
     expect(formatRemaining(47, { hour: 'ч', minute: 'м' })).toBe('47м');
+  });
+
+  it('keeps the minute suffix without zero-padding when appendMinute is enabled (Japanese)', () => {
+    const jaUnits = { hour: '時間', minute: '分', appendMinute: true };
+    expect(formatRemaining(5, jaUnits)).toBe('5分');
+    expect(formatRemaining(120, jaUnits)).toBe('2時間');
+    expect(formatRemaining(65, jaUnits)).toBe('1時間5分');
+    expect(formatRemaining(0, jaUnits)).toBe('0分');
   });
 });
 

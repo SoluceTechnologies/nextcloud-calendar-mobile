@@ -30,6 +30,9 @@ class LiveEventRecord : Record {
   @Field val shortTemplate: String = ""
   @Field val hourUnit: String = "h"
   @Field val minuteUnit: String = "m"
+  @Field val shortHourUnit: String? = null
+  @Field val shortMinuteUnit: String? = null
+  @Field val appendMinute: Boolean = false
 
   @Field val location: String = ""
   @Field val attendees: List<String> = emptyList()
@@ -149,22 +152,39 @@ class LiveUpdatesModule : Module() {
     return if (left <= 0) 0 else Math.ceil(left / 60_000.0).toInt()
   }
 
-  private fun formatRemaining(event: LiveEventRecord, minutes: Int): String {
+  private fun formatRemaining(
+    minutes: Int,
+    hourUnit: String,
+    minuteUnit: String,
+    appendMinute: Boolean = false,
+  ): String {
     val total = maxOf(0, minutes)
     val hours = total / 60
     val mins = total % 60
     return when {
-      hours == 0 -> "$mins${event.minuteUnit}"
-      mins == 0 -> "$hours${event.hourUnit}"
-      else -> "$hours${event.hourUnit}${mins.toString().padStart(2, '0')}"
+      hours == 0 -> "$mins$minuteUnit"
+      mins == 0 -> "$hours$hourUnit"
+      appendMinute -> "$hours$hourUnit$mins$minuteUnit"
+      else -> "$hours$hourUnit${mins.toString().padStart(2, '0')}"
     }
   }
 
-  private fun interpolate(template: String, event: LiveEventRecord, minutes: Int): String =
-    template.replace("{{duration}}", formatRemaining(event, minutes))
+  private fun formatTextDuration(event: LiveEventRecord, minutes: Int): String =
+    formatRemaining(minutes, event.hourUnit, event.minuteUnit, event.appendMinute)
+
+  private fun formatShortDuration(event: LiveEventRecord, minutes: Int): String =
+    formatRemaining(
+      minutes,
+      event.shortHourUnit ?: event.hourUnit,
+      event.shortMinuteUnit ?: event.minuteUnit,
+      false,
+    )
+
+  private fun interpolate(template: String, duration: String): String =
+    template.replace("{{duration}}", duration)
 
   private fun details(event: LiveEventRecord, remaining: Int): String {
-    val lines = mutableListOf(interpolate(event.textTemplate, event, remaining))
+    val lines = mutableListOf(interpolate(event.textTemplate, formatTextDuration(event, remaining)))
     if (event.location.isNotBlank()) lines.add(event.location)
     if (event.attendees.isNotEmpty()) lines.add(event.attendees.joinToString(", "))
     return if (lines.size > 1) lines.joinToString("\n") else ""
@@ -215,7 +235,7 @@ class LiveUpdatesModule : Module() {
     val builder = Notification.Builder(context, CHANNEL_ID)
       .setSmallIcon(context.applicationInfo.icon)
       .setContentTitle(event.title)
-      .setContentText(interpolate(event.textTemplate, event, remaining))
+      .setContentText(interpolate(event.textTemplate, formatTextDuration(event, remaining)))
       .setOngoing(true)
       .setOnlyAlertOnce(true)
       .setContentIntent(launchIntent())
@@ -232,7 +252,7 @@ class LiveUpdatesModule : Module() {
     }
 
     if (Build.VERSION.SDK_INT >= LIVE_UPDATES_API) {
-      builder.setShortCriticalText(interpolate(event.shortTemplate, event, remaining))
+      builder.setShortCriticalText(interpolate(event.shortTemplate, formatShortDuration(event, remaining)))
       requestPromotion(builder)
     }
 

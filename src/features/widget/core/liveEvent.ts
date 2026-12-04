@@ -86,6 +86,8 @@ export function remainingMinutes(state: LiveEventState, now: Date = new Date()):
 export interface DurationUnits {
   hour: string;
   minute: string;
+  /** When true, mixed durations keep the minute unit without zero-padding (e.g. "1時間5分"). */
+  appendMinute?: boolean;
 }
 
 export const DEFAULT_DURATION_UNITS: DurationUnits = { hour: 'h', minute: 'm' };
@@ -96,5 +98,6 @@ export function formatRemaining(minutes: number, units: DurationUnits = DEFAULT_
   const m = total % 60;
   if (h === 0) return `${m}${units.minute}`;
   if (m === 0) return `${h}${units.hour}`;
+  if (units.appendMinute) return `${h}${units.hour}${m}${units.minute}`;
   return `${h}${units.hour}${String(m).padStart(2, '0')}`;
 }

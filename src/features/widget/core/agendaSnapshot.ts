@@ -30,12 +30,18 @@ const FMT_OPTS: Record<FmtKind, Intl.DateTimeFormatOptions> = {
 const FMT_CACHE = new Map<string, Intl.DateTimeFormat>();
 
 function fmt(kind: FmtKind, locale: string | undefined, tz: string, use24h?: boolean): Intl.DateTimeFormat {
-  const key = `${kind}|${locale ?? ''}|${tz}|${use24h ?? ''}`;
+  const effectiveLocale =
+    kind === 'dayKey'
+      ? 'en-CA'
+      : kind === 'dayNumber' && locale?.toLowerCase().startsWith('ja')
+        ? 'en'
+        : locale;
+  const key = `${kind}|${effectiveLocale ?? ''}|${tz}|${use24h ?? ''}`;
   let f = FMT_CACHE.get(key);
   if (!f) {
     const opts = { ...FMT_OPTS[kind] };
     if (kind === 'time' && use24h !== undefined) opts.hour12 = !use24h;
-    f = new Intl.DateTimeFormat(kind === 'dayKey' ? 'en-CA' : locale, {
+    f = new Intl.DateTimeFormat(effectiveLocale, {
       timeZone: tz,
       ...opts,
     });
