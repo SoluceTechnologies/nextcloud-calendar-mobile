@@ -135,8 +135,28 @@ export function IcsImportScreen({ uri }: Props) {
       if (!activeAccount || !targetCalendar) return;
       setImportingAll(true);
       const byUid = splitIcsByUid(originalIcs);
-      const pending = visibleEvents.filter((event) => byUid.has(event.uid));
-      const failed = await uploadIcsEvents(pending.map((event) => event.uid), async (uid) => {
+      // Upload units are per-UID groups of original components. Recovered
+      // orphan occurrences carry a synthetic display uid (`<uid>_occ_<ts>`),
+      // so match them back to the group their source components live in —
+      // otherwise Import All silently skips them. Multiple orphans of the
+      // same series share one group and must upload it once.
+      const groupUidOf = (event: (typeof visibleEvents)[number]): string | null => {
+        if (byUid.has(event.uid)) return event.uid;
+        if (event.recurrenceId && !event.isRecurring) {
+          const stripped = event.uid.replace(/_occ_\d+$/, '');
+          if (byUid.has(stripped)) return stripped;
+        }
+        return null;
+      };
+      const seen = new Set<string>();
+      const pending = visibleEvents
+        .map((event) => groupUidOf(event))
+        .filter((uid): uid is string => {
+          if (!uid || seen.has(uid)) return false;
+          seen.add(uid);
+          return true;
+        });
+      const failed = await uploadIcsEvents(pending, async (uid) => {
         if (skipExisting && (await eventExists(activeAccount.id, targetCalendar.id, uid))) return;
         await putEvent(activeAccount, targetCalendar, uid, byUid.get(uid)!);
       });

@@ -280,6 +280,14 @@ export function useDuplicateEvent(account: Account, calendars: CalendarMeta[]) {
 export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
   return useAction<{ event: CalendarEvent; input: CreateEventInput; scope?: RecurrenceEditScope; datesOnly?: boolean }>(
     useCallback(async ({ event, input, scope = 'all', datesOnly = false }) => {
+      // Orphan overrides (recurrence-id without a local series master) are
+      // recovered occurrences emitted from override-only objects. The write
+      // path replaces the whole CalDAV resource with a single standalone
+      // VEVENT — editing one would silently destroy sibling overrides on the
+      // server. Refuse until the write path can patch the single component.
+      if (event.recurrenceId && !event.isRecurring) {
+        throw new Error('Cannot edit a recovered occurrence whose series is missing');
+      }
       const base = seriesBaseUid(event.uid);
       const snapshot = await snapshotByBase(account.id, base);
 
