@@ -74,6 +74,10 @@ const config: ExpoConfig = {
         package: 'com.soluce.nextcloudcalendar',
         versionCode,
         permissions: ['USE_EXACT_ALARM', 'SCHEDULE_EXACT_ALARM'],
+        // The Expo base template ships SYSTEM_ALERT_WINDOW as a leftover of the
+        // old dev-menu overlay. Nothing in this app draws over other apps, and
+        // Google Play flags it as abuse-prone — block it explicitly.
+        blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW'],
         adaptiveIcon: {
             foregroundImage: './assets/adaptive-icon.png',
             backgroundColor: '#109be6',
@@ -145,6 +149,9 @@ const config: ExpoConfig = {
             {
                 cameraPermission:
                     'Allow Calendar to access the camera to scan a Nextcloud login QR code.',
+                // The camera is only used to scan login QR codes — never to
+                // record video. Don't request RECORD_AUDIO (defaults to true).
+                recordAudioAndroid: false,
             },
         ],
         [
