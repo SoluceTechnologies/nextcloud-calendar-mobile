@@ -15,6 +15,7 @@ import {
   pageFocusDate,
 } from '@/features/calendar/utils/grid';
 import type { CalendarEvent } from '@/types';
+import { NATIVE_TAB_BAR_WITH_FAB_CLEARANCE } from '@/utils/nativeTabs';
 
 jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -22,7 +23,10 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 
 const mockNativeTabsEnabled = jest.fn(() => false);
-jest.mock('@/utils/nativeTabs', () => ({ nativeTabsEnabled: () => mockNativeTabsEnabled() }));
+jest.mock('@/utils/nativeTabs', () => ({
+  ...jest.requireActual('@/utils/nativeTabs'),
+  nativeTabsEnabled: () => mockNativeTabsEnabled(),
+}));
 
 let mockCapturedPagerProps: any[] = [];
 const mockSetPage = jest.fn();
@@ -85,6 +89,7 @@ describe('TimeGridView', () => {
   beforeEach(() => {
     mockCapturedPagerProps = [];
     mockSetPage.mockClear();
+    mockNativeTabsEnabled.mockReturnValue(false);
   });
 
   // Regression: all views stay mounted, so a day selection in month view bumps
@@ -205,10 +210,9 @@ describe('TimeGridView', () => {
     expect(gridBottomPadding()).toBe(0);
   });
 
-  it('keeps room for the floating Liquid Glass tab bar', () => {
+  it('keeps room for the floating Liquid Glass tab bar and FAB', () => {
     mockNativeTabsEnabled.mockReturnValue(true);
-    expect(gridBottomPadding()).toBeGreaterThan(0);
-    mockNativeTabsEnabled.mockReturnValue(false);
+    expect(gridBottomPadding()).toBe(NATIVE_TAB_BAR_WITH_FAB_CLEARANCE);
   });
 
   it('fades the grid out under the floating Liquid Glass tab bar only', () => {

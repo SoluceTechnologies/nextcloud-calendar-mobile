@@ -14,6 +14,7 @@ import { useSettingsStore, type MonthViewStyle } from '@/stores/settingsStore';
 import { useTimeFormat } from '@/hooks/useTimeFormat';
 import type { CalendarEvent } from '@/types';
 import { MonthGridPage } from './MonthGridPage';
+import { NATIVE_TAB_BAR_CLEARANCE, nativeTabsEnabled } from '@/utils/nativeTabs';
 
 dayjs.extend(localizedFormat);
 
@@ -200,6 +201,8 @@ function MonthDayViewImpl({
     onMonthChange(dayjs(localAnchorRef.current).add(index, 'month').startOf('month').toDate());
   }, [onMonthChange]);
 
+  const monthBottomClearance = isGrid && nativeTabsEnabled() ? NATIVE_TAB_BAR_CLEARANCE : 0;
+
   const renderPage = useCallback(({ index }: { index: number }) => {
     const pageMonth = dayjs(localAnchor).add(index, 'month');
     if (isGrid) {
@@ -209,7 +212,7 @@ function MonthDayViewImpl({
           month={pageMonth.month()}
           weekStartsOn={weekStartsOn}
           events={events}
-          height={pagerHeight}
+          height={Math.max(0, pagerHeight - monthBottomClearance)}
           todayKey={todayKey}
           onOpenDay={onOpenDay}
           onLongPressDay={onPressCell}
@@ -230,7 +233,7 @@ function MonthDayViewImpl({
     );
   }, [
     localAnchor, weekStartsOn, selected, today, dotMap, theme.colors, handleDayPress, onPressCell,
-    isGrid, events, pagerHeight, todayKey, onOpenDay,
+    isGrid, events, pagerHeight, todayKey, onOpenDay, monthBottomClearance,
   ]);
 
   const header = (
@@ -262,7 +265,7 @@ function MonthDayViewImpl({
         {header}
         <View
           testID="month-grid-pager"
-          style={styles.pagerWrap}
+          style={[styles.pagerWrap, { paddingBottom: monthBottomClearance }]}
           onLayout={isGrid ? handlePagerLayout : undefined}
         >
           {pager}

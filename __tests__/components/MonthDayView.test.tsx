@@ -1,4 +1,5 @@
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { render as rtlRender, fireEvent } from '@testing-library/react-native';
 import { ThemeWrapper } from '../helpers/theme';
 import dayjs from 'dayjs';
@@ -9,10 +10,17 @@ import 'dayjs/locale/fr';
 import { MonthDayView } from '@/features/calendar/components/MonthDayView';
 import { buildMonthGrid, eventDayKeys } from '@/features/calendar/utils/monthLayout';
 import type { CalendarEvent } from '../../src/types';
+import { NATIVE_TAB_BAR_CLEARANCE } from '@/utils/nativeTabs';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
 );
+
+const mockNativeTabsEnabled = jest.fn(() => false);
+jest.mock('@/utils/nativeTabs', () => ({
+  ...jest.requireActual('@/utils/nativeTabs'),
+  nativeTabsEnabled: () => mockNativeTabsEnabled(),
+}));
 
 let mockCapturedPagerProps: any[] = [];
 let mockPagerMounts = 0;
@@ -259,6 +267,10 @@ describe('MonthDayView grid variant', () => {
   }
   const layout = { nativeEvent: { layout: { x: 0, y: 0, width: 390, height: 600 } } };
 
+  beforeEach(() => {
+    mockNativeTabsEnabled.mockReturnValue(false);
+  });
+
   it('shows event titles in the grid once measured, and no day list', () => {
     const { getByTestId, getByText, queryByText } = render(grid());
     fireEvent(getByTestId('month-grid-pager'), 'layout', layout);
@@ -286,5 +298,16 @@ describe('MonthDayView grid variant', () => {
     screen.rerender(grid());
     fireEvent(screen.getByTestId('month-grid-pager'), 'layout', layout);
     expect(mockPagerMounts).toBe(1);
+  });
+
+  it('reserves the floating tab bar footprint only when native tabs are active', () => {
+    const standard = render(grid());
+    expect(StyleSheet.flatten(standard.getByTestId('month-grid-pager').props.style).paddingBottom).toBe(0);
+    standard.unmount();
+
+    mockNativeTabsEnabled.mockReturnValue(true);
+    const native = render(grid());
+    expect(StyleSheet.flatten(native.getByTestId('month-grid-pager').props.style).paddingBottom)
+      .toBe(NATIVE_TAB_BAR_CLEARANCE);
   });
 });
