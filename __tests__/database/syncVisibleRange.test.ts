@@ -444,7 +444,7 @@ describe('syncVisibleRange — deleteMissing scoping', () => {
       accountId: account.id,
       calendarId: calendar.id,
       summary: 's',
-      prepareMarkAsDeleted: jest.fn(() => ({ _op: 'del' })),
+      prepareDestroyPermanently: jest.fn(() => ({ _op: 'del' })),
       prepareUpdate: jest.fn(() => ({ _op: 'upd' })),
     };
     const staleSubRow = {
@@ -454,7 +454,7 @@ describe('syncVisibleRange — deleteMissing scoping', () => {
       accountId: account.id,
       calendarId: subscribed.id,
       summary: 's',
-      prepareMarkAsDeleted: jest.fn(() => ({ _op: 'del' })),
+      prepareDestroyPermanently: jest.fn(() => ({ _op: 'del' })),
       prepareUpdate: jest.fn(() => ({ _op: 'upd' })),
     };
     const subEvent = { ...evt('h-sub-new'), calendarId: subscribed.id, uid: 'sub-new' };
@@ -483,7 +483,7 @@ describe('syncVisibleRange — deleteMissing scoping', () => {
 
     await syncVisibleRange(account, [calendar, subscribed], start, end);
 
-    expect(caldavRow.prepareMarkAsDeleted).not.toHaveBeenCalled();
-    expect(staleSubRow.prepareMarkAsDeleted).toHaveBeenCalled();
+    expect(caldavRow.prepareDestroyPermanently).not.toHaveBeenCalled();
+    expect(staleSubRow.prepareDestroyPermanently).toHaveBeenCalled();
   });
 });
