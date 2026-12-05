@@ -7,7 +7,13 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { useCalendarStore } from '@/stores/calendarStore';
 import { observeTodayEventsQuery } from '@/features/widget/core/readEvents';
 
-import { scheduleEventAlerts } from './scheduleAlerts';
+import { askAlertPermissionWhenAlertsAreDue, scheduleEventAlerts } from './scheduleAlerts';
+
+function refreshAlerts(): void {
+  void askAlertPermissionWhenAlertsAreDue()
+    .catch(() => undefined)
+    .then(() => scheduleEventAlerts());
+}
 
 export function useEventAlerts(): void {
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
@@ -18,16 +24,14 @@ export function useEventAlerts(): void {
   useEffect(() => {
     if (!activeAccountId) return;
 
-    void scheduleEventAlerts();
+    refreshAlerts();
 
     const sub = observeTodayEventsQuery(activeAccountId)
       .observeWithColumns(EVENT_OBSERVED_COLUMNS)
-      .subscribe(() => {
-        void scheduleEventAlerts();
-      });
+      .subscribe(refreshAlerts);
 
     const onAppState = (status: AppStateStatus) => {
-      if (status === 'active') void scheduleEventAlerts();
+      if (status === 'active') refreshAlerts();
     };
     const appSub = AppState.addEventListener('change', onAppState);
 
