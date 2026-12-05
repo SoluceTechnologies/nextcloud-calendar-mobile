@@ -118,7 +118,23 @@ describe('SetupScreen browser login', () => {
       baseUrl: 'https://cloud.example.com',
       username: 'alice',
       appPassword: 'app-pw',
+      ownsAppPassword: true,
     }));
+  });
+
+  it('marks an app password typed by hand as not created by the app', async () => {
+    const { getByTestId } = render(<SetupScreen />, { wrapper });
+
+    fireEvent.press(getByTestId('setup-use-app-password'));
+    fireEvent.changeText(getByTestId('setup-server-url'), 'cloud.example.com');
+    fireEvent.changeText(getByTestId('setup-username'), 'alice');
+    fireEvent.changeText(getByTestId('setup-app-password'), 'typed-pw');
+    await act(async () => { fireEvent.press(getByTestId('setup-connect')); });
+
+    await waitFor(() => expect(mockSaveAccount).toHaveBeenCalledWith(expect.objectContaining({
+      appPassword: 'typed-pw',
+      ownsAppPassword: false,
+    })));
   });
 
   it('shows the app password fields only after asking for them', () => {

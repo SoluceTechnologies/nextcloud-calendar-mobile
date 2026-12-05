@@ -60,6 +60,7 @@ export default function SetupScreen() {
     baseUrl: string;
     username: string;
     appPassword: string;
+    ownsAppPassword: boolean;
   }) {
     setError(null);
     lastAttempt.current = () => connectWith(params);
@@ -99,6 +100,7 @@ export default function SetupScreen() {
         baseUrl: connected.baseUrl,
         username: params.username,
         appPassword: params.appPassword,
+        ownsAppPassword: params.ownsAppPassword,
         davUserId: connected.davUserId,
         timezone: connected.userInfo.timezone,
         email: connected.userInfo.email,
@@ -156,7 +158,7 @@ export default function SetupScreen() {
       setError(t('setup.errors.required'));
       return;
     }
-    connectWith({ baseUrl, username, appPassword });
+    connectWith({ baseUrl, username, appPassword, ownsAppPassword: false });
   }
 
   async function handleLoginData(data: NcLoginData) {
@@ -166,7 +168,7 @@ export default function SetupScreen() {
 
     if (!data.oneTime) {
       setAppPassword(data.password);
-      await connectWith({ baseUrl: data.server, username: data.user, appPassword: data.password });
+      await connectWith({ baseUrl: data.server, username: data.user, appPassword: data.password, ownsAppPassword: true });
       return;
     }
 
@@ -191,7 +193,7 @@ export default function SetupScreen() {
     }
     setLoading(false);
     setAppPassword(appPassword);
-    await connectWith({ baseUrl: data.server, username: data.user, appPassword });
+    await connectWith({ baseUrl: data.server, username: data.user, appPassword, ownsAppPassword: true });
   }
 
   const errorMessage = error

@@ -3,7 +3,8 @@ import {useCallback} from 'react';
 import {saveAccount, deleteAccount} from '@/services/nextcloud/auth';
 import {validateCredentials} from '@/services/nextcloud/caldav';
 import {clearCachedContacts} from '@/services/nextcloud/contactCache';
-import {refreshAccounts} from '@/hooks/useAccounts';
+import {getAccounts, refreshAccounts} from '@/hooks/useAccounts';
+import {revokeAppPassword} from '@/services/nextcloud/nextcloud';
 import {useAsyncAction} from '@/hooks/useAsyncAction';
 import {ClearDatabaseForAccount} from '@/database/DatabaseProvider';
 import {clearWidgetSnapshots} from '@/features/widget/storage/widgetStore';
@@ -35,8 +36,8 @@ export function useUpdateAccount(account: Account) {
 }
 
 export function useReconnectAccount(account: Account) {
-    return useAsyncAction<{ appPassword: string; username?: string }, Account>(
-        useCallback(async ({appPassword, username}) => {
+    return useAsyncAction<{ appPassword: string; username?: string; ownsAppPassword?: boolean }, Account>(
+        useCallback(async ({appPassword, username, ownsAppPassword}) => {
             const password = appPassword.trim();
             if (!password) throw new AccountFieldError({appPassword: 'required'});
 
@@ -53,6 +54,7 @@ export function useReconnectAccount(account: Account) {
             const next: Account = {
                 ...account,
                 appPassword: password,
+                ownsAppPassword: Boolean(ownsAppPassword),
                 davUserId: davUserId || account.davUserId,
             };
             await saveAccount(next);
@@ -66,7 +68,9 @@ export function useDeleteAccount() {
     return useAsyncAction<string, { nextActiveId: string | null }>(
         useCallback(async (id: string) => {
             const wasActive = useAccountStore.getState().activeAccountId === id;
+            const account = getAccounts().find((candidate) => candidate.id === id);
             await ClearDatabaseForAccount(id);
+            if (account?.ownsAppPassword) await revokeAppPassword(account).catch(() => undefined);
             await deleteAccount(id);
             clearCachedContacts(id);
             storage.remove(`avatar:${id}`);

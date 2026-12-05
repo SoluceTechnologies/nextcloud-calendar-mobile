@@ -40,15 +40,15 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
   const cleartextConsent = useCleartextConsent();
   const lastAttempt = useRef<() => void>(undefined);
 
-  async function submit(password: string, username?: string) {
+  async function submit(password: string, username?: string, ownsAppPassword = false) {
     setErrors({});
     setFormError(null);
     setDone(false);
-    lastAttempt.current = () => submit(password, username);
+    lastAttempt.current = () => submit(password, username, ownsAppPassword);
     try {
       const ok = await cleartextConsent.run(async () =>
         certTrust.run(async () => {
-          await reconnect.mutateAsync({ appPassword: password, username });
+          await reconnect.mutateAsync({ appPassword: password, username, ownsAppPassword });
           return true;
         }),
       );
@@ -97,7 +97,7 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
   async function handleLoginData(data: NcLoginData) {
     setShowScanner(false);
     if (!data.oneTime) {
-      await submit(data.password, data.user);
+      await submit(data.password, data.user, true);
       return;
     }
 
@@ -110,7 +110,7 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
         oneTimeToken: data.password,
       });
       setExchanging(false);
-      await submit(password, data.user);
+      await submit(password, data.user, true);
     } catch (error) {
       setExchanging(false);
       const status = error instanceof HttpError ? error.status : undefined;

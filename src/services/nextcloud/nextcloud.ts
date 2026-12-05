@@ -28,6 +28,21 @@ export async function exchangeOneTimeToken(params: {
   return appPassword;
 }
 
+export async function revokeAppPassword(
+  account: Pick<Account, 'baseUrl' | 'username' | 'appPassword'>
+): Promise<void> {
+  const res = await trustedFetch(`${account.baseUrl}/ocs/v2.php/core/apppassword`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: basicAuth(account.username, account.appPassword),
+      'OCS-APIRequest': 'true',
+      Accept: 'application/json',
+    },
+    timeoutMs: 5000,
+  });
+  if (!res.ok) throw httpErrorFrom(res, 'revokeAppPassword');
+}
+
 export async function startLoginFlow(baseUrl: string): Promise<{ loginUrl: string; pollToken: string }> {
   const res = await trustedFetch(`${baseUrl}/index.php/login/v2`, {
     method: 'POST',
