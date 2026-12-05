@@ -46,6 +46,34 @@ export async function requestAlertPermission(): Promise<boolean> {
   return granted;
 }
 
+let permissionPrompt: Promise<void> | null = null;
+
+export function askAlertPermissionWhenAlertsAreDue(now: Date = new Date()): Promise<void> {
+  permissionPrompt ??= (async () => {
+    try {
+      const { status } = await Notifications.getPermissionsAsync();
+      if (status !== Notifications.PermissionStatus.UNDETERMINED) return;
+      if ((await dueAlerts(now)).length > 0) await requestAlertPermission();
+    } finally {
+      permissionPrompt = null;
+    }
+  })();
+  return permissionPrompt;
+}
+
+async function dueAlerts(now: Date) {
+  const notifDisabled = useCalendarStore.getState().notifDisabledCalendarIds;
+  const events = (await readUpcomingEvents(HORIZON_DAYS, now)).filter(
+    (event) => !notifDisabled.includes(event.calendarId) && event.status !== 'cancelled',
+  );
+  const { timedAlerts, allDayAlerts } = useSettingsStore.getState();
+  return events
+    .flatMap((event) => alertTimes(event, timedAlerts, allDayAlerts).map((at) => ({ event, at })))
+    .filter((alert) => alert.at.getTime() > now.getTime())
+    .sort((first, second) => first.at.getTime() - second.at.getTime())
+    .slice(0, MAX_SCHEDULED);
+}
+
 export async function scheduleEventAlerts(now: Date = new Date()): Promise<void> {
   if (running) {
     queued = true;
@@ -68,20 +96,7 @@ export async function scheduleEventAlerts(now: Date = new Date()): Promise<void>
 async function scheduleOnce(now: Date): Promise<void> {
   try {
     const granted = await hasAlertPermission();
-
-    const notifDisabled = useCalendarStore.getState().notifDisabledCalendarIds;
-    const events = granted
-      ? (await readUpcomingEvents(HORIZON_DAYS, now)).filter(
-          (event) => !notifDisabled.includes(event.calendarId) && event.status !== 'cancelled',
-        )
-      : [];
-
-    const { timedAlerts, allDayAlerts } = useSettingsStore.getState();
-    const due = events
-      .flatMap((event) => alertTimes(event, timedAlerts, allDayAlerts).map((at) => ({ event, at })))
-      .filter((x) => x.at.getTime() > now.getTime())
-      .sort((a, b) => a.at.getTime() - b.at.getTime())
-      .slice(0, MAX_SCHEDULED);
+    const due = granted ? await dueAlerts(now) : [];
 
     const fingerprint = JSON.stringify(
       due.map(({ event, at }) => [event.uid, at.getTime(), event.summary, alertBody(event, at)]),
