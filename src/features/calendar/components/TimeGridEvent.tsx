@@ -6,7 +6,7 @@ import { useTheme } from 'expo-router';
 import { Typography } from '@/ui/components';
 import type { CalendarEvent } from '@/types';
 import type { GridEvent } from '../utils/toGridEvents';
-import { contrastFor, fadeColor } from '../utils/eventInk';
+import { contrastFor, fadeColor, fadedInk } from '../utils/eventInk';
 import { eventAppearance } from '../utils/eventAppearance';
 import { TentativeStripes } from './TentativeStripes';
 import { useTimeFormat } from '@/hooks/useTimeFormat';
@@ -37,10 +37,11 @@ function TimeGridEventImpl({ event, top, height, leftPct, widthPct, zIndex, hour
   const timeSize = Math.round(9 + scale * 2);
   const pad = Math.round(2 + scale * 4);
   const appearance = eventAppearance(event._event, ownAddress);
-  const color = past || appearance.struck ? fadeColor(event.color, colors.background) : event.color;
+  const faded = past || appearance.struck;
+  const color = faded ? fadeColor(event.color, colors.background) : event.color;
   const ink = appearance.outlined
     ? { text: colors.text, subtext: colors.textSecondary, border: color }
-    : contrastFor(color);
+    : faded ? fadedInk(color, colors.background) : contrastFor(color);
   const { formatTime } = useTimeFormat();
   const durationMin = dayjs(event.end).diff(event.start, 'minute');
   const eventWidth = columnWidth === undefined ? Infinity : (columnWidth * widthPct) / 100;

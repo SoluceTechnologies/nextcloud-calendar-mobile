@@ -7,7 +7,7 @@ import { useTheme } from 'expo-router';
 import { useSettingsStore } from '@/stores/settingsStore';
 import type { CalendarEvent } from '@/types';
 import { LONG_PRESS_MS } from '../constants';
-import { contrastFor, fadeColor } from '../utils/eventInk';
+import { contrastFor, fadeColor, fadedInk } from '../utils/eventInk';
 import { eventAppearance, isPastEvent } from '../utils/eventAppearance';
 import { useOwnAddress } from '../hooks/useOwnAddress';
 import { TentativeStripes } from './TentativeStripes';
@@ -48,8 +48,11 @@ function Segment({ segment, dimmed, past, ownAddress, untitled }: {
   const { colors } = useTheme();
   const { event, startColumn, endColumn, lane, continuesLeft, continuesRight } = segment;
   const appearance = eventAppearance(event, ownAddress);
-  const color = past || appearance.struck ? fadeColor(event.color, colors.background) : event.color;
-  const ink = appearance.outlined ? { text: colors.text } : contrastFor(color);
+  const faded = past || appearance.struck;
+  const color = faded ? fadeColor(event.color, colors.background) : event.color;
+  const ink = appearance.outlined
+    ? { text: colors.text }
+    : faded ? fadedInk(color, colors.background) : contrastFor(color);
   return (
     <View
       style={{
