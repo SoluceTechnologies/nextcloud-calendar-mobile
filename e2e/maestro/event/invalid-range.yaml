@@ -16,10 +16,10 @@ appId: com.soluce.nextcloudcalendar
 - runFlow:
     file: ../shared/pick-time.yaml
     env: { FIELD: event-form-end, HOUR: "9", MINUTE: "00", MERIDIEM: AM }
-- scrollUntilVisible:
-    element:
+- extendedWaitUntil:
+    visible:
       id: event-form-end-error
-    direction: UP
+    timeout: 10000
 - tapOn:
     id: event-form-save
 - extendedWaitUntil:
