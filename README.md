@@ -64,7 +64,7 @@ Want early access? Beta builds are available, reach out at
 
 ### Accounts and calendars
 - Several Nextcloud accounts, each with its own calendars, colours and default calendar for new events
-- Sign in with an app password or by scanning the QR code from Nextcloud's security settings
+- Sign in through your server's login page in the browser, or with an app password or the QR code from Nextcloud's security settings
 - Hide a calendar from every view with its switch in the drawer
 
 ### Events
@@ -123,6 +123,10 @@ English, French, German, Spanish, Italian, Dutch, Portuguese, Russian, Danish, L
 | Search | Calendars | Settings |
 | :---: | :---: | :---: |
 | <img src=".github/assets/search.png" alt="Search results" width="230" /> | <img src=".github/assets/drawer.png" alt="Calendars drawer" width="230" /> | <img src=".github/assets/settings.png" alt="Settings" width="230" /> |
+
+| Sign in | Nextcloud login | Grant access |
+| :---: | :---: | :---: |
+| <img src=".github/assets/login.png" alt="Sign-in screen with the Log in button" width="230" /> | <img src=".github/assets/login-browser.png" alt="Nextcloud login page opened in the browser" width="230" /> | <img src=".github/assets/login-grant.png" alt="Nextcloud asking to grant the app access to the account" width="230" /> |
 
 | Dark mode | Dark mode |
 | :---: | :---: |
