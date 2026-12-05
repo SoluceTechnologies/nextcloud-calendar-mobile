@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import type { Account, CalendarAppStatus, ServerCapabilities } from '@/types';
 import { httpErrorFrom } from '../shared/errors';
 import { trustedFetch } from '../shared/trustedFetch';
@@ -25,6 +26,49 @@ export async function exchangeOneTimeToken(params: {
     throw new Error('exchangeOneTimeToken: response carried no apppassword');
   }
   return appPassword;
+}
+
+export async function startLoginFlow(baseUrl: string): Promise<{ loginUrl: string; pollToken: string }> {
+  const res = await trustedFetch(`${baseUrl}/index.php/login/v2`, {
+    method: 'POST',
+    headers: {
+      'User-Agent': `Nextcloud Calendar (${Platform.OS === 'ios' ? 'iOS' : 'Android'})`,
+      Accept: 'application/json',
+    },
+  });
+  if (!res.ok) throw httpErrorFrom(res, 'startLoginFlow');
+
+  const json = await res.json();
+  const loginUrl = json?.login;
+  const pollToken = json?.poll?.token;
+  if (typeof loginUrl !== 'string' || !loginUrl || typeof pollToken !== 'string' || !pollToken) {
+    throw new Error('startLoginFlow: response carried no login URL or poll token');
+  }
+  return { loginUrl, pollToken };
+}
+
+export async function pollLoginFlow(params: {
+  baseUrl: string;
+  pollToken: string;
+}): Promise<{ loginName: string; appPassword: string } | null> {
+  const res = await trustedFetch(`${params.baseUrl}/index.php/login/v2/poll`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Accept: 'application/json',
+    },
+    body: `token=${encodeURIComponent(params.pollToken)}`,
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw httpErrorFrom(res, 'pollLoginFlow');
+
+  const json = await res.json();
+  const loginName = json?.loginName;
+  const appPassword = json?.appPassword;
+  if (typeof loginName !== 'string' || !loginName || typeof appPassword !== 'string' || !appPassword) {
+    throw new Error('pollLoginFlow: response carried no login name or app password');
+  }
+  return { loginName, appPassword };
 }
 
 export async function fetchUserInfo(

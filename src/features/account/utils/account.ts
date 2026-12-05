@@ -27,6 +27,20 @@ function normalize(value: string | undefined): string | undefined {
   return value === undefined ? undefined : value.trim();
 }
 
+export function normalizeServerUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/$/, '');
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
+export function serverKey(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.origin}${parsed.pathname.replace(/\/$/, '')}`;
+  } catch {
+    return url;
+  }
+}
+
 export function hostnameOf(url: string): string {
   try {
     return new URL(url).hostname;

@@ -69,6 +69,7 @@ const DEFAULT_TIMEOUT_MS = 20000;
 const BASE_RETRY_DELAY_MS = 500;
 const MAX_RETRY_DELAY_MS = 8000;
 const NATIVE_WATCHDOG_GRACE_MS = 5000;
+const METHODS_REQUIRING_BODY = new Set(['POST', 'PUT', 'PATCH', 'PROPPATCH', 'REPORT']);
 
 function toRecord(h?: Record<string, string> | Headers): Record<string, string> {
     if (!h) return {};
@@ -129,7 +130,9 @@ async function doRequest(
                 url,
                 method: init.method ?? 'GET',
                 headers: toRecord(init.headers),
-                bodyBase64: init.body != null ? utf8ToBase64(init.body) : undefined,
+                bodyBase64: init.body != null ? utf8ToBase64(init.body)
+                    : METHODS_REQUIRING_BODY.has(init.method ?? 'GET') ? ''
+                    : undefined,
                 timeoutMs,
                 maxBodyBytes: init.maxBodyBytes,
             }),

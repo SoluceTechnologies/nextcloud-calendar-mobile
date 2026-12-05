@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from 'expo-router';
-import { Eye, EyeOff, QrCode } from 'lucide-react-native';
+import { Eye, EyeOff, LogIn, QrCode } from 'lucide-react-native';
 
 import { Button, IconButton, Stack, TextField, Typography } from '@/ui/components';
 import { exchangeOneTimeToken } from '@/services/nextcloud/nextcloud';
@@ -10,6 +10,7 @@ import { useReconnectAccount } from '../hooks/useMutateAccount';
 import { useCertTrust } from '../hooks/useCertTrust';
 import { useCleartextConsent } from '../hooks/useCleartextConsent';
 import { AccountFieldError, type FieldErrors } from '../utils/account';
+import { loginWithBrowser } from '../utils/browserLogin';
 import { QrLoginScanner, type NcLoginData } from './QrLoginScanner';
 import { CertTrustSheet } from './CertTrustSheet';
 import { CleartextConsentSheet } from './CleartextConsentSheet';
@@ -33,16 +34,17 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
   const [formError, setFormError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [exchanging, setExchanging] = useState(false);
+  const [browserLoginRunning, setBrowserLoginRunning] = useState(false);
 
   const certTrust = useCertTrust();
   const cleartextConsent = useCleartextConsent();
-  const [lastReconnect, setLastReconnect] = useState<{ password: string; username?: string } | null>(null);
+  const lastAttempt = useRef<() => void>(undefined);
 
   async function submit(password: string, username?: string) {
     setErrors({});
     setFormError(null);
     setDone(false);
-    setLastReconnect({ password, username });
+    lastAttempt.current = () => submit(password, username);
     try {
       const ok = await cleartextConsent.run(async () =>
         certTrust.run(async () => {
@@ -67,15 +69,32 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
 
   function handleTrustCert() {
     certTrust.confirm();
-    if (lastReconnect) submit(lastReconnect.password, lastReconnect.username);
+    lastAttempt.current?.();
   }
 
   function handleConsentCleartext() {
     cleartextConsent.confirm();
-    if (lastReconnect) submit(lastReconnect.password, lastReconnect.username);
+    lastAttempt.current?.();
   }
 
-  async function handleScanned(data: NcLoginData) {
+  async function handleBrowserLogin() {
+    setFormError(null);
+    setDone(false);
+    lastAttempt.current = handleBrowserLogin;
+    setBrowserLoginRunning(true);
+    let loginData: NcLoginData | null | undefined;
+    try {
+      loginData = await cleartextConsent.run(async () =>
+        certTrust.run(async () => loginWithBrowser(account.baseUrl)),
+      );
+    } catch (error) {
+      setFormError(describeMutationError(error));
+    }
+    if (loginData) await handleLoginData(loginData);
+    setBrowserLoginRunning(false);
+  }
+
+  async function handleLoginData(data: NcLoginData) {
     setShowScanner(false);
     if (!data.oneTime) {
       await submit(data.password, data.user);
@@ -103,7 +122,7 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
     }
   }
 
-  const busy = reconnect.isPending || exchanging;
+  const busy = reconnect.isPending || exchanging || browserLoginRunning;
 
   if (!lost && !done) return null;
 
@@ -118,6 +137,16 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
       <Typography variant="caption" color="secondary">
         {t('settings.account.reconnectHint')}
       </Typography>
+
+      <Button
+        testID="account-reconnect-browser"
+        variant="primary"
+        title={t('settings.account.loginBrowser')}
+        icon={<LogIn size={20} color="#fff" />}
+        loading={browserLoginRunning}
+        disabled={busy}
+        onPress={handleBrowserLogin}
+      />
 
       <TextField
         testID="account-reconnect-password"
@@ -144,9 +173,9 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
 
       <Button
         testID="account-reconnect-submit"
-        variant="primary"
+        variant="secondary"
         title={t('settings.account.reconnect')}
-        loading={busy}
+        loading={reconnect.isPending && !browserLoginRunning}
         disabled={busy || !appPassword.trim()}
         onPress={() => submit(appPassword)}
       />
@@ -162,7 +191,7 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
       <QrLoginScanner
         visible={showScanner}
         onClose={() => setShowScanner(false)}
-        onScanned={handleScanned}
+        onScanned={handleLoginData}
       />
 
       <CertTrustSheet

@@ -1,0 +1,48 @@
+appId: com.soluce.nextcloudcalendar
+name: login-browser
+---
+- runFlow: ../shared/reset.yaml
+- extendedWaitUntil:
+    visible:
+      id: setup-server-url
+    timeout: 30000
+- tapOn:
+    id: setup-server-url
+- inputText: ${NC_URL}
+- tapOn:
+    id: setup-login-browser
+# Chrome's first-run screens on a fresh emulator, and its warning for plain-HTTP pages.
+- tapOn:
+    text: "(Use without an account|No thanks|Accept & continue|Continue to site)"
+    optional: true
+- tapOn:
+    text: "(Use without an account|No thanks|Accept & continue|Continue to site)"
+    optional: true
+- extendedWaitUntil:
+    visible: "Connect to your account"
+    timeout: 60000
+- tapOn: "Log in"
+# Chrome keeps the Nextcloud session between runs: the form only shows when it is signed out.
+- runFlow:
+    when:
+      visible: "Account name or email"
+    commands:
+      - tapOn: "Account name or email"
+      - inputText: ${NC_USER}
+      - tapOn: "Password"
+      - inputText: ${NC_PASS}
+      - tapOn: "Log in"
+- extendedWaitUntil:
+    visible: "Grant access"
+    timeout: 30000
+- tapOn: "Grant access"
+- extendedWaitUntil:
+    visible: "Account connected"
+    timeout: 30000
+# Back only steps back through the tab's pages; the user closes the tab.
+- tapOn:
+    id: "com.android.chrome:id/close_button"
+- extendedWaitUntil:
+    visible:
+      id: calendar-fab-new
+    timeout: 60000
