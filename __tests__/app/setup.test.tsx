@@ -1,5 +1,6 @@
 import React from 'react';
-import { fireEvent, render, within } from '@testing-library/react-native';
+import { fireEvent, render } from '@testing-library/react-native';
+import { TextInput } from 'react-native';
 import { ThemeProvider } from 'expo-router';
 import { lightTheme } from '../../src/theme';
 import SetupScreen from '../../app/(auth)/setup';
@@ -31,13 +32,23 @@ describe('SetupScreen i18n', () => {
     expect(getByText('Se connecter à Nextcloud')).toBeTruthy();
   });
 
-  it('keeps the connect action in a keyboard-safe submit area', async () => {
+  it('moves from field to field with the keyboard next action', async () => {
     await i18n.changeLanguage('en');
     useSettingsStore.setState({ language: 'en' });
     const { getByTestId } = render(<SetupScreen />, { wrapper });
 
-    const submitArea = getByTestId('setup-submit-area');
-    expect(within(submitArea).getByTestId('setup-connect')).toBeTruthy();
+    const serverUrl = getByTestId('setup-server-url');
+    const username = getByTestId('setup-username');
+    expect(serverUrl.props.returnKeyType).toBe('next');
+    expect(username.props.returnKeyType).toBe('next');
+
+    const focus = jest.spyOn(TextInput.prototype, 'focus');
+    const focusedField = () => (focus.mock.contexts.at(-1) as { props: { testID?: string } }).props.testID;
+    fireEvent(serverUrl, 'submitEditing');
+    expect(focusedField()).toBe('setup-username');
+    fireEvent(username, 'submitEditing');
+    expect(focusedField()).toBe('setup-app-password');
+    focus.mockRestore();
   });
 
   it('submits from the password keyboard action', async () => {
@@ -50,8 +61,7 @@ describe('SetupScreen i18n', () => {
     expect(typeof password.props.onSubmitEditing).toBe('function');
 
     fireEvent(password, 'submitEditing');
-    const submitArea = getByTestId('setup-submit-area');
-    expect(within(submitArea).getByTestId('setup-error')).toBeTruthy();
+    expect(getByTestId('setup-error')).toBeTruthy();
   });
 
 });
