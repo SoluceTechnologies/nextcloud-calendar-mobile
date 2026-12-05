@@ -83,6 +83,11 @@ export class Nextcloud {
     await this.occ(['user:auth-tokens:delete', user, `--last-used-before=${tomorrow}`]);
   }
 
+  async appPasswordNames(user: string): Promise<string[]> {
+    const listing = await this.occ(['user:auth-tokens:list', user, '--output=json']);
+    return (JSON.parse(listing) as { name: string }[]).map((token) => token.name);
+  }
+
   async installApp(app: string): Promise<void> {
     await this.occ(['app:install', app]);
   }
@@ -99,10 +104,11 @@ export class Nextcloud {
     await run('docker', ['unpause', this.where.id]);
   }
 
-  private async occ(args: string[], env: Record<string, string> = {}): Promise<void> {
+  private async occ(args: string[], env: Record<string, string> = {}): Promise<string> {
     const envArgs = Object.entries(env).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
     try {
-      await run('docker', ['exec', '-u', 'www-data', '-w', '/var/www/html', ...envArgs, this.where.id, 'php', 'occ', ...args]);
+      const { stdout } = await run('docker', ['exec', '-u', 'www-data', '-w', '/var/www/html', ...envArgs, this.where.id, 'php', 'occ', ...args]);
+      return stdout;
     } catch (e) {
       const { code, stdout, stderr } = e as { code?: number; stdout?: string; stderr?: string };
       throw new Error(`occ ${args.join(' ')} → ${code}\n${stdout ?? ''}${stderr ?? ''}`);

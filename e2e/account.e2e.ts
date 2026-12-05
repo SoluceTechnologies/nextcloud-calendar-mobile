@@ -1,6 +1,6 @@
 import { runFlow, setupSuite, today, uniqueTitle } from './app';
 import { allDay } from './ics';
-import { E2E_CAL } from './nextcloud';
+import { ADMIN, E2E_CAL } from './nextcloud';
 
 const suite = setupSuite();
 
@@ -9,8 +9,8 @@ const suite = setupSuite();
 jest.retryTimes(0);
 
 // Runs last (e2e/sequencer.cjs) and in this order: each test starts from the session the previous
-// one left (logged in as e2e → e2e + bob → carol only → no account → e2e through the browser), so
-// only the login tests type credentials.
+// one left (logged in as e2e → e2e + bob → carol only → no account → e2e through the browser → no
+// account), so only the login tests type credentials.
 
 describe('account', () => {
   it('rejects a wrong password and stays on setup', () => {
@@ -63,5 +63,11 @@ describe('account', () => {
 
   it('logs in through the browser', () => {
     runFlow(suite.nc, 'account/login-browser');
+  });
+
+  it('revokes the app password the browser login created when the account is removed', async () => {
+    expect(await suite.nc.appPasswordNames(ADMIN.user)).toContain('Nextcloud Calendar (Android)');
+    runFlow(suite.nc, 'account/delete');
+    expect(await suite.nc.appPasswordNames(ADMIN.user)).not.toContain('Nextcloud Calendar (Android)');
   });
 });

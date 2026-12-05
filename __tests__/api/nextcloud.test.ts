@@ -1,4 +1,4 @@
-import { fetchUserInfo, exchangeOneTimeToken, fetchCapabilities, startLoginFlow, pollLoginFlow } from '../../src/services/nextcloud/nextcloud';
+import { fetchUserInfo, exchangeOneTimeToken, fetchCapabilities, startLoginFlow, pollLoginFlow, revokeAppPassword } from '../../src/services/nextcloud/nextcloud';
 import { HttpError } from '../../src/services/shared/errors';
 import type { Account } from '../../src/types';
 
@@ -114,6 +114,30 @@ describe('exchangeOneTimeToken', () => {
     });
 
     await expect(exchangeOneTimeToken(params)).rejects.toThrow(/apppassword/i);
+  });
+});
+
+describe('revokeAppPassword', () => {
+  it('revokes the app password the account signs in with', async () => {
+    mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => ({}) });
+
+    await expect(revokeAppPassword(account)).resolves.toBeUndefined();
+    expect(mockFetch).toHaveBeenCalledWith(
+      'https://cloud.example.com/ocs/v2.php/core/apppassword',
+      expect.objectContaining({
+        method: 'DELETE',
+        headers: expect.objectContaining({
+          Authorization: 'Basic ' + btoa('john:xxxx-xxxx'),
+          'OCS-APIRequest': 'true',
+        }),
+      })
+    );
+  });
+
+  it('rejects when the server refuses the revocation', async () => {
+    mockFetch.mockResolvedValue({ ok: false, status: 403, headers: { get: () => null }, json: async () => ({}) });
+
+    await expect(revokeAppPassword(account)).rejects.toMatchObject({ status: 403 });
   });
 });
 

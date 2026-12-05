@@ -61,7 +61,7 @@ describe('AccountReconnectForm', () => {
     await act(async () => { fireEvent.press(screen.getByTestId('account-reconnect-submit')); });
     screen.rerender(form(false));
 
-    expect(mockReconnect).toHaveBeenCalledWith({ appPassword: 'new', username: undefined });
+    expect(mockReconnect).toHaveBeenCalledWith({ appPassword: 'new', username: undefined, ownsAppPassword: false });
     expect(screen.getByTestId('account-reconnect-success')).toBeTruthy();
     expect(screen.queryByText(i18n.t('settings.account.connectionLost'))).toBeNull();
   });
@@ -73,7 +73,7 @@ describe('AccountReconnectForm', () => {
     await act(async () => { fireEvent.press(screen.getByTestId('account-reconnect-browser')); });
 
     expect(mockLoginWithBrowser).toHaveBeenCalledWith('https://cloud.example.com');
-    expect(mockReconnect).toHaveBeenCalledWith({ appPassword: 'app-pw', username: 'alice' });
+    expect(mockReconnect).toHaveBeenCalledWith({ appPassword: 'app-pw', username: 'alice', ownsAppPassword: true });
     expect(screen.getByTestId('account-reconnect-success')).toBeTruthy();
   });
 
@@ -129,7 +129,7 @@ describe('AccountReconnectForm', () => {
 
     expect(mockLoginWithBrowser).toHaveBeenCalledTimes(1);
     expect(mockReconnect).toHaveBeenCalledTimes(2);
-    expect(mockReconnect).toHaveBeenLastCalledWith({ appPassword: 'app-pw', username: 'alice' });
+    expect(mockReconnect).toHaveBeenLastCalledWith({ appPassword: 'app-pw', username: 'alice', ownsAppPassword: true });
     expect(screen.getByTestId('account-reconnect-success')).toBeTruthy();
   });
 });
