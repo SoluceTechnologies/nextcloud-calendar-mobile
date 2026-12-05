@@ -284,15 +284,15 @@ describe('MonthDayView grid variant', () => {
     mockNativeTabsEnabled.mockReturnValue(true);
     const { getByTestId } = render(grid());
     fireEvent(getByTestId('month-grid-pager'), 'layout', layout);
-    expect(getByTestId('month-week-0')).toHaveStyle({ height: (600 - 83) / 5 });
-    expect(getByTestId('month-week-4')).toHaveStyle({ height: (600 - 83) / 5 + 83 });
+    expect(getByTestId('month-week-0')).toHaveStyle({ height: (600 - 83) / 6 });
+    expect(getByTestId('month-week-5')).toHaveStyle({ height: (600 - 83) / 6 + 83 });
     mockNativeTabsEnabled.mockReturnValue(false);
   });
 
   it('leaves the last week alone without the floating tab bar', () => {
     const { getByTestId } = render(grid());
     fireEvent(getByTestId('month-grid-pager'), 'layout', layout);
-    expect(getByTestId('month-week-4')).toHaveStyle({ height: 600 / 5 });
+    expect(getByTestId('month-week-5')).toHaveStyle({ height: 600 / 6 });
   });
 
   it('mounts the pager before the grid is measured, so jumps reach it', () => {

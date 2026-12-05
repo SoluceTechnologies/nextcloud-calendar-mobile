@@ -28,15 +28,16 @@ export function buildMonthGrid(year: number, month: number, weekStartsOn: 0 | 1)
 }
 
 export function monthWeeks(year: number, month: number, weekStartsOn: 0 | 1): Date[][] {
-  return buildMonthGrid(year, month, weekStartsOn).map((week) => {
-    const firstInMonthColumn = week.findIndex((day) => day !== null);
-    const firstInMonth = week[firstInMonthColumn]!;
-    return Array.from({ length: 7 }, (_, column) => new Date(
-      firstInMonth.year(),
-      firstInMonth.month(),
-      firstInMonth.date() - firstInMonthColumn + column,
-    ));
-  });
+  const firstOfMonth = new Date(year, month, 1);
+  const offset = (firstOfMonth.getDay() - weekStartsOn + 7) % 7;
+  const firstWeekStart = new Date(year, month, 1 - offset);
+  return Array.from({ length: 6 }, (_, weekIndex) =>
+    Array.from({ length: 7 }, (_, column) => new Date(
+      firstWeekStart.getFullYear(),
+      firstWeekStart.getMonth(),
+      firstWeekStart.getDate() + weekIndex * 7 + column,
+    ))
+  );
 }
 
 export function linesFor(rowHeight: number): number {

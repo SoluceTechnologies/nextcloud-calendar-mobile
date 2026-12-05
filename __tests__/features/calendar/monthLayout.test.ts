@@ -23,6 +23,16 @@ describe('monthWeeks', () => {
     });
   });
 
+  it('always returns six rows for a stable full-month grid', () => {
+    for (const weekStartsOn of [0, 1] as const) {
+      for (let month = 0; month < 12; month++) {
+        const weeks = monthWeeks(2026, month, weekStartsOn);
+        expect(weeks).toHaveLength(6);
+        weeks.forEach((week) => expect(week).toHaveLength(7));
+      }
+    }
+  });
+
   it('keeps distinct consecutive days across the DST switch (week of 2026-10-25)', () => {
     const keys = monthWeeks(2026, 9, 0).flat().map(dayKey);
     expect(new Set(keys).size).toBe(keys.length);
