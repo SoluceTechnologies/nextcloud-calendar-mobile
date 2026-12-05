@@ -2,7 +2,23 @@ import type { CalendarEvent } from '@/types';
 
 export const AGENDA_PAST_DAYS = 730;
 export const AGENDA_FUTURE_DAYS = 730;
-export const AGENDA_QUERY_RADIUS_DAYS = 120;
+export const AGENDA_INITIAL_PAST_DAYS = 30;
+export const AGENDA_INITIAL_FUTURE_DAYS = 60;
+
+export interface AgendaRange {
+  start: Date;
+  end: Date;
+}
+
+export function agendaRangeFromToday(pastDays: number, futureDays: number, now: Date = new Date()): AgendaRange {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - pastDays);
+  const end = new Date(now);
+  end.setHours(23, 59, 59, 999);
+  end.setDate(end.getDate() + futureDays);
+  return { start, end };
+}
 
 export interface AgendaSection {
   key: string;

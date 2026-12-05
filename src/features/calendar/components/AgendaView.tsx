@@ -14,7 +14,8 @@ import { useTimeFormat } from '@/hooks/useTimeFormat';
 import { eventAppearance, isPastEvent } from '../utils/eventAppearance';
 import { useOwnAddress } from '../hooks/useOwnAddress';
 import {
-  AGENDA_FUTURE_DAYS, AGENDA_PAST_DAYS, agendaRowKey, buildAgendaSections,
+  AGENDA_FUTURE_DAYS, AGENDA_INITIAL_FUTURE_DAYS, AGENDA_INITIAL_PAST_DAYS, AGENDA_PAST_DAYS,
+  agendaRangeFromToday, agendaRowKey, buildAgendaSections, type AgendaRange,
 } from '../utils/agendaSections';
 
 dayjs.extend(localizedFormat);
@@ -25,6 +26,7 @@ interface Props {
   onPressEvent: (event: CalendarEvent) => void;
   onPressCell: (date: Date) => void;
   onVisibleDateChange?: (date: Date) => void;
+  onRangeChange?: (range: AgendaRange) => void;
 }
 
 const HEADER_HEIGHT = 57;
@@ -34,8 +36,6 @@ const TODAY_JUMP_GUARD_MS = 500;
 const JUMP_VERIFY_WINDOW_MS = 5000;
 const JUMP_CHECK_DELAY_MS = 120;
 
-const AGENDA_INITIAL_PAST_DAYS = 30;
-const AGENDA_INITIAL_FUTURE_DAYS = 60;
 const AGENDA_EXTEND_DAYS = 60;
 const AGENDA_EDGE_THRESHOLD_PX = 600;
 
@@ -159,7 +159,7 @@ type Row =
   | { type: 'item'; key: string; date: Date; event: CalendarEvent };
 
 const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
-  { events, onPressEvent, onPressCell, onVisibleDateChange }, ref
+  { events, onPressEvent, onPressCell, onVisibleDateChange, onRangeChange }, ref
 ) {
   const theme = useTheme();
   const ownAddress = useOwnAddress();
@@ -170,6 +170,11 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
     future: AGENDA_INITIAL_FUTURE_DAYS,
   });
   const rangeDaysRef = useRef(rangeDays);
+  const onRangeChangeRef = useRef(onRangeChange);
+  onRangeChangeRef.current = onRangeChange;
+  useEffect(() => {
+    onRangeChangeRef.current?.(agendaRangeFromToday(rangeDays.past, rangeDays.future));
+  }, [rangeDays, todayKey]);
   const extensionPendingRef = useRef({ past: false, future: false });
 
   const { rows, stickyIndices, offsets, todayIndex } = useMemo(() => {

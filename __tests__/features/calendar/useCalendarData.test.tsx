@@ -129,15 +129,26 @@ describe('useCalendarData loading overlay', () => {
     expect(syncVisibleRange).not.toHaveBeenCalled();
   });
 
-  it('keeps the agenda database observation bounded around the visible date', () => {
-    renderHook(() => useCalendarData(new Date('2026-06-15T12:00:00Z'), true));
+  it('observes exactly the agenda range, whatever date the calendar shows', () => {
+    const agendaRange = { start: new Date('2026-11-05T00:00:00Z'), end: new Date('2027-02-03T23:59:59Z') };
+    const { rerender } = renderHook(
+      ({ date }: { date: Date }) => useCalendarData(date, agendaRange),
+      { initialProps: { date: new Date('2026-06-15T12:00:00Z') } },
+    );
+    rerender({ date: new Date('2026-12-05T12:00:00Z') });
 
-    const agendaCall = (useEventsForRange as jest.Mock).mock.calls[1];
-    const [, start, end] = agendaCall;
-    const days = (end.getTime() - start.getTime()) / (24 * 60 * 60 * 1000);
+    const agendaCalls = (useEventsForRange as jest.Mock).mock.calls.filter((call) => call[1] === agendaRange.start);
+    expect(agendaCalls.length).toBeGreaterThan(1);
+    for (const [, start, end] of agendaCalls) {
+      expect(start).toBe(agendaRange.start);
+      expect(end).toBe(agendaRange.end);
+    }
+  });
 
-    expect(days).toBeLessThan(250);
-    expect(start.getTime()).toBeLessThan(new Date('2026-06-15T00:00:00Z').getTime());
-    expect(end.getTime()).toBeGreaterThan(new Date('2026-06-15T00:00:00Z').getTime());
+  it('does not observe agenda events when the agenda is not shown', () => {
+    renderHook(() => useCalendarData(new Date('2026-06-15T12:00:00Z'), null));
+
+    const [accountId] = (useEventsForRange as jest.Mock).mock.calls[1];
+    expect(accountId).toBe('');
   });
 });
