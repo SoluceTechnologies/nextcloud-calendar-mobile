@@ -256,11 +256,11 @@ export default function SetupScreen() {
             <Typography variant="caption" color="secondary">{t('setup.hint')}</Typography>
           </Stack>
         </ScrollView>
-
-        <Stack padding={[16, 8]}>
-          <Typography variant="caption" color="secondary" align="center">{t('setup.footer')}</Typography>
-        </Stack>
       </KeyboardAvoidingView>
+
+      <Stack padding={[16, 8]}>
+        <Typography variant="caption" color="secondary" align="center">{t('setup.footer')}</Typography>
+      </Stack>
 
       </SafeAreaView>
 
