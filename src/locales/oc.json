@@ -22,8 +22,9 @@
   "setup": {
     "brand": "Calendari",
     "title": "Se connectar a Nextcloud",
+    "loginBrowser": "Se connectar amb lo navegador",
     "scanQr": "Numerizar lo còdi QR",
-    "orManual": "o picar manualament",
+    "useAppPassword": "Utilizar un senhal de l'aplicacion",
     "serverUrl": "URL del servidor",
     "username": "Nom d'utilizaire",
     "appPassword": "Senhal de l'aplicacion",
@@ -43,7 +44,8 @@
       "invalidCreds": "Identificants invalids. Verificatz vòstre senhal d'aplicacion.",
       "serverNotFound": "Cap de servidor Nextcloud pas trobat a aquesta adreça. Verificatz l’URL, per exemple https://cloud.example.com",
       "connect": "Impossible de se connectar : {{msg}}",
-      "qrOneTimeExpired": "Aqueste còdi de connexion de còp unic es ja estat utilizat o a expirat. Generatz un còdi QR novèl dins Nextcloud e numerizatz-lo tornarmai."
+      "qrOneTimeExpired": "Aqueste còdi de connexion de còp unic es ja estat utilizat o a expirat. Generatz un còdi QR novèl dins Nextcloud e numerizatz-lo tornarmai.",
+      "alreadyConnected": "Aqueste compte es ja connectat."
     },
     "qrCameraDenied": "L'accès a la camèra es refusat. Activatz-lo dins los paramètres de vòstre aparelh per numerizar lo còdi QR.",
     "qrOpenSettings": "Dobrir los paramètres",

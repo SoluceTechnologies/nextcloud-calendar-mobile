@@ -22,8 +22,9 @@
   "setup": {
     "brand": "Kalenner",
     "title": "Mat Nextcloud verbannen",
+    "loginBrowser": "Mam Browser aloggen",
     "scanQr": "QR-Code scannen",
-    "orManual": "oder manuell aginn",
+    "useAppPassword": "En App-Passwuert benotzen",
     "serverUrl": "Server-URL",
     "username": "Benotzernumm",
     "appPassword": "App-Passwuert",
@@ -43,7 +44,8 @@
       "invalidCreds": "Ongëlteg Umeldungsdaten. Iwwerpréif däin App-Passwuert.",
       "serverNotFound": "Ënner dëser Adress gouf keen Nextcloud-Server fonnt. Iwwerpréif d'URL, zum Beispill https://cloud.beispill.lu",
       "connect": "Verbindung feelgeschloen: {{msg}}",
-      "qrOneTimeExpired": "Dësen Eemol-Umeldungscode gouf scho benotzt oder ass ofgelaf. Erstell an Nextcloud en neien QR-Code a scann en nach eng Kéier."
+      "qrOneTimeExpired": "Dësen Eemol-Umeldungscode gouf scho benotzt oder ass ofgelaf. Erstell an Nextcloud en neien QR-Code a scann en nach eng Kéier.",
+      "alreadyConnected": "Dëse Kont ass schonn verbonnen."
     },
     "qrCameraDenied": "Kamerazougrëff gouf verweigert. Aktivéier en an den Apparatastellungen, fir den QR-Code ze scannen.",
     "qrOpenSettings": "Astellungen opmaachen",

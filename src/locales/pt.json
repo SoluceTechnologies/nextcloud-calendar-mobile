@@ -22,8 +22,9 @@
   "setup": {
     "brand": "Calendário",
     "title": "Ligar ao Nextcloud",
+    "loginBrowser": "Iniciar sessão com o navegador",
     "scanQr": "Ler código QR",
-    "orManual": "ou introduzir manualmente",
+    "useAppPassword": "Usar uma palavra-passe da aplicação",
     "serverUrl": "URL do servidor",
     "username": "Nome de utilizador",
     "appPassword": "Palavra-passe da aplicação",
@@ -43,7 +44,8 @@
       "invalidCreds": "Credenciais inválidas. Verifique a palavra-passe da aplicação.",
       "serverNotFound": "Nenhum servidor Nextcloud encontrado neste endereço. Verifique o URL, por exemplo https://cloud.exemplo.com",
       "connect": "Não foi possível ligar: {{msg}}",
-      "qrOneTimeExpired": "Este código de início de sessão de utilização única já foi usado ou expirou. Gere um novo código QR no Nextcloud e digitalize-o novamente."
+      "qrOneTimeExpired": "Este código de início de sessão de utilização única já foi usado ou expirou. Gere um novo código QR no Nextcloud e digitalize-o novamente.",
+      "alreadyConnected": "Esta conta já está ligada."
     },
     "qrCameraDenied": "O acesso à câmara foi negado. Ative-o nas definições do dispositivo para ler o código QR.",
     "qrOpenSettings": "Abrir definições",
