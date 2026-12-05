@@ -1,4 +1,4 @@
-import { deleteEvent, moveEvent, syncCollection, fetchEvents, fetchEventsByHrefs, fetchCalendars, putEvent, validateCredentials, MULTIGET_BATCH, buildEventHref } from '../../src/services/nextcloud/caldav';
+import { deleteEvent, moveEvent, syncCollection, fetchEvents, fetchEventsByHrefs, fetchCalendars, putEvent, validateCredentials, MULTIGET_BATCH, buildEventHref, findFileHrefById } from '../../src/services/nextcloud/caldav';
 import type { Account, CalendarMeta } from '../../src/types';
 
 const account: Account = {
@@ -1028,5 +1028,53 @@ describe('putEvent', () => {
   it('throws on error status', async () => {
     mockFetch.mockResolvedValue({ ok: false, status: 412, text: () => Promise.resolve('') });
     await expect(putEvent(account, targetCalendar, 'u', 'ics')).rejects.toThrow('putEvent HTTP 412');
+  });
+});
+
+describe('findFileHrefById', () => {
+  const searchResult = (href: string) => `<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns">
+  <d:response>
+    <d:href>${href}</d:href>
+    <d:propstat><d:prop><oc:fileid>12</oc:fileid></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+  </d:response>
+</d:multistatus>`;
+
+  it('searches the account files by file id and returns the absolute file URL', async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 207,
+      text: () => Promise.resolve(searchResult('/remote.php/dav/files/john/Documents/Q4%20report.pdf')),
+    });
+    await expect(findFileHrefById(account, '12')).resolves.toBe(
+      'https://cloud.example.com/remote.php/dav/files/john/Documents/Q4%20report.pdf'
+    );
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(url).toBe('https://cloud.example.com/remote.php/dav/');
+    expect(init.method).toBe('SEARCH');
+    expect(init.body).toContain('<d:href>/files/john</d:href>');
+    expect(init.body).toMatch(/<oc:fileid\/><\/d:prop><d:literal>12<\/d:literal>/);
+  });
+
+  it('keeps the subdirectory of a Nextcloud installed below the domain root', async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 207,
+      text: () => Promise.resolve(searchResult('/nextcloud/remote.php/dav/files/john/a.pdf')),
+    });
+    const subAccount: Account = { ...account, baseUrl: 'https://cloud.example.com/nextcloud' };
+    await expect(findFileHrefById(subAccount, '12')).resolves.toBe(
+      'https://cloud.example.com/nextcloud/remote.php/dav/files/john/a.pdf'
+    );
+    expect(mockFetch.mock.calls[0][0]).toBe('https://cloud.example.com/nextcloud/remote.php/dav/');
+  });
+
+  it('returns undefined when no file of the account has this id', async () => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 207,
+      text: () => Promise.resolve('<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"/>'),
+    });
+    await expect(findFileHrefById(account, '12')).resolves.toBeUndefined();
   });
 });
