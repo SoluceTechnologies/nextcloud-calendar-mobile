@@ -205,9 +205,9 @@ describe('TimeGridView', () => {
     expect(gridBottomPadding()).toBe(0);
   });
 
-  it('keeps room for the floating Liquid Glass tab bar', () => {
+  it('keeps room for the floating Liquid Glass tab bar and FAB', () => {
     mockNativeTabsEnabled.mockReturnValue(true);
-    expect(gridBottomPadding()).toBeGreaterThan(0);
+    expect(gridBottomPadding()).toBe(150);
     mockNativeTabsEnabled.mockReturnValue(false);
   });
 
