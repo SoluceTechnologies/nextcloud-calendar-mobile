@@ -65,6 +65,18 @@ describe('trustedFetch', () => {
     );
   });
 
+  it('sends an empty body for a POST without one, which Android rejects as bodyless', async () => {
+    req.mockResolvedValueOnce({ type: 'response', status: 200, headers: {}, bodyBase64: '' });
+    await trustedFetch('https://h/index.php/login/v2', { method: 'POST' });
+    expect(req.mock.calls[0][0].bodyBase64).toBe('');
+  });
+
+  it('sends no body for a GET', async () => {
+    req.mockResolvedValueOnce({ type: 'response', status: 200, headers: {}, bodyBase64: '' });
+    await trustedFetch('https://h/status.php');
+    expect(req.mock.calls[0][0].bodyBase64).toBeUndefined();
+  });
+
   it('throws UntrustedCertError on untrusted_cert result', async () => {
     const untrusted = {
       type: 'untrusted_cert',
