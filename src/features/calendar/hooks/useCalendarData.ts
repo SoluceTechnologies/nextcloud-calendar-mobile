@@ -9,10 +9,12 @@ import { useActiveAccount } from '@/hooks/useAccounts';
 import { useCalendars } from '@/hooks/useCalendars';
 import { normalizeEvents } from '@/utils/normalizeEvent';
 import { monthRange } from '../utils/range';
-import { AGENDA_QUERY_RADIUS_DAYS } from '../utils/agendaSections';
+import type { AgendaRange } from '../utils/agendaSections';
 import type { CalendarEvent } from '@/types';
 
-export function useCalendarData(date: Date, agendaEnabled = false) {
+const NO_AGENDA_RANGE: AgendaRange = { start: new Date(0), end: new Date(0) };
+
+export function useCalendarData(date: Date, agendaRange: AgendaRange | null = null) {
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
   const hiddenCalendarIds = useCalendarStore((s) => s.hiddenCalendarIds);
   const showCompletedTasks = useCalendarStore((s) => s.showCompletedTasks);
@@ -25,16 +27,9 @@ export function useCalendarData(date: Date, agendaEnabled = false) {
   const { start, end } = useMemo(() => monthRange(date), [year, month]);
 
   const dbEvents = useEventsForRange(activeAccountId ?? '', start, end);
-  const agendaMonth = dayjs(date).startOf('month').valueOf();
-  const agendaRange = useMemo(() => {
-    const center = dayjs(agendaMonth);
-    return {
-      start: center.subtract(AGENDA_QUERY_RADIUS_DAYS, 'day').startOf('day').toDate(),
-      end: center.add(AGENDA_QUERY_RADIUS_DAYS, 'day').endOf('day').toDate(),
-    };
-  }, [agendaMonth]);
+  const observedAgendaRange = agendaRange ?? NO_AGENDA_RANGE;
   const agendaDbEvents = useEventsForRange(
-    agendaEnabled ? activeAccountId ?? '' : '', agendaRange.start, agendaRange.end,
+    agendaRange ? activeAccountId ?? '' : '', observedAgendaRange.start, observedAgendaRange.end,
   );
 
   const [syncing, setSyncing] = useState(false);
