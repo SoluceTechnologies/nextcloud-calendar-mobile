@@ -32,3 +32,11 @@ export function fadeColor(hex: string, backgroundHex: string): string {
     mix(color.b, background.b),
   ].map((channel) => Math.round(channel).toString(16).padStart(2, '0')).join('');
 }
+
+const SUBTEXT_ALPHA_HEX = 'd9';
+
+export function fadedInk(fadedFill: string, backgroundHex: string) {
+  const ink = contrastFor(fadedFill);
+  const text = fadeColor(ink.text, backgroundHex);
+  return { text, subtext: `${text}${SUBTEXT_ALPHA_HEX}`, border: ink.border };
+}

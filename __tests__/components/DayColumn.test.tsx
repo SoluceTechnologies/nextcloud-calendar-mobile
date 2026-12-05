@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { act, render as rtlRender, fireEvent } from '@testing-library/react-native';
-import { ThemeWrapper } from '../helpers/theme';
+import { DarkThemeWrapper, ThemeWrapper } from '../helpers/theme';
 import { DayColumn } from '@/features/calendar/components/DayColumn';
 import type { GridEvent } from '@/features/calendar/utils/toGridEvents';
 import type { CalendarEvent } from '@/types';
@@ -232,6 +232,22 @@ describe('DayColumn', () => {
     const card = StyleSheet.flatten(getByTestId('event-card-u1').props.style);
     expect(card.backgroundColor).toBe('#59aedc');
     expect(StyleSheet.flatten(getByTestId('event-box-u1').props.style).opacity).toBe(1);
+  });
+
+  it('keeps the white title of a past event white on the light theme', () => {
+    const { getByText } = render(
+      <DayColumn date={date} positioned={positioned(gridEvent())} hourRowHeight={60} onPressSlot={jest.fn()} onPressEvent={jest.fn()} />
+    );
+    expect(StyleSheet.flatten(getByText('Standup').props.style).color).toBe('#ffffff');
+  });
+
+  it('dims the title of a past event on the dark theme as well as its colour', () => {
+    const { getByText, getByTestId } = rtlRender(
+      <DayColumn date={date} positioned={positioned(gridEvent())} hourRowHeight={60} onPressSlot={jest.fn()} onPressEvent={jest.fn()} />,
+      { wrapper: DarkThemeWrapper },
+    );
+    expect(StyleSheet.flatten(getByTestId('event-card-u1').props.style).backgroundColor).toBe('#065b89');
+    expect(StyleSheet.flatten(getByText('Standup').props.style).color).toBe('#acacac');
   });
 
   it('keeps upcoming events in their calendar colour', () => {
