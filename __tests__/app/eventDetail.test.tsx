@@ -64,6 +64,13 @@ jest.mock('../../src/features/event/hooks/useMutateEvent', () => ({
 jest.mock('../../src/features/event/hooks/useMutateTask', () => ({
   useToggleTask: () => ({ mutateAsync: jest.fn() }),
 }));
+const mockRespond = jest.fn();
+jest.mock('../../src/features/event/hooks/useRespondToEvent', () => ({
+  useRespondToEvent: () => ({ mutate: mockRespond, isPending: false }),
+}));
+jest.mock('../../src/features/calendar/hooks/useOwnAddress', () => ({
+  useOwnAddress: () => 'alice@example.com',
+}));
 jest.mock('../../src/features/map/hooks/useEventLocation', () => ({
   useEventLocation: () => ({ coordinates: null, isVirtual: false }),
 }));
@@ -158,5 +165,44 @@ describe('EventDetailScreen attachments', () => {
     const { getByText } = render(<EventDetailScreen />, { wrapper });
     fireEvent.press(getByText('doc.pdf'));
     expect(openAttachment).toHaveBeenCalledWith(att, account, '/c/e1.ics');
+  });
+});
+
+describe('EventDetailScreen response', () => {
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    await i18n.changeLanguage('en');
+    useAccountStore.setState({ activeAccountId: 'acc-1' });
+  });
+
+  const invited = (partstat?: string) => event({
+    organizerEmail: 'bob@example.com',
+    attendees: [
+      { email: 'bob@example.com', partstat: 'accepted' },
+      { email: 'Alice@example.com', partstat },
+    ],
+  });
+
+  it('sends the chosen answer when the user is invited', () => {
+    mockEvent = invited('needs-action');
+    const { getByText, getByTestId } = render(<EventDetailScreen />, { wrapper });
+    expect(getByText('Your response')).toBeTruthy();
+    fireEvent.press(getByTestId('event-detail-response-accepted'));
+    expect(mockRespond).toHaveBeenCalledWith({ event: mockEvent, ownAddress: 'alice@example.com', response: 'ACCEPTED' });
+  });
+
+  it('marks the current answer and does not send it again', () => {
+    mockEvent = invited('tentative');
+    const { getByTestId } = render(<EventDetailScreen />, { wrapper });
+    expect(getByTestId('event-detail-response-tentative').props.accessibilityState).toMatchObject({ selected: true });
+    fireEvent.press(getByTestId('event-detail-response-tentative'));
+    expect(mockRespond).not.toHaveBeenCalled();
+  });
+
+  it('offers no answer to the organizer or to someone not invited', () => {
+    mockEvent = event({ organizerEmail: 'alice@example.com', attendees: [{ email: 'alice@example.com' }, { email: 'bob@example.com' }] });
+    expect(render(<EventDetailScreen />, { wrapper }).queryByText('Your response')).toBeNull();
+    mockEvent = event({ organizerEmail: 'bob@example.com', attendees: [{ email: 'bob@example.com' }, { email: 'carol@example.com' }] });
+    expect(render(<EventDetailScreen />, { wrapper }).queryByText('Your response')).toBeNull();
   });
 });

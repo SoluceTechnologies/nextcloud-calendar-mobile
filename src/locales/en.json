@@ -85,7 +85,8 @@
     "calendarNotifications": "Notifications for {{name}}",
     "calendarVisibility": "Show {{name}}",
     "importIcs": "Import .ics file",
-    "showCompletedTasks": "Show completed tasks"
+    "showCompletedTasks": "Show completed tasks",
+    "authLostBanner": "Connection lost for this account — tap to reconnect"
   },
   "task": {
     "pending": "Task",
@@ -212,7 +213,11 @@
     "status": "Status",
     "statusConfirmed": "Confirmed",
     "statusTentative": "Tentative",
-    "statusCancelled": "Cancelled"
+    "statusCancelled": "Cancelled",
+    "response": "Your response",
+    "responseAccept": "Accept",
+    "responseMaybe": "Maybe",
+    "responseDecline": "Decline"
   },
   "import": {
     "title": "Import Event",
@@ -421,7 +426,9 @@
     "validFrom": "Valid from",
     "validTo": "Valid until",
     "trust": "Trust & connect",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "copyFingerprint": "Copy fingerprint",
+    "copied": "Copied"
   },
   "cleartext": {
     "title": "Unencrypted connection",

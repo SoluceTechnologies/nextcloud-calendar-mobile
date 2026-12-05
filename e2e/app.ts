@@ -133,8 +133,7 @@ interface MaestroResult {
 /** Runs `maestro test`, printing its output once it ends (it is needed to spot a dead driver). */
 function maestro(args: string[]): MaestroResult {
   const startedAt = Date.now();
-  const device = process.env.ANDROID_SERIAL;
-  const r = spawnSync('maestro', [...(device ? ['--device', device] : []), 'test', ...args], {
+  const r = spawnSync('maestro', ['--device', androidSerial(), 'test', ...args], {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     // spawnSync blocks the event loop, so Jest's test timeout can't stop a hung flow: kill it first.
@@ -201,6 +200,14 @@ export async function installApp(): Promise<void> {
     adb(['uninstall', APP_ID]);
     await run('adb', ['install', APK]);
   }
+}
+
+function androidSerial(): string {
+  const serial = process.env.ANDROID_SERIAL ?? adb(['get-serialno']).trim();
+  if (!serial || serial === 'unknown') {
+    throw new Error('No single Android device for Maestro: boot one emulator or set ANDROID_SERIAL.');
+  }
+  return serial;
 }
 
 function adb(args: string[], timeout?: number): string {

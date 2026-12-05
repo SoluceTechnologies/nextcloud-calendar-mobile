@@ -1,10 +1,8 @@
 import type { Account } from '@/types';
 import { httpErrorFrom } from '../shared/errors';
 import { trustedFetch } from '../shared/trustedFetch';
+import { basicAuth } from '../shared/basicAuth';
 
-function basicAuth(account: Pick<Account, 'username' | 'appPassword'>): string {
-  return 'Basic ' + btoa(`${account.username}:${account.appPassword}`);
-}
 
 export type ShareeSource = 'system' | 'user';
 
@@ -101,7 +99,7 @@ async function fetchCalendarAttendees({
 }: FetchCalendarAttendeesParams): Promise<ShareeResult[]> {
   const body = JSON.stringify({ search });
   const headers = {
-    Authorization: basicAuth(account),
+    Authorization: basicAuth(account.username, account.appPassword),
     'OCS-APIRequest': 'true',
     Accept: 'application/json',
     'Content-Type': 'application/json',

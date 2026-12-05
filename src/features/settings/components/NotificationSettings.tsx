@@ -7,7 +7,7 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { refreshWidgets } from '@/features/widget';
 import { liveActivity } from '@/features/widget/surfaces/liveActivity';
 import { AlarmOffsetPicker } from '@/features/notifications/AlarmOffsetPicker';
-import { requestAlertPermission, scheduleEventAlerts } from '@/features/notifications/scheduleAlerts';
+import { hasAlertPermission, requestAlertPermission, scheduleEventAlerts } from '@/features/notifications/scheduleAlerts';
 import { Button, Divider, Stack, Toggle, Typography } from '@/ui/components';
 
 const cardOuter = { marginHorizontal: 16, marginBottom: 4 };
@@ -22,12 +22,21 @@ export function NotificationSettings() {
   const setAllDayAlerts = useSettingsStore((s) => s.setAllDayAlerts);
 
   const [granted, setGranted] = useState(true);
+  const [alertsGranted, setAlertsGranted] = useState(true);
 
   useFocusEffect(
     useCallback(() => {
+      let active = true;
       setGranted(liveActivity.isSupported());
+      void hasAlertPermission().then((nextGranted) => {
+        if (active) setAlertsGranted(nextGranted);
+      });
+      return () => { active = false; };
     }, [])
   );
+
+  const liveActivityWarning = enabled && !granted;
+  const alertPermissionWarning = !liveActivityWarning && !alertsGranted;
 
   async function handleEnable(next: boolean) {
     setEnabled(next);
@@ -44,7 +53,7 @@ export function NotificationSettings() {
 
   async function applyAlerts(next: number[], set: (v: number[]) => void) {
     set(next);
-    if (next.length > 0) await requestAlertPermission();
+    if (next.length > 0) setAlertsGranted(await requestAlertPermission());
     await scheduleEventAlerts();
   }
 
@@ -60,7 +69,7 @@ export function NotificationSettings() {
         <Toggle value={enabled} onValueChange={handleEnable} />
       </Stack>
 
-      {enabled && !granted && (
+      {liveActivityWarning && (
         <>
           <Typography variant="caption" color="secondary">
             {t('settings.notifications.permissionDenied')}
@@ -93,6 +102,19 @@ export function NotificationSettings() {
         onChange={(v) => void applyAlerts(v, setAllDayAlerts)}
         allDay
       />
+
+      {alertPermissionWarning && (
+        <>
+          <Typography variant="caption" color="secondary">
+            {t('settings.notifications.permissionDenied')}
+          </Typography>
+          <Button
+            variant="link" size="small" alignment="start" color="primary"
+            title={t('settings.notifications.openSettings')}
+            onPress={() => Linking.openSettings()}
+          />
+        </>
+      )}
     </Stack>
   );
 }

@@ -85,7 +85,8 @@
     "calendarNotifications": "Notifications de {{name}}",
     "calendarVisibility": "Afficher {{name}}",
     "importIcs": "Importer un fichier .ics",
-    "showCompletedTasks": "Afficher les tâches terminées"
+    "showCompletedTasks": "Afficher les tâches terminées",
+    "authLostBanner": "Connexion perdue pour ce compte — touchez pour reconnecter"
   },
   "task": {
     "pending": "Tâche",
@@ -212,7 +213,11 @@
     "status": "Statut",
     "statusConfirmed": "Confirmé",
     "statusTentative": "Provisoire",
-    "statusCancelled": "Annulé"
+    "statusCancelled": "Annulé",
+    "response": "Votre réponse",
+    "responseAccept": "Accepter",
+    "responseMaybe": "Peut-être",
+    "responseDecline": "Refuser"
   },
   "import": {
     "title": "Importer un événement",
@@ -421,7 +426,9 @@
     "validFrom": "Valide à partir du",
     "validTo": "Valide jusqu'au",
     "trust": "Approuver et se connecter",
-    "cancel": "Annuler"
+    "cancel": "Annuler",
+    "copyFingerprint": "Copier l'empreinte",
+    "copied": "Copiée"
   },
   "cleartext": {
     "title": "Connexion non chiffrée",

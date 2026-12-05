@@ -12,6 +12,10 @@ import {
   allDayRowHeight,
   dayKey,
 } from '../utils/grid';
+import { contrastFor, fadeColor } from '../utils/eventInk';
+import { eventAppearance, isPastEvent } from '../utils/eventAppearance';
+import { useOwnAddress } from '../hooks/useOwnAddress';
+import { TentativeStripes } from './TentativeStripes';
 
 interface Props {
   dates: Date[];
@@ -23,6 +27,8 @@ interface Props {
 function TimeGridHeaderImpl({ dates, now, allDayEvents, onPressEvent }: Props) {
   const theme = useTheme();
   const language = useSettingsStore((s) => s.language);
+  const ownAddress = useOwnAddress();
+  const nowTime = now.getTime();
 
   const { sectionHeight, byDate } = useMemo(
     () => ({
@@ -69,39 +75,50 @@ function TimeGridHeaderImpl({ dates, now, allDayEvents, onPressEvent }: Props) {
 
             {byDate[i].length > 0 && (
               <View style={{ borderLeftWidth: 1, borderLeftColor: theme.colors.border, height: sectionHeight }}>
-                {byDate[i].map((event, chipIndex) => (
-                  <TouchableOpacity
-                    key={`${event.uid}-${event.dtstart.getTime()}-${chipIndex}`}
-                    style={{
-                      backgroundColor: event.color,
-                      borderRadius: 2,
-                      paddingHorizontal: 4,
-                      height: ALL_DAY_CHIP_HEIGHT,
-                      justifyContent: 'center',
-                      marginTop: ALL_DAY_CHIP_GAP,
-                      marginHorizontal: 2,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 3,
-                      opacity: event.taskCompleted ? 0.55 : 1,
-                    }}
-                    onPress={() => onPressEvent(event)}
-                  >
-                    {event.isTask && event.taskCompleted && (
-                      <SquareCheck size={13} color="#fff" />
-                    )}
-                    <Text
+                {byDate[i].map((event, chipIndex) => {
+                  const appearance = eventAppearance(event, ownAddress);
+                  const faded = isPastEvent(event, nowTime) || appearance.struck;
+                  const color = faded ? fadeColor(event.color, theme.colors.background) : event.color;
+                  const chipText = appearance.outlined ? theme.colors.text : faded ? contrastFor(color).text : '#fff';
+                  return (
+                    <TouchableOpacity
+                      key={`${event.uid}-${event.dtstart.getTime()}-${chipIndex}`}
                       style={{
-                        fontSize: 12, lineHeight: 14, color: '#fff', flexShrink: 1,
-                        textDecorationLine: event.taskCompleted ? 'line-through' : 'none',
+                        backgroundColor: appearance.outlined ? theme.colors.background : color,
+                        borderColor: color,
+                        borderWidth: appearance.outlined ? 1 : 0,
+                        borderLeftWidth: appearance.outlined ? 3 : 0,
+                        overflow: 'hidden',
+                        borderRadius: 2,
+                        paddingHorizontal: 4,
+                        height: ALL_DAY_CHIP_HEIGHT,
+                        justifyContent: 'center',
+                        marginTop: ALL_DAY_CHIP_GAP,
+                        marginHorizontal: 2,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 3,
+                        opacity: event.taskCompleted ? 0.55 : 1,
                       }}
-                      numberOfLines={1}
-                      allowFontScaling={false}
+                      onPress={() => onPressEvent(event)}
                     >
-                      {event.summary}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                      {appearance.tentative && <TentativeStripes color={chipText} />}
+                      {event.isTask && event.taskCompleted && (
+                        <SquareCheck size={13} color={chipText} />
+                      )}
+                      <Text
+                        style={{
+                          fontSize: 12, lineHeight: 14, color: chipText, flexShrink: 1,
+                          textDecorationLine: event.taskCompleted || appearance.struck ? 'line-through' : 'none',
+                        }}
+                        numberOfLines={1}
+                        allowFontScaling={false}
+                      >
+                        {event.summary}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
             )}
           </View>

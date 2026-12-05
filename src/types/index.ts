@@ -21,6 +21,7 @@ export type CalendarMeta = {
     isReadOnly?: boolean;
     sourceUrl?: string;
     supportsEvents?: boolean;
+    supportsTasks?: boolean;
     order?: number;
     isShared?: boolean;
 };

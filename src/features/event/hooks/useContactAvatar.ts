@@ -2,17 +2,17 @@ import { useEffect, useState } from 'react';
 
 import { storage } from '@/storage';
 import { trustedFetch } from '@/services/shared/trustedFetch';
+import { basicAuth } from '@/services/shared/basicAuth';
 import type { Account } from '@/types';
 
 type AccountRef = Pick<Account, 'id' | 'baseUrl' | 'username' | 'appPassword'>;
+
+const CONTACT_PHOTO_MAX_BYTES = 2 * 1024 * 1024;
 
 function cacheKey(accountId: string, photoUrl: string): string {
   return `avatar:contact:${accountId}:${photoUrl}`;
 }
 
-function basicAuth(account: Pick<Account, 'username' | 'appPassword'>): string {
-  return 'Basic ' + btoa(`${account.username}:${account.appPassword}`);
-}
 
 export function isOwnInstanceUrl(photoUrl: string, baseUrl: string): boolean {
   const base = baseUrl.replace(/\/+$/, '');
@@ -27,7 +27,10 @@ function loadPhoto(account: AccountRef, photoUrl: string, key: string): Promise<
   if (pending) return pending;
 
   const request = (async () => {
-    const res = await trustedFetch(photoUrl, { headers: { Authorization: basicAuth(account) } });
+    const res = await trustedFetch(photoUrl, {
+      headers: { Authorization: basicAuth(account.username, account.appPassword) },
+      maxBodyBytes: CONTACT_PHOTO_MAX_BYTES,
+    });
     if (!res.ok) {
       console.warn('[useContactAvatar] non-ok response', res.status, photoUrl);
       return null;

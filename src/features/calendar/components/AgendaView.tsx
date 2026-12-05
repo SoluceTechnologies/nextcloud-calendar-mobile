@@ -11,8 +11,11 @@ import { Square, SquareCheck } from 'lucide-react-native';
 import type { Theme } from '@/theme';
 import type { CalendarEvent } from '@/types';
 import { useTimeFormat } from '@/hooks/useTimeFormat';
+import { eventAppearance, isPastEvent } from '../utils/eventAppearance';
+import { useOwnAddress } from '../hooks/useOwnAddress';
 import {
-  AGENDA_FUTURE_DAYS, AGENDA_PAST_DAYS, agendaRowKey, buildAgendaSections,
+  AGENDA_FUTURE_DAYS, AGENDA_INITIAL_FUTURE_DAYS, AGENDA_INITIAL_PAST_DAYS, AGENDA_PAST_DAYS,
+  agendaRangeFromToday, agendaRowKey, buildAgendaSections, type AgendaRange,
 } from '../utils/agendaSections';
 
 dayjs.extend(localizedFormat);
@@ -23,6 +26,7 @@ interface Props {
   onPressEvent: (event: CalendarEvent) => void;
   onPressCell: (date: Date) => void;
   onVisibleDateChange?: (date: Date) => void;
+  onRangeChange?: (range: AgendaRange) => void;
 }
 
 const HEADER_HEIGHT = 57;
@@ -32,8 +36,6 @@ const TODAY_JUMP_GUARD_MS = 500;
 const JUMP_VERIFY_WINDOW_MS = 5000;
 const JUMP_CHECK_DELAY_MS = 120;
 
-const AGENDA_INITIAL_PAST_DAYS = 30;
-const AGENDA_INITIAL_FUTURE_DAYS = 60;
 const AGENDA_EXTEND_DAYS = 60;
 const AGENDA_EDGE_THRESHOLD_PX = 600;
 
@@ -75,10 +77,11 @@ const DayHeader = memo(({ sectionDate, hasEvents, theme, onPress }: DayHeaderPro
 interface EventRowProps {
   event: CalendarEvent;
   theme: Theme;
+  ownAddress: string | undefined;
   onPress: (e: CalendarEvent) => void;
 }
 
-const EventRow = memo(({ event, theme, onPress }: EventRowProps) => {
+const EventRow = memo(({ event, theme, ownAddress, onPress }: EventRowProps) => {
   const { t } = useTranslation();
   const { formatTime } = useTimeFormat();
   const duration = event.allDay
@@ -92,16 +95,16 @@ const EventRow = memo(({ event, theme, onPress }: EventRowProps) => {
       })();
 
   const allDayLabel = t('calendar.allDay');
-  const isCancelled = event.status === 'cancelled';
-  const isTentative = event.status === 'tentative';
+  const appearance = eventAppearance(event, ownAddress);
+  const past = isPastEvent(event, Date.now());
 
   return (
     <TouchableOpacity
-      style={[styles.eventRow, { backgroundColor: theme.colors.surface }]}
+      style={[styles.eventRow, { backgroundColor: theme.colors.surface }, past && styles.eventRowPast]}
       onPress={() => onPress(event)}
       activeOpacity={0.75}
     >
-      <View style={[styles.colorBar, { backgroundColor: event.color }]} />
+      <View style={[styles.colorBar, appearance.outlined ? { borderWidth: 1.5, borderColor: event.color } : { backgroundColor: event.color }]} />
       {event.isTask && (
         <View
           style={styles.taskCheckbox}
@@ -115,13 +118,13 @@ const EventRow = memo(({ event, theme, onPress }: EventRowProps) => {
             : <Square size={20} color={theme.colors.textTertiary} />}
         </View>
       )}
-      <View style={[styles.eventContent, isCancelled && styles.eventContentCancelled, event.taskCompleted && styles.eventContentDone]}>
+      <View style={[styles.eventContent, appearance.struck && styles.eventContentCancelled, event.taskCompleted && styles.eventContentDone]}>
         <Text
           style={[
             styles.eventTitle,
             { color: theme.colors.text },
-            isCancelled && styles.eventTitleCancelled,
-            isTentative && styles.eventTitleTentative,
+            appearance.struck && styles.eventTitleCancelled,
+            appearance.tentative && styles.eventTitleTentative,
             event.taskCompleted && styles.doneText,
           ]}
           numberOfLines={1}
@@ -156,9 +159,10 @@ type Row =
   | { type: 'item'; key: string; date: Date; event: CalendarEvent };
 
 const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
-  { events, onPressEvent, onPressCell, onVisibleDateChange }, ref
+  { events, onPressEvent, onPressCell, onVisibleDateChange, onRangeChange }, ref
 ) {
   const theme = useTheme();
+  const ownAddress = useOwnAddress();
   const listRef = useRef<FlatList<Row>>(null);
   const todayKey = dayjs().format('YYYY-MM-DD');
   const [rangeDays, setRangeDays] = useState({
@@ -166,6 +170,11 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
     future: AGENDA_INITIAL_FUTURE_DAYS,
   });
   const rangeDaysRef = useRef(rangeDays);
+  const onRangeChangeRef = useRef(onRangeChange);
+  onRangeChangeRef.current = onRangeChange;
+  useEffect(() => {
+    onRangeChangeRef.current?.(agendaRangeFromToday(rangeDays.past, rangeDays.future));
+  }, [rangeDays, todayKey]);
   const extensionPendingRef = useRef({ past: false, future: false });
 
   const { rows, stickyIndices, offsets, todayIndex } = useMemo(() => {
@@ -361,8 +370,8 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
   const renderRow = useCallback(({ item }: { item: Row }) => (
     item.type === 'header'
       ? <DayHeader sectionDate={item.date} hasEvents={item.hasEvents} theme={theme} onPress={onPressCell} />
-      : <EventRow event={item.event} theme={theme} onPress={onPressEvent} />
-  ), [theme, onPressCell, onPressEvent]);
+      : <EventRow event={item.event} theme={theme} ownAddress={ownAddress} onPress={onPressEvent} />
+  ), [theme, ownAddress, onPressCell, onPressEvent]);
 
   const keyExtractor = useCallback((item: Row) => (
     item.type === 'header' ? `h-${item.key}` : agendaRowKey(item.key, item.event)
@@ -440,6 +449,7 @@ const styles = StyleSheet.create({
     height: EVENT_ROW_HEIGHT - 6,
   },
   colorBar: { width: 4 },
+  eventRowPast: { opacity: 0.65 },
   taskCheckbox: { justifyContent: 'center', paddingHorizontal: 8 },
   eventContent: { flex: 1, padding: 10, justifyContent: 'center' },
   eventContentCancelled: { opacity: 0.5 },

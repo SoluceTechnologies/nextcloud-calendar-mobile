@@ -54,11 +54,34 @@ export interface MonthWidgetDay {
   totalEvents?: number;
 }
 
+export interface MonthWidgetSegment {
+  uid: string;
+  startMs: number;
+  title: string;
+  color: string;
+  startColumn: number;
+  endColumn: number;
+  lane: number;
+  continuesLeft: boolean;
+  continuesRight: boolean;
+}
+
+export interface MonthWidgetOverflow {
+  column: number;
+  count: number;
+}
+
+export interface MonthWidgetWeek {
+  segments: MonthWidgetSegment[];
+  overflows: MonthWidgetOverflow[];
+}
+
 export interface MonthWidgetSnapshot {
   monthLabel: string;
   monthOffset?: number;
   scheme: 'light' | 'dark';
   days: MonthWidgetDay[];
+  weeks?: MonthWidgetWeek[];
 }
 
 export interface LiveEventState {

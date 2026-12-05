@@ -85,7 +85,8 @@
     "calendarVisibility": "{{name}} uweisen",
     "importIcs": ".ics-Fichier importéieren",
     "workweek": "Aarbechtswoch",
-    "showCompletedTasks": "Ofgeschloss Aufgabe weisen"
+    "showCompletedTasks": "Ofgeschloss Aufgabe weisen",
+    "authLostBanner": "Verbindung fir dëse Kont verluer — drécken fir ze reconnecteren"
   },
   "task": {
     "pending": "Aufgab",
@@ -212,7 +213,11 @@
     "attachments": "Unhäng",
     "attachmentUntitled": "Unhank",
     "attachmentOpenError": "Dësen Unhank konnt net opgemaach ginn",
-    "attachmentTooLarge": "Dësen Unhank ass ze grouss fir opgemaach ze ginn"
+    "attachmentTooLarge": "Dësen Unhank ass ze grouss fir opgemaach ze ginn",
+    "response": "Är Äntwert",
+    "responseAccept": "Unhuelen",
+    "responseMaybe": "Vläicht",
+    "responseDecline": "Ofleenen"
   },
   "import": {
     "title": "Evenement importéieren",
@@ -421,7 +426,9 @@
     "validFrom": "Gëlteg vum",
     "validTo": "Gëlteg bis",
     "trust": "Vertrauen a verbannen",
-    "cancel": "Ofbriechen"
+    "cancel": "Ofbriechen",
+    "copyFingerprint": "Fangerofdrock kopéieren",
+    "copied": "Kopéiert"
   },
   "cleartext": {
     "title": "Onverschlësselt Verbindung",

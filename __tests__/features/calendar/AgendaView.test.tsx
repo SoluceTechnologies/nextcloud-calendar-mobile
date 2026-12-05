@@ -7,7 +7,7 @@ import type { CalendarEvent } from '@/types';
 
 const render = (ui: React.ReactElement) => rtlRender(ui, { wrapper: ThemeWrapper });
 
-function renderAgenda() {
+function renderAgenda(onRangeChange = jest.fn()) {
   const ref = createRef<AgendaViewHandle>();
   const screen = render(
     <AgendaView
@@ -16,9 +16,16 @@ function renderAgenda() {
       date={new Date()}
       onPressEvent={jest.fn()}
       onPressCell={jest.fn()}
+      onRangeChange={onRangeChange}
     />,
   );
   return { ref, list: screen.UNSAFE_getByType(FlatList) };
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function rangeDays(range: { start: Date; end: Date }) {
+  return Math.round((range.end.getTime() - range.start.getTime()) / DAY_MS);
 }
 
 const scrollEventAt = (y: number, contentHeight = 10_000, viewportHeight = 800) => ({
@@ -180,6 +187,33 @@ describe('AgendaView incremental window', () => {
     });
 
     expect(list.props.data.length).toBe(initialLength);
+  });
+
+  it('reports the date range it shows so its events can be loaded for exactly that range', () => {
+    const onRangeChange = jest.fn();
+    const { list } = renderAgenda(onRangeChange);
+
+    expect(rangeDays(onRangeChange.mock.calls.at(-1)[0])).toBe(91);
+
+    act(() => {
+      list.props.onScrollBeginDrag();
+      list.props.onScroll(scrollEventAt(1000));
+      list.props.onEndReached();
+    });
+
+    expect(rangeDays(onRangeChange.mock.calls.at(-1)[0])).toBe(151);
+  });
+
+  it('keeps the reported range when jumping back to today', () => {
+    const onRangeChange = jest.fn();
+    const { ref } = renderAgenda(onRangeChange);
+    const callsBefore = onRangeChange.mock.calls.length;
+
+    act(() => {
+      ref.current?.scrollToToday();
+    });
+
+    expect(onRangeChange.mock.calls.length).toBe(callsBefore);
   });
 
   it('appends future days when the end is reached after user scrolling', () => {

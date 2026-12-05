@@ -157,9 +157,7 @@ export default function AccountDetailScreen() {
         />
       </Stack>
 
-      {authStatus === 'lost' ? (
-        <AccountReconnectForm account={account} style={cardOuter} />
-      ) : null}
+      <AccountReconnectForm account={account} lost={authStatus === 'lost'} style={cardOuter} />
 
       <Stack gap={8} padding={[16, 8]} hAlign="stretch">
         {isActive ? null : (

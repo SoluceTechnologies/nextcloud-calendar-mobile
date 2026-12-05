@@ -85,7 +85,8 @@
     "calendarNotifications": "Benachrichtigungen für {{name}}",
     "calendarVisibility": "{{name}} anzeigen",
     "importIcs": ".ics-Datei importieren",
-    "showCompletedTasks": "Erledigte Aufgaben anzeigen"
+    "showCompletedTasks": "Erledigte Aufgaben anzeigen",
+    "authLostBanner": "Verbindung für dieses Konto verloren — tippen zum Wiederverbinden"
   },
   "task": {
     "pending": "Aufgabe",
@@ -212,7 +213,11 @@
     "status": "Status",
     "statusConfirmed": "Bestätigt",
     "statusTentative": "Vorläufig",
-    "statusCancelled": "Abgesagt"
+    "statusCancelled": "Abgesagt",
+    "response": "Ihre Antwort",
+    "responseAccept": "Zusagen",
+    "responseMaybe": "Vielleicht",
+    "responseDecline": "Absagen"
   },
   "import": {
     "title": "Import Event",
@@ -421,7 +426,9 @@
     "validFrom": "Gültig ab",
     "validTo": "Gültig bis",
     "trust": "Vertrauen und verbinden",
-    "cancel": "Abbrechen"
+    "cancel": "Abbrechen",
+    "copyFingerprint": "Fingerabdruck kopieren",
+    "copied": "Kopiert"
   },
   "cleartext": {
     "title": "Unverschlüsselte Verbindung",

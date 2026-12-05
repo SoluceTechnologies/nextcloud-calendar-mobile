@@ -6,6 +6,9 @@ import { CertTrustSheet } from '@/features/account/components/CertTrustSheet';
 import { UntrustedCertError } from '@/services/shared/trustedFetch';
 import i18n from '../../../src/utils/i18n';
 
+const mockSetString = jest.fn().mockResolvedValue(undefined);
+jest.mock('expo-clipboard', () => ({ setStringAsync: (...a: unknown[]) => mockSetString(...a) }));
+
 const err = new UntrustedCertError({
   type: 'untrusted_cert',
   host: '192.168.178.30:443',
@@ -41,6 +44,37 @@ describe('CertTrustSheet', () => {
 
     fireEvent.press(getByText('Cancel'));
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('copies the fingerprint to the clipboard for out-of-band verification', async () => {
+    mockSetString.mockClear();
+    const { getByText, findByText } = render(
+      <CertTrustSheet error={err} onTrust={jest.fn()} onCancel={jest.fn()} />,
+      { wrapper },
+    );
+    fireEvent.press(getByText('Copy fingerprint'));
+    expect(mockSetString).toHaveBeenCalledWith('AB:CD:EF');
+    expect(await findByText('Copied')).toBeTruthy();
+  });
+
+  it('makes cancel the primary action and trust the secondary one', () => {
+    const { getByText } = render(
+      <CertTrustSheet error={err} onTrust={jest.fn()} onCancel={jest.fn()} />,
+      { wrapper },
+    );
+    const cancelNode = getByText('Cancel');
+    const trustNode = getByText('Trust & connect');
+    const variantOf = (node: unknown): string | undefined => {
+      let cur = node as { parent?: unknown };
+      while (cur && cur.parent) {
+        cur = cur.parent as { parent?: unknown; props?: { variant?: string } };
+        const props = (cur as { props?: { variant?: string } }).props;
+        if (props && typeof props.variant === 'string' && ['primary', 'secondary', 'ghost', 'link'].includes(props.variant)) return props.variant;
+      }
+      return undefined;
+    };
+    expect(variantOf(cancelNode)).toBe('primary');
+    expect(variantOf(trustNode)).toBe('secondary');
   });
 
   it('renders nothing visible when error is null', () => {

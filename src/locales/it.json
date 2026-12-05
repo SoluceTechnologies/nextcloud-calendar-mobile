@@ -85,7 +85,8 @@
     "calendarNotifications": "Notifiche di {{name}}",
     "calendarVisibility": "Mostra {{name}}",
     "importIcs": "Importa file .ics",
-    "showCompletedTasks": "Mostra attività completate"
+    "showCompletedTasks": "Mostra attività completate",
+    "authLostBanner": "Connessione persa per questo account — tocca per riconnettere"
   },
   "task": {
     "pending": "Attività",
@@ -212,7 +213,11 @@
     "status": "Stato",
     "statusConfirmed": "Confermato",
     "statusTentative": "Provvisorio",
-    "statusCancelled": "Annullato"
+    "statusCancelled": "Annullato",
+    "response": "La tua risposta",
+    "responseAccept": "Accetta",
+    "responseMaybe": "Forse",
+    "responseDecline": "Rifiuta"
   },
   "import": {
     "title": "Import Event",
@@ -421,7 +426,9 @@
     "validFrom": "Valido dal",
     "validTo": "Valido fino al",
     "trust": "Autorizza e connetti",
-    "cancel": "Annulla"
+    "cancel": "Annulla",
+    "copyFingerprint": "Copia impronta",
+    "copied": "Copiata"
   },
   "cleartext": {
     "title": "Connessione non cifrata",

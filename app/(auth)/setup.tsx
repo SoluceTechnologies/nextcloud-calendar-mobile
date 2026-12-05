@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import * as Crypto from 'expo-crypto';
-import { StyleSheet, KeyboardAvoidingView, ScrollView } from 'react-native';
+import { StyleSheet, KeyboardAvoidingView, ScrollView, type TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { QrCode, Eye, EyeOff } from 'lucide-react-native';
 import { useRouter, useTheme } from 'expo-router';
@@ -34,6 +34,8 @@ export default function SetupScreen() {
   const [baseUrl, setBaseUrl] = useState('');
   const [username, setUsername] = useState('');
   const [appPassword, setAppPassword] = useState('');
+  const usernameRef = useRef<TextInput>(null);
+  const appPasswordRef = useRef<TextInput>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -119,6 +121,7 @@ export default function SetupScreen() {
   }
 
   function handleAdd() {
+    if (loading) return;
     if (!baseUrl || !username || !appPassword) {
       setError(t('setup.errors.required'));
       return;
@@ -169,7 +172,7 @@ export default function SetupScreen() {
         right={<LanguageSheet variant="icon" />}
       />
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView style={styles.flex} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Stack gap={8}>
             <Typography variant="caption" color="primary" weight="700">{t('setup.brand')}</Typography>
             <Typography variant="h2">{t('setup.title')}</Typography>
@@ -199,9 +202,13 @@ export default function SetupScreen() {
               keyboardType="url"
               value={baseUrl}
               onChangeText={setBaseUrl}
+              returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={() => usernameRef.current?.focus()}
             />
 
             <TextField
+              ref={usernameRef}
               testID="setup-username"
               label={t('setup.username')}
               placeholder={t('setup.placeholders.username')}
@@ -209,9 +216,13 @@ export default function SetupScreen() {
               autoCorrect={false}
               value={username}
               onChangeText={setUsername}
+              returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={() => appPasswordRef.current?.focus()}
             />
 
             <TextField
+              ref={appPasswordRef}
               testID="setup-app-password"
               label={t('setup.appPassword')}
               placeholder={t('setup.placeholders.appPassword')}
@@ -220,6 +231,8 @@ export default function SetupScreen() {
               autoCorrect={false}
               value={appPassword}
               onChangeText={setAppPassword}
+              returnKeyType="go"
+              onSubmitEditing={handleAdd}
               right={
                 <IconButton variant="plain" size={36} onPress={() => setShowPassword((v) => !v)}>
                   {showPassword
@@ -243,11 +256,11 @@ export default function SetupScreen() {
             <Typography variant="caption" color="secondary">{t('setup.hint')}</Typography>
           </Stack>
         </ScrollView>
-
-        <Stack padding={[16, 8]}>
-          <Typography variant="caption" color="secondary" align="center">{t('setup.footer')}</Typography>
-        </Stack>
       </KeyboardAvoidingView>
+
+      <Stack padding={[16, 8]}>
+        <Typography variant="caption" color="secondary" align="center">{t('setup.footer')}</Typography>
+      </Stack>
 
       </SafeAreaView>
 

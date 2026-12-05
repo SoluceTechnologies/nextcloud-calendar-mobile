@@ -74,6 +74,7 @@ const config: ExpoConfig = {
         package: 'com.soluce.nextcloudcalendar',
         versionCode,
         permissions: ['USE_EXACT_ALARM', 'SCHEDULE_EXACT_ALARM'],
+        blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW'],
         adaptiveIcon: {
             foregroundImage: './assets/adaptive-icon.png',
             backgroundColor: '#109be6',
@@ -139,12 +140,12 @@ const config: ExpoConfig = {
         'expo-router',
         'expo-secure-store',
         'expo-sharing',
-        'expo-web-browser',
         [
             'expo-camera',
             {
                 cameraPermission:
                     'Allow Calendar to access the camera to scan a Nextcloud login QR code.',
+                recordAudioAndroid: false,
             },
         ],
         [

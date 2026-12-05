@@ -7,6 +7,8 @@ import type { CalendarEvent } from '@/types';
 import type { GridEvent } from '../utils/toGridEvents';
 import type { PositionedEvent } from '../utils/eventLayout';
 import { TimeGridEvent } from './TimeGridEvent';
+import { isPastEvent } from '../utils/eventAppearance';
+import { useOwnAddress } from '../hooks/useOwnAddress';
 
 /** Movement (dp) beyond which a touch is a swipe, not a tap. */
 const TAP_SLOP = 10;
@@ -15,14 +17,17 @@ interface Props {
   date: Date;
   positioned: PositionedEvent[];
   hourRowHeight: number;
+  columnWidth?: number;
   now: Date;
   onPressSlot: (d: Date) => void;
   onPressEvent: (e: GridEvent) => void;
   dimmedUid?: string;
 }
 
-function DayColumnImpl({ date, positioned, hourRowHeight, now, onPressSlot, onPressEvent, dimmedUid }: Props) {
+function DayColumnImpl({ date, positioned, hourRowHeight, columnWidth, now, onPressSlot, onPressEvent, dimmedUid }: Props) {
   const { colors } = useTheme();
+  const ownAddress = useOwnAddress();
+  const nowTime = now.getTime();
   const isToday = dayjs(now).isSame(date, 'day');
 
   const columnStyle = useMemo(
@@ -66,7 +71,10 @@ function DayColumnImpl({ date, positioned, hourRowHeight, now, onPressSlot, onPr
             widthPct={widthPct}
             zIndex={zIndex}
             hourRowHeight={hourRowHeight}
+            columnWidth={columnWidth}
             dimmed={dimmedUid === event._event.uid}
+            past={isPastEvent(event._event, nowTime)}
+            ownAddress={ownAddress}
             onPress={onPressEvent}
           />
         );
