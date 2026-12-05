@@ -12,7 +12,7 @@ import {
   allDayRowHeight,
   dayKey,
 } from '../utils/grid';
-import { contrastFor, fadeColor } from '../utils/eventInk';
+import { fadeColor, fadedInk } from '../utils/eventInk';
 import { eventAppearance } from '../utils/eventAppearance';
 import { useMinutePast, useMinuteSameDay } from '../hooks/useMinuteClock';
 import { useOwnAddress } from '../hooks/useOwnAddress';
@@ -34,7 +34,7 @@ function AllDayEventChip({ event, ownAddress, onPressEvent }: {
   const appearance = eventAppearance(event, ownAddress);
   const faded = past || appearance.struck;
   const color = faded ? fadeColor(event.color, theme.colors.background) : event.color;
-  const chipText = appearance.outlined ? theme.colors.text : faded ? contrastFor(color).text : '#fff';
+  const chipText = appearance.outlined ? theme.colors.text : faded ? fadedInk(color, theme.colors.background).text : '#fff';
 
   return (
     <TouchableOpacity
