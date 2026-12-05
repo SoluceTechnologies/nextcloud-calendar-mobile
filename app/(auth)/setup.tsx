@@ -129,8 +129,8 @@ export default function SetupScreen() {
       loginData = await cleartextConsent.run(async () =>
         certTrust.run(async () => loginWithBrowser(await maybeUpgradeToHttps(normalizeServerUrl(baseUrl)))),
       );
-    } catch (e: unknown) {
-      setError(describeConnectError(e));
+    } catch (loginError: unknown) {
+      setError(describeConnectError(loginError));
     } finally {
       setLoading(false);
     }
