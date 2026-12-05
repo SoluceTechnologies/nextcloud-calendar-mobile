@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import * as Crypto from 'expo-crypto';
-import { StyleSheet, KeyboardAvoidingView, ScrollView } from 'react-native';
+import { StyleSheet, KeyboardAvoidingView, ScrollView, type TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { QrCode, Eye, EyeOff } from 'lucide-react-native';
 import { useRouter, useTheme } from 'expo-router';
@@ -34,6 +34,8 @@ export default function SetupScreen() {
   const [baseUrl, setBaseUrl] = useState('');
   const [username, setUsername] = useState('');
   const [appPassword, setAppPassword] = useState('');
+  const usernameRef = useRef<TextInput>(null);
+  const appPasswordRef = useRef<TextInput>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -200,9 +202,13 @@ export default function SetupScreen() {
               keyboardType="url"
               value={baseUrl}
               onChangeText={setBaseUrl}
+              returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={() => usernameRef.current?.focus()}
             />
 
             <TextField
+              ref={usernameRef}
               testID="setup-username"
               label={t('setup.username')}
               placeholder={t('setup.placeholders.username')}
@@ -210,9 +216,13 @@ export default function SetupScreen() {
               autoCorrect={false}
               value={username}
               onChangeText={setUsername}
+              returnKeyType="next"
+              submitBehavior="submit"
+              onSubmitEditing={() => appPasswordRef.current?.focus()}
             />
 
             <TextField
+              ref={appPasswordRef}
               testID="setup-app-password"
               label={t('setup.appPassword')}
               placeholder={t('setup.placeholders.appPassword')}
@@ -232,21 +242,20 @@ export default function SetupScreen() {
               }
             />
 
+            {error ? <Typography testID="setup-error" variant="caption" color="danger">{error}</Typography> : null}
+
+            <Button
+              testID="setup-connect"
+              variant="primary"
+              title={t('setup.connect')}
+              loading={loading}
+              disabled={loading}
+              onPress={handleAdd}
+            />
+
             <Typography variant="caption" color="secondary">{t('setup.hint')}</Typography>
           </Stack>
         </ScrollView>
-
-        <Stack testID="setup-submit-area" gap={8} style={styles.submitArea}>
-          {error ? <Typography testID="setup-error" variant="caption" color="danger">{error}</Typography> : null}
-          <Button
-            testID="setup-connect"
-            variant="primary"
-            title={t('setup.connect')}
-            loading={loading}
-            disabled={loading}
-            onPress={handleAdd}
-          />
-        </Stack>
 
         <Stack padding={[16, 8]}>
           <Typography variant="caption" color="secondary" align="center">{t('setup.footer')}</Typography>
@@ -280,5 +289,4 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: 24 },
   section: { marginTop: 28 },
-  submitArea: { paddingHorizontal: 24, paddingTop: 8 },
 });
