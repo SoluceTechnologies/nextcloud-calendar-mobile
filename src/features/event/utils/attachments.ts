@@ -18,7 +18,7 @@ import {
   ResponseTooLargeError,
   type TrustedResponse,
 } from '@/services/shared/trustedFetch';
-import { fetchEventIcs } from '@/services/nextcloud/caldav';
+import { fetchEventIcs, findFileHrefById } from '@/services/nextcloud/caldav';
 import { basicAuth } from '@/services/shared/basicAuth';
 import { base64Fingerprint, extractEventAttachments } from '@/utils/caldav-parse';
 import i18n from '@/utils/i18n';
@@ -26,6 +26,7 @@ import type { Account, EventAttachment } from '@/types';
 
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const ATTACHMENT_CACHE_TTL_MS = 60 * 60 * 1000;
+const SERVER_RELATIVE_PATH = /^\/(?!\/)/;
 
 const EXT = {
   image: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'heic', 'heif', 'bmp'],
@@ -36,9 +37,14 @@ const EXT = {
   text: ['txt', 'md', 'log'],
 };
 
+function baseName(filename?: string): string | undefined {
+  return filename?.split('/').pop()?.trim();
+}
+
 function extOf(filename?: string): string {
-  const i = filename?.lastIndexOf('.') ?? -1;
-  return i >= 0 ? filename!.slice(i + 1).toLowerCase() : '';
+  const name = baseName(filename) ?? '';
+  const i = name.lastIndexOf('.');
+  return i >= 0 ? name.slice(i + 1).toLowerCase() : '';
 }
 
 export function attachmentIcon(att: EventAttachment): LucideIcon {
@@ -75,11 +81,15 @@ export function formatBytes(n?: number): string | undefined {
 }
 
 export function attachmentDisplayName(att: EventAttachment): string {
-  return att.filename?.trim() || i18n.t('event.attachmentUntitled');
+  return baseName(att.filename) || i18n.t('event.attachmentUntitled');
+}
+
+function isOpenableUri(uri?: string): boolean {
+  return !!uri && (/^https?:/i.test(uri) || SERVER_RELATIVE_PATH.test(uri));
 }
 
 export function isOpenableAttachment(att: EventAttachment): boolean {
-  return !!att.base64 || !!att.inline || /^https?:/i.test(att.uri ?? '');
+  return !!att.base64 || !!att.inline || isOpenableUri(att.uri);
 }
 
 function originOf(url: string): string {
@@ -91,9 +101,15 @@ function sanitizeFilename(name: string): string {
   return name.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(-80) || 'attachment';
 }
 
-function isSameOrigin(att: EventAttachment, account: Account | null): boolean {
-  const origin = originOf(att.uri ?? '');
+function isSameOrigin(uri: string, account: Account | null): boolean {
+  const origin = originOf(uri);
   return !!origin && !!account && origin === originOf(account.baseUrl);
+}
+
+function nextcloudFileId(uri: string): string | undefined {
+  const path = new URL(uri).pathname;
+  if (path.includes('/remote.php/')) return undefined;
+  return /\/f\/(\d+)\/?$/.exec(path)?.[1];
 }
 
 function decodedBase64Bytes(b64: string): number {
@@ -125,7 +141,7 @@ async function cacheFileFor(att: EventAttachment): Promise<string> {
   await FileSystem.makeDirectoryAsync(dir, { intermediates: true }).catch(() => {});
   void pruneAttachmentCache(dir);
   const ext = extOf(att.filename);
-  const base = sanitizeFilename(att.filename ?? 'attachment');
+  const base = sanitizeFilename(baseName(att.filename) || 'attachment');
   const name = ext ? base : `${base}${guessExt(att.fmttype)}`;
   const downloadDir = `${dir}${Date.now()}/`;
   await FileSystem.makeDirectoryAsync(downloadDir, { intermediates: true });
@@ -173,17 +189,23 @@ async function openUriAttachment(
   att: EventAttachment,
   account: Account | null,
 ): Promise<void> {
-  const uri = att.uri!;
-
   if (att.size && att.size > MAX_ATTACHMENT_BYTES) {
     Alert.alert(i18n.t('event.attachmentTooLarge'));
     return;
   }
 
-  if (!isSameOrigin(att, account)) {
-    await Linking.openURL(uri);
+  const serverRelative = SERVER_RELATIVE_PATH.test(att.uri!);
+  if (serverRelative && !account) throw new Error('relative-attachment-no-account');
+  const linkUri = serverRelative ? new URL(att.uri!, account!.baseUrl).href : att.uri!;
+
+  if (!isSameOrigin(linkUri, account)) {
+    await Linking.openURL(linkUri);
     return;
   }
+
+  const fileId = nextcloudFileId(linkUri);
+  const uri = fileId ? await findFileHrefById(account!, fileId) : linkUri;
+  if (!uri) throw new Error('attachment-file-not-found');
 
   const authHeaders = {
     Authorization: basicAuth(account!.username, account!.appPassword),
@@ -270,7 +292,7 @@ export async function openAttachment(
       await openBase64Attachment(att);
     } else if (att.inline) {
       await openInlineAttachment(att, account, href);
-    } else if (att.uri && /^https?:/i.test(att.uri)) {
+    } else if (isOpenableUri(att.uri)) {
       await openUriAttachment(att, account);
     }
   } catch (error) {

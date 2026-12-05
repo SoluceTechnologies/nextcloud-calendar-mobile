@@ -447,6 +447,27 @@ export async function fetchEventIcs(account: Account, href: string): Promise<str
   return res.text();
 }
 
+export async function findFileHrefById(
+  account: Pick<Account, 'baseUrl' | 'username' | 'appPassword' | 'davUserId'>,
+  fileId: string,
+): Promise<string | undefined> {
+  const res = await davFetch(`${account.baseUrl}/remote.php/dav/`, account, {
+    method: 'SEARCH',
+    headers: { 'Content-Type': 'text/xml' },
+    body: `<?xml version="1.0" encoding="UTF-8"?>
+<d:searchrequest xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns">
+  <d:basicsearch>
+    <d:select><d:prop><oc:fileid/></d:prop></d:select>
+    <d:from><d:scope><d:href>/files/${account.davUserId}</d:href><d:depth>infinity</d:depth></d:scope></d:from>
+    <d:where><d:eq><d:prop><oc:fileid/></d:prop><d:literal>${fileId}</d:literal></d:eq></d:where>
+  </d:basicsearch>
+</d:searchrequest>`,
+  });
+  if (!res.ok) throw new Error(`findFileHrefById HTTP ${res.status}`);
+  const href = /<[A-Za-z0-9_.-]*:?href(?:\s[^>]*)?>([\s\S]*?)</i.exec(await res.text())?.[1];
+  return href ? absUrl(account, decodeXmlEntities(href).trim()) : undefined;
+}
+
 export function buildEventHref(calendar: CalendarMeta, uid: string): string {
   return `${calendar.url}${encodeURIComponent(uid)}.ics`;
 }
