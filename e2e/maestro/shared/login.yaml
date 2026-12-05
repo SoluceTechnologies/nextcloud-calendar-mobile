@@ -7,6 +7,11 @@ appId: com.soluce.nextcloudcalendar
 - tapOn:
     id: setup-server-url
 - inputText: ${NC_URL}
+- scrollUntilVisible:
+    element:
+      id: setup-use-app-password
+- tapOn:
+    id: setup-use-app-password
 - tapOn:
     id: setup-username
 - inputText: ${NC_USER}

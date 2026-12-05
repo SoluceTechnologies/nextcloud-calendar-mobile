@@ -9,8 +9,8 @@ const suite = setupSuite();
 jest.retryTimes(0);
 
 // Runs last (e2e/sequencer.cjs) and in this order: each test starts from the session the previous
-// one left (logged in as e2e → e2e + bob → carol only → no account), so only the login tests type
-// credentials.
+// one left (logged in as e2e → e2e + bob → carol only → no account → e2e through the browser), so
+// only the login tests type credentials.
 
 describe('account', () => {
   it('rejects a wrong password and stays on setup', () => {
@@ -59,5 +59,9 @@ describe('account', () => {
 
   it('removes the only account and returns to setup', () => {
     runFlow(suite.nc, 'account/delete');
+  });
+
+  it('logs in through the browser', () => {
+    runFlow(suite.nc, 'account/login-browser');
   });
 });
