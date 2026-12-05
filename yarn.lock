@@ -6341,6 +6341,16 @@ __metadata:
   languageName: node
   linkType: hard
 
+"expo-web-browser@npm:~57.0.3":
+  version: 57.0.3
+  resolution: "expo-web-browser@npm:57.0.3"
+  peerDependencies:
+    expo: "*"
+    react-native: "*"
+  checksum: 10c0/4b535a0df0a7379ed29094ddf183c14260f879a39dfc6212bb08deb364fea6076c65f545639d87ebf6ccc6f2ec78e597655378a9ecd1da116b11c9d416760f67
+  languageName: node
+  linkType: hard
+
 "expo-widgets@npm:~57.0.28":
   version: 57.0.28
   resolution: "expo-widgets@npm:57.0.28"
@@ -9472,6 +9482,7 @@ __metadata:
     expo-status-bar: "npm:~57.0.1"
     expo-symbols: "npm:~57.0.3"
     expo-task-manager: "npm:~57.0.24"
+    expo-web-browser: "npm:~57.0.3"
     expo-widgets: "npm:~57.0.28"
     i18next: "npm:^26.7.2"
     ical.js: "patch:ical.js@npm%3A2.2.1#~/.yarn/patches/ical.js-npm-2.2.1-bffc8d4f45.patch"

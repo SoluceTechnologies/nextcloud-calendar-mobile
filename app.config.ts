@@ -140,6 +140,7 @@ const config: ExpoConfig = {
         'expo-router',
         'expo-secure-store',
         'expo-sharing',
+        'expo-web-browser',
         [
             'expo-camera',
             {
