@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from 'expo-router';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import dayjs from 'dayjs';
 import { DateField, Select, TextField } from '@/ui/components';
 import { useSettingsStore } from '@/stores/settingsStore';
@@ -184,11 +184,18 @@ export function RecurrencePicker({ value, onChange, dtstart, allDay = false }: P
     }
   }
 
-  function handleUntilChange(_: unknown, selected?: Date) {
+  function handleUntilChange(event: DateTimePickerEvent, selected?: Date) {
     if (Platform.OS === 'android') setShowUntilPicker(false);
-    if (!selected || !value) return;
+    if (event.type === 'dismissed' || !selected || !value) return;
     onChange({ ...value, until: untilAnchor(selected, allDay), count: undefined });
   }
+
+  const untilChangeRef = useRef(handleUntilChange);
+  untilChangeRef.current = handleUntilChange;
+  const handleUntilPickerChange = useCallback(
+    (event: DateTimePickerEvent, selected?: Date) => untilChangeRef.current(event, selected),
+    [],
+  );
 
   function handleMonthlyModeSelect(mode: MonthlyMode) {
     if (!value) return;
@@ -512,7 +519,7 @@ export function RecurrencePicker({ value, onChange, dtstart, allDay = false }: P
                       value={untilDate}
                       mode="date"
                       minimumDate={dtstart}
-                      onChange={handleUntilChange}
+                      onChange={handleUntilPickerChange}
                     />
                   )}
                 </View>

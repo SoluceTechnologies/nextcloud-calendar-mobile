@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Text } from 'react-native';
+import { Platform, Text } from 'react-native';
 import type { ReactElement } from 'react';
-import { render as rtlRender, fireEvent } from '@testing-library/react-native';
+import { render as rtlRender, act, fireEvent } from '@testing-library/react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import dayjs from 'dayjs';
 import isoWeek from 'dayjs/plugin/isoWeek';
 import { ThemeWrapper } from '../helpers/theme';
@@ -478,5 +479,39 @@ describe('RecurrencePicker advanced patterns', () => {
     fireEvent(getByLabelText('Week number'), 'onBlur');
     expect(getByLabelText('Week number').props.value).toBe('1');
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('RecurrencePicker Android end date', () => {
+  const realPlatform = Platform.OS;
+
+  beforeAll(() => {
+    Object.defineProperty(Platform, 'OS', { value: 'android', configurable: true });
+  });
+
+  afterAll(() => {
+    Object.defineProperty(Platform, 'OS', { value: realPlatform, configurable: true });
+  });
+
+  beforeEach(async () => {
+    await i18n.changeLanguage('en');
+  });
+
+  it('keeps the end date when the date dialog is cancelled', () => {
+    const until = new Date(2026, 8, 15, 23, 59, 59);
+    const onChange = jest.fn();
+    const { getByText, queryByTestId, UNSAFE_getByType } = render(
+      <Harness initial={{ freq: 'WEEKLY', until }} onChange={onChange} />
+    );
+    fireEvent.press(getByText(dayjs(until).format('ddd ll')));
+
+    const other = new Date(2026, 9, 1);
+    act(() => UNSAFE_getByType(DateTimePicker).props.onChange(
+      { type: 'dismissed', nativeEvent: { timestamp: other.getTime(), utcOffset: 0 } },
+      other,
+    ));
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(queryByTestId('recurrence-until-picker')).toBeNull();
   });
 });
