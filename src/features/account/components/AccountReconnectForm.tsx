@@ -17,10 +17,11 @@ import type { Account } from '@/types';
 
 interface Props {
   account: Account;
+  lost: boolean;
   style?: object;
 }
 
-export function AccountReconnectForm({ account, style }: Props) {
+export function AccountReconnectForm({ account, lost, style }: Props) {
   const { t } = useTranslation();
   const theme = useTheme();
   const reconnect = useReconnectAccount(account);
@@ -104,12 +105,16 @@ export function AccountReconnectForm({ account, style }: Props) {
 
   const busy = reconnect.isPending || exchanging;
 
+  if (!lost && !done) return null;
+
   return (
     <Stack card gap={12} padding={16} hAlign="stretch" style={style}>
       <Typography variant="body1">{t('settings.account.connection')}</Typography>
-      <Typography variant="caption" color="danger">
-        {t('settings.account.connectionLost')}
-      </Typography>
+      {done ? null : (
+        <Typography variant="caption" color="danger">
+          {t('settings.account.connectionLost')}
+        </Typography>
+      )}
       <Typography variant="caption" color="secondary">
         {t('settings.account.reconnectHint')}
       </Typography>
