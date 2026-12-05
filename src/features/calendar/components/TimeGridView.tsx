@@ -79,12 +79,6 @@ function TimeGridViewImpl({
 
   const gridHeightStyle = useAnimatedStyle(() => ({ height: cellHeight.value * 24 }), [cellHeight]);
 
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 60 * 1000);
-    return () => clearInterval(id);
-  }, []);
-
   const [localAnchor, setLocalAnchor] = useState(anchorDate);
   useEffect(() => { setLocalAnchor(anchorDate); }, [anchorDate]);
 
@@ -224,12 +218,11 @@ function TimeGridViewImpl({
     ({ index }: { index: number }) => (
       <TimeGridHeader
         dates={datesForIndex(index)}
-        now={now}
         allDayEvents={allDayEvents}
         onPressEvent={onPressAllDayEvent}
       />
     ),
-    [datesForIndex, now, allDayEvents, onPressAllDayEvent]
+    [datesForIndex, allDayEvents, onPressAllDayEvent]
   );
 
   const renderGridPage = useCallback(
@@ -238,13 +231,12 @@ function TimeGridViewImpl({
         dates={datesForIndex(index)}
         dayIndex={dayIndex}
         hourRowHeight={hourRowHeight}
-        now={now}
         onPressSlot={onPressSlot}
         onPressEvent={onPressEvent}
         onMoveEvent={onMoveEvent}
       />
     ),
-    [datesForIndex, dayIndex, hourRowHeight, now, onPressSlot, onPressEvent, onMoveEvent]
+    [datesForIndex, dayIndex, hourRowHeight, onPressSlot, onPressEvent, onMoveEvent]
   );
 
   return (

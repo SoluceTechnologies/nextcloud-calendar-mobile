@@ -20,9 +20,18 @@ const holiday: CalendarEvent = {
 };
 
 describe('TimeGridHeader', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date(2026, 7, 4, 12, 0));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('renders one day number per date', () => {
     const { getByText } = render(
-      <TimeGridHeader dates={dates} now={dates[0]} allDayEvents={[]} onPressEvent={jest.fn()} />
+      <TimeGridHeader dates={dates} allDayEvents={[]} onPressEvent={jest.fn()} />
     );
     expect(getByText('3')).toBeTruthy();
     expect(getByText('4')).toBeTruthy();
@@ -31,7 +40,7 @@ describe('TimeGridHeader', () => {
 
   it('renders an all-day event on the day it covers', () => {
     const { getByText } = render(
-      <TimeGridHeader dates={dates} now={dates[0]} allDayEvents={[holiday]} onPressEvent={jest.fn()} />
+      <TimeGridHeader dates={dates} allDayEvents={[holiday]} onPressEvent={jest.fn()} />
     );
     expect(getByText('Public holiday')).toBeTruthy();
   });
@@ -39,7 +48,7 @@ describe('TimeGridHeader', () => {
   it('reports the pressed all-day event', () => {
     const onPressEvent = jest.fn();
     const { getByText } = render(
-      <TimeGridHeader dates={dates} now={dates[0]} allDayEvents={[holiday]} onPressEvent={onPressEvent} />
+      <TimeGridHeader dates={dates} allDayEvents={[holiday]} onPressEvent={onPressEvent} />
     );
 
     fireEvent.press(getByText('Public holiday'));
@@ -49,7 +58,7 @@ describe('TimeGridHeader', () => {
 
   it('highlights today and nothing else', () => {
     const { getByTestId, queryByTestId } = render(
-      <TimeGridHeader dates={dates} now={dates[1]} allDayEvents={[]} onPressEvent={jest.fn()} />
+      <TimeGridHeader dates={dates} allDayEvents={[]} onPressEvent={jest.fn()} />
     );
     expect(getByTestId('day-highlight-2026-08-04')).toBeTruthy();
     expect(queryByTestId('day-highlight-2026-08-03')).toBeNull();
@@ -57,8 +66,9 @@ describe('TimeGridHeader', () => {
   });
 
   it('highlights nothing on a page that does not contain today', () => {
+    jest.setSystemTime(new Date(2026, 0, 15, 12, 0));
     const { queryByTestId } = render(
-      <TimeGridHeader dates={dates} now={new Date(2026, 0, 15)} allDayEvents={[]} onPressEvent={jest.fn()} />
+      <TimeGridHeader dates={dates} allDayEvents={[]} onPressEvent={jest.fn()} />
     );
     expect(queryByTestId('day-highlight-2026-08-03')).toBeNull();
     expect(queryByTestId('day-highlight-2026-08-04')).toBeNull();
