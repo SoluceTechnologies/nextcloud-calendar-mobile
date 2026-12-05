@@ -18,6 +18,9 @@ import { useCalendars } from '@/hooks/useCalendars';
 import { useAccounts } from '@/hooks/useAccounts';
 import { useDeleteEvent, useDuplicateEvent } from '@/features/event/hooks/useMutateEvent';
 import { useToggleTask } from '@/features/event/hooks/useMutateTask';
+import { useRespondToEvent } from '@/features/event/hooks/useRespondToEvent';
+import { useOwnAddress } from '@/features/calendar/hooks/useOwnAddress';
+import { ownAttendeeOf } from '@/features/calendar/utils/eventAppearance';
 import { useEventLocation } from '@/features/map/hooks/useEventLocation';
 import { EventMapPreview, EventMapSheet } from '@/features/map/components';
 import { openMaps } from '@/features/map/utils/mapLinks';
@@ -30,6 +33,7 @@ import {
   IconButton,
 } from '@/ui/components';
 import type { RecurrenceEditScope } from '@/types';
+import type { ParticipationResponse } from '@/utils/ics';
 import { openTalkRoom, promptTalkRoomOpen } from '@/features/event/utils/openTalkRoom';
 import {
   attachmentDisplayName,
@@ -49,6 +53,12 @@ import { goBackOrHome } from '@/utils/navigationGuard';
 import { linkify } from '@/utils/linkify';
 
 dayjs.extend(localizedFormat);
+
+const RESPONSES: { value: ParticipationResponse; labelKey: string }[] = [
+  { value: 'ACCEPTED', labelKey: 'event.responseAccept' },
+  { value: 'TENTATIVE', labelKey: 'event.responseMaybe' },
+  { value: 'DECLINED', labelKey: 'event.responseDecline' },
+];
 
 export default function EventDetailScreen() {
   const { uid } = useLocalSearchParams<{ uid: string }>();
@@ -82,9 +92,14 @@ export default function EventDetailScreen() {
   const deleteMutation = useDeleteEvent(activeAccount!);
   const duplicateMutation = useDuplicateEvent(activeAccount!, calendars);
   const toggleTaskMutation = useToggleTask(activeAccount!);
+  const respondMutation = useRespondToEvent(activeAccount!);
+  const ownAddress = useOwnAddress();
 
   const canEdit = !calendar?.isReadOnly && !calendar?.isSubscribed && !event?.isTask;
   const canToggleTask = !!event?.isTask && !event?.isRecurring && !calendar?.isReadOnly && !calendar?.isSubscribed;
+  const respondingAttendee = event && !calendar?.isReadOnly && !calendar?.isSubscribed
+    ? ownAttendeeOf(event, ownAddress)
+    : undefined;
   const eventsLoading = event === undefined;
 
   const [copied, setCopied] = useState(false);
@@ -385,6 +400,33 @@ export default function EventDetailScreen() {
                 />
               )}
             </List>
+
+            {respondingAttendee && (
+              <Stack gap={8}>
+                <SectionHeader title={t('event.response')} />
+                <Stack direction="horizontal" gap={8}>
+                  {RESPONSES.map(({ value, labelKey }) => {
+                    const active = respondingAttendee.partstat?.toUpperCase() === value;
+                    return (
+                      <Chip
+                        key={value}
+                        testID={`event-detail-response-${value.toLowerCase()}`}
+                        fullWidth
+                        active={active}
+                        disabled={respondMutation.isPending}
+                        onPress={active ? undefined : () => respondMutation.mutate({
+                          event,
+                          ownAddress: respondingAttendee.email.toLowerCase(),
+                          response: value,
+                        })}
+                      >
+                        {t(labelKey)}
+                      </Chip>
+                    );
+                  })}
+                </Stack>
+              </Stack>
+            )}
 
             {coordinates && !isVirtual && (
               <EventMapPreview

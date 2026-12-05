@@ -1,4 +1,4 @@
-import { buildIcs, buildAllDayIcs, buildExceptionIcs, cloneEventIcs, shiftIcsDates, injectExdate, truncateRruleUntil, upsertOverride } from '@/utils/ics';
+import { buildIcs, buildAllDayIcs, buildExceptionIcs, cloneEventIcs, setAttendeePartstat, shiftIcsDates, injectExdate, truncateRruleUntil, upsertOverride } from '@/utils/ics';
 import { parseRrule } from '@/features/calendar/utils/parseRrule';
 import { parseIcsObjects, extractExtraVeventLines } from '@/utils/caldav-parse';
 import type { Attendee } from '../../src/types';
@@ -991,5 +991,62 @@ describe('parameter value injection', () => {
     );
     const att = event.attendees?.find((a) => a.email.includes('a@example.com'));
     expect(att?.displayName).toBe('Doe, John; Senior');
+  });
+});
+
+describe('setAttendeePartstat', () => {
+  const invitation = [
+    'BEGIN:VCALENDAR',
+    'BEGIN:VEVENT',
+    'UID:standup',
+    'ORGANIZER;CN=Bob:mailto:bob@example.org',
+    'ATTENDEE;CN=Bob;PARTSTAT=ACCEPTED:mailto:bob@example.org',
+    'ATTENDEE;CN="Alice; Ops";ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:Alice@Example.org',
+    'BEGIN:VALARM',
+    'ACTION:EMAIL',
+    'ATTENDEE:mailto:alice@example.org',
+    'END:VALARM',
+    'END:VEVENT',
+    'BEGIN:VEVENT',
+    'UID:standup',
+    'RECURRENCE-ID:20261207T090000Z',
+    'ATTENDEE:mailto:alice@example.org',
+    'END:VEVENT',
+    'END:VCALENDAR',
+    '',
+  ].join('\r\n');
+
+  it('sets the PARTSTAT of the own attendee in every component and nothing else', () => {
+    const lines = setAttendeePartstat(invitation, 'alice@example.org', 'ACCEPTED').replace(/\r\n[ \t]/g, '').split('\r\n');
+    expect(lines).toContain('ATTENDEE;CN="Alice; Ops";ROLE=REQ-PARTICIPANT;RSVP=TRUE;PARTSTAT=ACCEPTED:mailto:Alice@Example.org');
+    expect(lines).toContain('ATTENDEE;PARTSTAT=ACCEPTED:mailto:alice@example.org');
+    expect(lines).toContain('ATTENDEE;CN=Bob;PARTSTAT=ACCEPTED:mailto:bob@example.org');
+    expect(lines.slice(lines.indexOf('BEGIN:VALARM'), lines.indexOf('END:VALARM'))).toContain('ATTENDEE:mailto:alice@example.org');
+    expect(lines[lines.length - 1]).toBe('');
+  });
+
+  it('replaces a declined answer with another one', () => {
+    const declined = setAttendeePartstat(invitation, 'alice@example.org', 'DECLINED');
+    const tentative = setAttendeePartstat(declined, 'alice@example.org', 'TENTATIVE');
+    expect(tentative).not.toContain('DECLINED');
+    expect(tentative.match(/PARTSTAT=TENTATIVE/g)).toHaveLength(2);
+  });
+
+  it('unfolds the attendee line and folds it again at 75 octets', () => {
+    const folded = [
+      'BEGIN:VEVENT',
+      'ATTENDEE;CN=Alice Wonderland from the Operations Team;ROLE=REQ-PARTICIPANT;PA',
+      ' RTSTAT=NEEDS-ACTION:mailto:alice@example.org',
+      'DESCRIPTION:A description the server folded',
+      ' on its own',
+      'END:VEVENT',
+    ].join('\r\n');
+    const result = setAttendeePartstat(folded, 'alice@example.org', 'ACCEPTED');
+    const unfolded = result.replace(/\r\n[ \t]/g, '');
+    expect(unfolded).toContain(
+      'ATTENDEE;CN=Alice Wonderland from the Operations Team;ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED:mailto:alice@example.org',
+    );
+    expect(result.split('\r\n').every((line) => new TextEncoder().encode(line).length <= 75)).toBe(true);
+    expect(result).toContain('DESCRIPTION:A description the server folded\r\n on its own');
   });
 });
