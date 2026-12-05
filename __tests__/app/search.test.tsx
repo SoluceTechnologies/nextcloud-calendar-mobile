@@ -12,14 +12,14 @@ import { setAccounts } from '@/hooks/useAccounts';
 import { useAccountStore } from '@/stores/accountStore';
 import { useCalendarStore } from '@/stores/calendarStore';
 import { useRecentSearchStore } from '@/stores/recentSearchStore';
-import { useEventsForRange } from '@/database/useEvents';
+import { useEventsForSearch } from '@/database/useEvents';
 import { useCalendarsFromDb } from '@/database/useCalendars';
 import { useRemoteSearch } from '@/features/search/useRemoteSearch';
 import { openServerHit } from '@/features/search/openServerHit';
 import { useIsOnline } from '@/services/shared/network';
 import type { Account, CalendarEvent, CalendarMeta } from '@/types';
 
-jest.mock('@/database/useEvents', () => ({ useEventsForRange: jest.fn(() => []) }));
+jest.mock('@/database/useEvents', () => ({ useEventsForSearch: jest.fn(() => []) }));
 jest.mock('@/database/useCalendars', () => ({ useCalendarsFromDb: jest.fn(() => []) }));
 jest.mock('@/features/search/useRemoteSearch', () => ({
   useRemoteSearch: jest.fn(() => ({ entries: [], loading: false, failed: false })),
@@ -116,7 +116,7 @@ beforeEach(() => {
   (useIsFocused as jest.Mock).mockReturnValue(true);
   mockTabState.index = 1;
   (useIsOnline as jest.Mock).mockReturnValue(true);
-  (useEventsForRange as jest.Mock).mockImplementation((accountId: string) => (accountId ? events : []));
+  (useEventsForSearch as jest.Mock).mockImplementation((accountId: string | null) => (accountId ? events : []));
   (useCalendarsFromDb as jest.Mock).mockImplementation((accountId: string | null) =>
     accountId ? [makeCalendar('work', 'Work'), makeCalendar('perso', 'Perso')] : [],
   );
@@ -139,7 +139,7 @@ it('shows the filter menu when empty', () => {
 it('a multi-day event shows its full date range in the result line', async () => {
   const retreat = makeEvent('retreat', 'work', 'Retreat', now + DAY_MS);
   retreat.dtend = new Date(retreat.dtstart.getTime() + 3 * DAY_MS);
-  (useEventsForRange as jest.Mock).mockImplementation((accountId: string) =>
+  (useEventsForSearch as jest.Mock).mockImplementation((accountId: string | null) =>
     accountId ? [...events, retreat] : [],
   );
   renderScreen();
@@ -238,9 +238,9 @@ it('keeps results while an event screen is pushed on top', async () => {
   fireEvent.changeText(input(), 'dentist');
   expect(await screen.findByTestId('result-event-dentist')).toBeTruthy();
   (useIsFocused as jest.Mock).mockReturnValue(false);
-  (useEventsForRange as jest.Mock).mockClear();
+  (useEventsForSearch as jest.Mock).mockClear();
   fireEvent.changeText(input(), 'dentist ');
-  for (const [accountId] of (useEventsForRange as jest.Mock).mock.calls) expect(accountId).toBe('a1');
+  for (const [accountId] of (useEventsForSearch as jest.Mock).mock.calls) expect(accountId).toBe('a1');
   expect(screen.getByTestId('result-event-dentist')).toBeTruthy();
 });
 
@@ -255,6 +255,6 @@ it('does not subscribe to events while another tab is selected', () => {
   mockTabState.index = 0;
   renderScreen();
   fireEvent.changeText(input(), 'dentist');
-  for (const [accountId] of (useEventsForRange as jest.Mock).mock.calls) expect(accountId).toBe('');
+  for (const [accountId] of (useEventsForSearch as jest.Mock).mock.calls) expect(accountId).toBeNull();
   for (const [accountId] of (useRemoteSearch as jest.Mock).mock.calls) expect(accountId).toBeNull();
 });
