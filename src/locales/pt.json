@@ -368,6 +368,7 @@
       "username": "Nome de utilizador",
       "connection": "Ligação",
       "reconnectHint": "Introduza uma nova palavra-passe de aplicação se a anterior foi revogada.",
+      "loginBrowser": "Iniciar sessão com o navegador",
       "appPassword": "Palavra-passe de aplicação",
       "scanQr": "Ler um código QR",
       "reconnect": "Voltar a ligar",

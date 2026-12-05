@@ -368,6 +368,7 @@
       "username": "Brugernavn",
       "connection": "Forbindelse",
       "reconnectHint": "Angiv en ny app-adgangskode, hvis den gamle er blevet tilbagekaldt.",
+      "loginBrowser": "Log ind med browser",
       "appPassword": "App-adgangskode",
       "scanQr": "Scan en QR-kode",
       "reconnect": "Forbind igen",

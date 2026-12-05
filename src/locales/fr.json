@@ -368,6 +368,7 @@
       "username": "Nom d'utilisateur",
       "connection": "Connexion",
       "reconnectHint": "Ressaisissez un mot de passe d'application si l'ancien a été révoqué.",
+      "loginBrowser": "Se reconnecter avec le navigateur",
       "appPassword": "Mot de passe d'application",
       "scanQr": "Scanner un QR code",
       "reconnect": "Reconnecter",

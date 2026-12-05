@@ -368,6 +368,7 @@
       "username": "Benotzernumm",
       "connection": "Verbindung",
       "reconnectHint": "Gëff en neit App-Passwuert an, wann dat aalt widderruff gouf.",
+      "loginBrowser": "Mam Browser aloggen",
       "appPassword": "App-Passwuert",
       "scanQr": "QR-Code scannen",
       "reconnect": "Nei verbannen",

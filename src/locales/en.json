@@ -368,6 +368,7 @@
       "username": "Username",
       "connection": "Connection",
       "reconnectHint": "Enter a new app password if the old one was revoked.",
+      "loginBrowser": "Log in with browser",
       "appPassword": "App password",
       "scanQr": "Scan a QR code",
       "reconnect": "Reconnect",

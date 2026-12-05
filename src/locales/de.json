@@ -368,6 +368,7 @@
       "username": "Benutzername",
       "connection": "Verbindung",
       "reconnectHint": "Geben Sie ein neues App-Passwort ein, wenn das alte widerrufen wurde.",
+      "loginBrowser": "Mit dem Browser anmelden",
       "appPassword": "App-Passwort",
       "scanQr": "QR-Code scannen",
       "reconnect": "Neu verbinden",

@@ -368,6 +368,7 @@
       "username": "Gebruikersnaam",
       "connection": "Verbinding",
       "reconnectHint": "Voer een nieuw app-wachtwoord in als het oude is ingetrokken.",
+      "loginBrowser": "Inloggen met de browser",
       "appPassword": "App-wachtwoord",
       "scanQr": "QR-code scannen",
       "reconnect": "Opnieuw verbinden",

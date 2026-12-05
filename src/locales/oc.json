@@ -363,6 +363,7 @@
       "username": "Nom d'utilizaire",
       "connection": "Connexion",
       "reconnectHint": "Picatz un senhal d'aplicacion novèl se l’ancian es estat revocat.",
+      "loginBrowser": "Se reconnectar amb lo navegador",
       "appPassword": "Senhal d'aplicacion",
       "scanQr": "Numerizar un còdi QR",
       "reconnect": "Se reconnectar",

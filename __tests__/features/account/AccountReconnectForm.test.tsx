@@ -3,11 +3,13 @@ import { act, fireEvent, render } from '@testing-library/react-native';
 
 import { AccountReconnectForm } from '@/features/account/components/AccountReconnectForm';
 import i18n from '@/utils/i18n';
+import { AccountFieldError } from '@/features/account/utils/account';
 import type { Account } from '@/types';
 
 import { ThemeWrapper } from '../../helpers/theme';
 
 const mockReconnect = jest.fn();
+const mockLoginWithBrowser = jest.fn();
 
 jest.mock('@/features/account/hooks/useMutateAccount', () => ({
   useReconnectAccount: () => ({ mutateAsync: mockReconnect, isPending: false }),
@@ -17,6 +19,9 @@ jest.mock('@/features/account/hooks/useCertTrust', () => ({
 }));
 jest.mock('@/features/account/hooks/useCleartextConsent', () => ({
   useCleartextConsent: () => ({ pending: null, run: (action: () => Promise<unknown>) => action(), confirm: jest.fn(), dismiss: jest.fn() }),
+}));
+jest.mock('@/features/account/utils/browserLogin', () => ({
+  loginWithBrowser: (baseUrl: string) => mockLoginWithBrowser(baseUrl),
 }));
 jest.mock('@/features/account/components/QrLoginScanner', () => ({ QrLoginScanner: () => null }));
 jest.mock('@/features/account/components/CertTrustSheet', () => ({ CertTrustSheet: () => null }));
@@ -55,5 +60,37 @@ describe('AccountReconnectForm', () => {
     expect(mockReconnect).toHaveBeenCalledWith({ appPassword: 'new', username: undefined });
     expect(screen.getByTestId('account-reconnect-success')).toBeTruthy();
     expect(screen.queryByText(i18n.t('settings.account.connectionLost'))).toBeNull();
+  });
+
+  it('reconnects with the credentials granted in the browser', async () => {
+    mockLoginWithBrowser.mockResolvedValue({ server: 'https://cloud.example.com', user: 'alice', password: 'app-pw', oneTime: false });
+    const screen = render(form(true), { wrapper: ThemeWrapper });
+
+    await act(async () => { fireEvent.press(screen.getByTestId('account-reconnect-browser')); });
+
+    expect(mockLoginWithBrowser).toHaveBeenCalledWith('https://cloud.example.com');
+    expect(mockReconnect).toHaveBeenCalledWith({ appPassword: 'app-pw', username: 'alice' });
+    expect(screen.getByTestId('account-reconnect-success')).toBeTruthy();
+  });
+
+  it('stays idle when the browser closes without a grant', async () => {
+    mockLoginWithBrowser.mockResolvedValue(null);
+    const screen = render(form(true), { wrapper: ThemeWrapper });
+
+    await act(async () => { fireEvent.press(screen.getByTestId('account-reconnect-browser')); });
+
+    expect(mockReconnect).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('account-reconnect-success')).toBeNull();
+    expect(screen.getByText(i18n.t('settings.account.connectionLost'))).toBeTruthy();
+  });
+
+  it('shows the mismatch error when another account was granted', async () => {
+    mockLoginWithBrowser.mockResolvedValue({ server: 'https://cloud.example.com', user: 'bob', password: 'app-pw', oneTime: false });
+    mockReconnect.mockRejectedValue(new AccountFieldError({ username: 'accountMismatch' }));
+    const screen = render(form(true), { wrapper: ThemeWrapper });
+
+    await act(async () => { fireEvent.press(screen.getByTestId('account-reconnect-browser')); });
+
+    expect(screen.getByText(i18n.t('settings.account.errors.accountMismatch'))).toBeTruthy();
   });
 });

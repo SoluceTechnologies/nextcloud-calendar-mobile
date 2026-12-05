@@ -368,6 +368,7 @@
       "username": "Nombre de usuario",
       "connection": "Conexión",
       "reconnectHint": "Introduce una nueva contraseña de aplicación si la anterior fue revocada.",
+      "loginBrowser": "Iniciar sesión con el navegador",
       "appPassword": "Contraseña de aplicación",
       "scanQr": "Escanear un código QR",
       "reconnect": "Reconectar",
