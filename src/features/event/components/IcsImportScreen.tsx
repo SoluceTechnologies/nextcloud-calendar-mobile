@@ -176,10 +176,10 @@ export function IcsImportScreen({ uri }: Props) {
     return (
       <ViewContainer>
         <SafeAreaView style={styles.flex}>
-          <ScreenHeader title={t('import.title')} onBack={() => router.back()} />
+          <ScreenHeader title={t('import.title')} onBack={() => goBackOrHome(router)} />
           <Stack flex vAlign="center" hAlign="center" gap={16}>
             <Typography variant="body1" color="secondary">{t('import.errorNoAccount')}</Typography>
-            <Button variant="primary" title={t('import.back')} onPress={() => router.back()} />
+            <Button variant="primary" title={t('import.back')} onPress={() => goBackOrHome(router)} />
           </Stack>
         </SafeAreaView>
       </ViewContainer>
@@ -190,7 +190,7 @@ export function IcsImportScreen({ uri }: Props) {
     return (
       <ViewContainer>
         <SafeAreaView style={styles.flex}>
-          <ScreenHeader title={t('import.title')} onBack={() => router.back()} />
+          <ScreenHeader title={t('import.title')} onBack={() => goBackOrHome(router)} />
           <Stack flex vAlign="center" hAlign="center">
             <Spinner size="large" />
           </Stack>
@@ -203,7 +203,7 @@ export function IcsImportScreen({ uri }: Props) {
     return (
       <ViewContainer>
         <SafeAreaView style={styles.flex}>
-          <ScreenHeader title={t('import.title')} onBack={() => router.back()} />
+          <ScreenHeader title={t('import.title')} onBack={() => goBackOrHome(router)} />
           <Stack padding={20} gap={16} vAlign="center" hAlign="center">
             <Typography variant="body1" color="danger">{t(`import.${error}`)}</Typography>
             <Button variant="primary" title={t('import.retry')} onPress={reload} />
@@ -217,10 +217,10 @@ export function IcsImportScreen({ uri }: Props) {
     return (
       <ViewContainer>
         <SafeAreaView style={styles.flex}>
-          <ScreenHeader title={t('import.title')} onBack={() => router.back()} />
+          <ScreenHeader title={t('import.title')} onBack={() => goBackOrHome(router)} />
           <Stack flex vAlign="center" hAlign="center" gap={16}>
             <Typography variant="body1" color="secondary">{t('import.noEventsFound')}</Typography>
-            <Button variant="primary" title={t('import.back')} onPress={() => router.back()} />
+            <Button variant="primary" title={t('import.back')} onPress={() => goBackOrHome(router)} />
           </Stack>
         </SafeAreaView>
       </ViewContainer>
@@ -238,7 +238,7 @@ export function IcsImportScreen({ uri }: Props) {
         <SafeAreaView style={styles.flex}>
           <ScreenHeader
             title={t('import.importEvent')}
-            onBack={() => (singleEvent ? router.back() : setSelectedEvent(null))}
+            onBack={() => (singleEvent ? goBackOrHome(router) : setSelectedEvent(null))}
             right={
               <IconButton
                 glass
@@ -271,7 +271,7 @@ export function IcsImportScreen({ uri }: Props) {
   return (
     <ViewContainer>
       <SafeAreaView style={styles.flex}>
-        <ScreenHeader title={t('import.title')} onBack={() => router.back()} />
+        <ScreenHeader title={t('import.title')} onBack={() => goBackOrHome(router)} />
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <Stack padding={20} gap={16}>
             <Typography variant="body1" color="secondary">
