@@ -4,9 +4,31 @@ import { useEffect, useRef, useState } from 'react';
 import type { CalendarEvent } from '@/types';
 
 import { useDatabase } from './DatabaseProvider';
-import { mapEventToShared } from './mappers/event';
+import { mapEventToShared, mapSearchRowToShared, type EventSearchRow } from './mappers/event';
 import { EVENT_OBSERVED_COLUMNS } from './observedColumns';
 import Event from './models/Event';
+
+const SEARCH_COLUMNS = [
+  'uid',
+  'href',
+  'calendar_id',
+  'summary',
+  'description',
+  'location',
+  'start',
+  'end',
+  'all_day',
+  'color',
+  'event_color',
+  'attendees',
+  'is_recurring',
+];
+
+export const EVENT_SEARCH_SQL =
+  `SELECT ${SEARCH_COLUMNS.map((column) => `"${column}"`).join(', ')} FROM "events" ` +
+  `WHERE "account_id" = ? AND "_status" IS NOT 'deleted' ORDER BY "start"`;
+
+const NO_EVENTS: CalendarEvent[] = [];
 
 function rowKey(r: Event): string {
   return JSON.stringify([
@@ -75,6 +97,34 @@ export function useEventsForRange(accountId: string, start: Date, end: Date, ref
     });
     return () => subscription.unsubscribe();
   }, [accountId, start, end, database, refresh]);
+
+  return events;
+}
+
+export function useEventsForSearch(accountId: string | null): CalendarEvent[] {
+  const database = useDatabase();
+  const [events, setEvents] = useState<CalendarEvent[]>(NO_EVENTS);
+
+  useEffect(() => {
+    if (!accountId) {
+      setEvents(NO_EVENTS);
+      return;
+    }
+    const query = database.get<Event>('events').query(Q.unsafeSqlQuery(EVENT_SEARCH_SQL, [accountId]));
+    let latestFetch = 0;
+    let disposed = false;
+    const subscription = database.withChangesForTables(['events']).subscribe(() => {
+      const fetchNumber = ++latestFetch;
+      void query.unsafeFetchRaw().then((rows: EventSearchRow[]) => {
+        if (disposed || fetchNumber !== latestFetch) return;
+        setEvents(rows.map((row) => mapSearchRowToShared(row, accountId)));
+      });
+    });
+    return () => {
+      disposed = true;
+      subscription.unsubscribe();
+    };
+  }, [accountId, database]);
 
   return events;
 }

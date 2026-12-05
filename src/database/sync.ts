@@ -19,6 +19,8 @@ import Event from './models/Event';
 import {pendingKeys} from './pendingWrites';
 import {safeWrite} from './utils/safeTransaction';
 
+const QUERY_VALUE_CHUNK = 200;
+
 export function eventKey(accountId: string, calendarId: string, uid: string): string {
     return `${accountId}|${calendarId}|${uid}`;
 }
@@ -43,7 +45,8 @@ function writeCalendar(row: Calendar, c: CalendarMeta, accountId: string): void 
     row.isSubscribed = c.isSubscribed ?? false;
     row.isReadOnly = c.isReadOnly ?? false;
     row.sourceUrl = c.sourceUrl ?? undefined;
-    row.supportsEvents = c.supportsEvents ?? true;
+    row.supportsEvents = c.supportsEvents;
+    row.supportsTasks = c.supportsTasks;
     row.calendarOrder = c.order ?? 0;
     row.isShared = c.isShared ?? false;
 }
@@ -105,7 +108,8 @@ function calendarUnchanged(row: Calendar, c: CalendarMeta): boolean {
         row.slug === c.slug &&
         (row.isSubscribed ?? false) === (c.isSubscribed ?? false) &&
         (row.isReadOnly ?? false) === (c.isReadOnly ?? false) &&
-        (row.supportsEvents ?? true) === (c.supportsEvents ?? true) &&
+        (row.supportsEvents ?? null) === (c.supportsEvents ?? null) &&
+        (row.supportsTasks ?? null) === (c.supportsTasks ?? null) &&
         (row.calendarOrder ?? 0) === (c.order ?? 0) &&
         (row.isShared ?? false) === (c.isShared ?? false) &&
         (row.sourceUrl ?? undefined) === (c.sourceUrl ?? undefined)
@@ -185,7 +189,7 @@ async function syncCalendarsUncoordinated(account: Account): Promise<CalendarMet
         }
 
         const removed = existing.filter((r) => !seen.has(r.remoteId));
-        for (const r of removed) ops.push(r.prepareMarkAsDeleted());
+        for (const r of removed) ops.push(r.prepareDestroyPermanently());
 
         if (removed.length > 0) {
             const orphans = await events
@@ -194,7 +198,7 @@ async function syncCalendarsUncoordinated(account: Account): Promise<CalendarMet
                     Q.where('calendar_id', Q.oneOf(removed.map((r) => r.remoteId))),
                 )
                 .fetch();
-            for (const ev of orphans) ops.push(ev.prepareMarkAsDeleted());
+            for (const ev of orphans) ops.push(ev.prepareDestroyPermanently());
         }
 
         if (ops.length > 0) await db.batch(ops);
@@ -270,11 +274,14 @@ export async function syncEvents(
         const strayUids = remote
             .filter((ev) => !windowKeys.has(eventKey(ev.accountId, ev.calendarId, ev.uid)))
             .map((ev) => ev.uid);
-        const strayRows = strayUids.length
-            ? await events
-                .query(Q.where('account_id', account.id), Q.where('uid', Q.oneOf(strayUids)))
-                .fetch()
-            : [];
+        const strayRows: Event[] = [];
+        for (let chunkStart = 0; chunkStart < strayUids.length; chunkStart += QUERY_VALUE_CHUNK) {
+            const chunk = strayUids.slice(chunkStart, chunkStart + QUERY_VALUE_CHUNK);
+            const rows = await events
+                .query(Q.where('account_id', account.id), Q.where('uid', Q.oneOf(chunk)))
+                .fetch();
+            strayRows.push(...rows);
+        }
 
         const pending = pendingKeys();
 
@@ -285,7 +292,7 @@ export async function syncEvents(
             const k = rowKey(r);
             const kept = byKey.get(k);
             if (!kept) byKey.set(k, r);
-            else if (kept.id !== r.id) ops.push(r.prepareMarkAsDeleted());
+            else if (kept.id !== r.id) ops.push(r.prepareDestroyPermanently());
         }
 
         const seen = new Set<string>();
@@ -310,7 +317,7 @@ export async function syncEvents(
                 if (!inWindow.has(r.id)) continue;
                 if (pending.has(k)) continue;
                 if (syncedIds.has(r.calendarId) || !knownIds.has(r.calendarId)) {
-                    ops.push(r.prepareMarkAsDeleted());
+                    ops.push(r.prepareDestroyPermanently());
                 }
             }
         }
@@ -467,8 +474,12 @@ export function syncVisibleRange(
         lane.running = job;
         startVisibleSync(lane, job);
     } else {
-        lane.pending?.resolve();
+        const displaced = lane.pending;
         lane.pending = job;
+        if (displaced) {
+            const settle = () => displaced.resolve();
+            job.promise.then(settle, settle);
+        }
     }
 
     return promise;
@@ -478,14 +489,12 @@ export function resetVisibleSyncCoordination(): void {
     visibleSyncLanes.clear();
 }
 
-const HREF_QUERY_CHUNK = 200;
-
 async function collectByHref(events: Collection<Event>, accountId: string, hrefs: Set<string>) {
     if (hrefs.size === 0) return [];
     const all = Array.from(hrefs);
     const out: Event[] = [];
-    for (let i = 0; i < all.length; i += HREF_QUERY_CHUNK) {
-        const chunk = all.slice(i, i + HREF_QUERY_CHUNK);
+    for (let chunkStart = 0; chunkStart < all.length; chunkStart += QUERY_VALUE_CHUNK) {
+        const chunk = all.slice(chunkStart, chunkStart + QUERY_VALUE_CHUNK);
         const rows = await events
             .query(Q.where('account_id', accountId), Q.where('href', Q.oneOf(chunk)))
             .fetch();
@@ -516,10 +525,12 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
     let result: SyncCollectionResult = await syncCollection(
         account, calendar, forceFull ? '' : storedToken,
     );
+    let usedEmptyToken = forceFull;
     if (result.reset) {
         result = await syncCollection(account, calendar, '');
+        usedEmptyToken = true;
     }
-    const fullSync = result.reset || forceFull || !storedToken;
+    const fullSync = usedEmptyToken || !storedToken;
 
     if (fullSync) {
         const fetched = await fetchEvents(account, calendar, horizon.start, horizon.end);
@@ -532,15 +543,32 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
                 .query(Q.where('account_id', account.id), Q.where('calendar_id', calendar.id))
                 .fetch();
             const pending = pendingKeys();
-            for (const r of existing) {
-                if (pending.has(rowKey(r))) continue;
-                if (r.start < endMs && r.end > startMs) {
-                    ops.push(r.prepareMarkAsDeleted());
+            const remoteByKey = new Map<string, CalendarEvent>();
+            for (const remoteEvent of fetched) {
+                remoteByKey.set(eventKey(remoteEvent.accountId, remoteEvent.calendarId, remoteEvent.uid), remoteEvent);
+            }
+            const claimedKeys = new Set<string>();
+            for (const localRow of existing) {
+                const key = rowKey(localRow);
+                if (pending.has(key)) continue;
+                const remote = remoteByKey.get(key);
+                if (!remote || claimedKeys.has(key)) {
+                    if (localRow.start < endMs && localRow.end > startMs) {
+                        ops.push(localRow.prepareDestroyPermanently());
+                    }
+                    continue;
+                }
+                claimedKeys.add(key);
+                if (!eventUnchanged(localRow, remote)) {
+                    ops.push(localRow.prepareUpdate((record: Event) => writeEvent(record, remote)));
                 }
             }
-            for (const ev of fetched) {
-                if (pending.has(eventKey(ev.accountId, ev.calendarId, ev.uid))) continue;
-                ops.push(prepareCreateEvent(events, ev));
+            for (const remoteEvent of fetched) {
+                const key = eventKey(remoteEvent.accountId, remoteEvent.calendarId, remoteEvent.uid);
+                if (pending.has(key)) continue;
+                if (!claimedKeys.has(key) && remoteByKey.get(key) === remoteEvent) {
+                    ops.push(prepareCreateEvent(events, remoteEvent));
+                }
             }
             pushSyncTokenOp(ops, calendars, row, calendar, account, result.newToken, now);
             if (ops.length > 0) await db.batch(ops);
@@ -575,13 +603,13 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
         for (const r of existing) {
             if (pending.has(rowKey(r))) continue;
             if (deletedSet.has(r.href)) {
-                ops.push(r.prepareMarkAsDeleted());
+                ops.push(r.prepareDestroyPermanently());
                 continue;
             }
             const k = rowKey(r);
             const remote = remoteByKey.get(k);
             if (!remote || claimedKeys.has(k)) {
-                ops.push(r.prepareMarkAsDeleted());
+                ops.push(r.prepareDestroyPermanently());
                 continue;
             }
             claimedKeys.add(k);

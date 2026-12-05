@@ -22,8 +22,9 @@
   "setup": {
     "brand": "Calendrier",
     "title": "Se connecter à Nextcloud",
+    "loginBrowser": "Connexion",
     "scanQr": "Scanner le QR Code",
-    "orManual": "ou saisir manuellement",
+    "useAppPassword": "Utiliser un mot de passe d'application",
     "serverUrl": "URL du serveur",
     "username": "Nom d'utilisateur",
     "appPassword": "Mot de passe d'application",
@@ -43,7 +44,8 @@
       "invalidCreds": "Identifiants invalides. Vérifiez votre mot de passe d'application.",
       "serverNotFound": "Aucun serveur Nextcloud trouvé à cette adresse. Vérifiez l'URL, par exemple https://cloud.exemple.com",
       "connect": "Connexion impossible : {{msg}}",
-      "qrOneTimeExpired": "Ce code de connexion à usage unique a déjà été utilisé ou a expiré. Générez un nouveau QR code dans Nextcloud et rescannez-le."
+      "qrOneTimeExpired": "Ce code de connexion à usage unique a déjà été utilisé ou a expiré. Générez un nouveau QR code dans Nextcloud et rescannez-le.",
+      "alreadyConnected": "Ce compte est déjà ajouté. S'il ne se synchronise plus, reconnectez-le dans {{location}}."
     },
     "qrCameraDenied": "L'accès à la caméra est refusé. Activez-le dans les réglages de l'appareil pour scanner le code QR.",
     "qrOpenSettings": "Ouvrir les réglages",
@@ -85,7 +87,8 @@
     "calendarNotifications": "Notifications de {{name}}",
     "calendarVisibility": "Afficher {{name}}",
     "importIcs": "Importer un fichier .ics",
-    "showCompletedTasks": "Afficher les tâches terminées"
+    "showCompletedTasks": "Afficher les tâches terminées",
+    "authLostBanner": "Connexion perdue pour ce compte — touchez pour reconnecter"
   },
   "task": {
     "pending": "Tâche",
@@ -212,7 +215,11 @@
     "status": "Statut",
     "statusConfirmed": "Confirmé",
     "statusTentative": "Provisoire",
-    "statusCancelled": "Annulé"
+    "statusCancelled": "Annulé",
+    "response": "Votre réponse",
+    "responseAccept": "Accepter",
+    "responseMaybe": "Peut-être",
+    "responseDecline": "Refuser"
   },
   "import": {
     "title": "Importer un événement",
@@ -361,6 +368,7 @@
       "username": "Nom d'utilisateur",
       "connection": "Connexion",
       "reconnectHint": "Ressaisissez un mot de passe d'application si l'ancien a été révoqué.",
+      "loginBrowser": "Se reconnecter",
       "appPassword": "Mot de passe d'application",
       "scanQr": "Scanner un QR code",
       "reconnect": "Reconnecter",
@@ -421,7 +429,9 @@
     "validFrom": "Valide à partir du",
     "validTo": "Valide jusqu'au",
     "trust": "Approuver et se connecter",
-    "cancel": "Annuler"
+    "cancel": "Annuler",
+    "copyFingerprint": "Copier l'empreinte",
+    "copied": "Copiée"
   },
   "cleartext": {
     "title": "Connexion non chiffrée",

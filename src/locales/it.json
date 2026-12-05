@@ -22,8 +22,9 @@
   "setup": {
     "brand": "Calendario",
     "title": "Connetti a Nextcloud",
+    "loginBrowser": "Accedi",
     "scanQr": "Scansiona QR Code",
-    "orManual": "oppure inserisci manualmente",
+    "useAppPassword": "Usa una password dell'app",
     "serverUrl": "URL del server",
     "username": "Nome utente",
     "appPassword": "Password dell'app",
@@ -43,7 +44,8 @@
       "invalidCreds": "Credenziali non valide. Controlla la password dell'app.",
       "serverNotFound": "Nessun server Nextcloud trovato a questo indirizzo. Controlla l'URL, ad esempio https://cloud.esempio.com",
       "connect": "Impossibile connettersi: {{msg}}",
-      "qrOneTimeExpired": "Questo codice di accesso monouso è già stato usato o è scaduto. Genera un nuovo codice QR in Nextcloud e scansionalo di nuovo."
+      "qrOneTimeExpired": "Questo codice di accesso monouso è già stato usato o è scaduto. Genera un nuovo codice QR in Nextcloud e scansionalo di nuovo.",
+      "alreadyConnected": "Questo account è già stato aggiunto. Se non si sincronizza più, riconnettilo in {{location}}."
     },
     "qrCameraDenied": "L'accesso alla fotocamera è negato. Attivalo nelle impostazioni del dispositivo per scansionare il codice QR.",
     "qrOpenSettings": "Apri impostazioni",
@@ -85,7 +87,8 @@
     "calendarNotifications": "Notifiche di {{name}}",
     "calendarVisibility": "Mostra {{name}}",
     "importIcs": "Importa file .ics",
-    "showCompletedTasks": "Mostra attività completate"
+    "showCompletedTasks": "Mostra attività completate",
+    "authLostBanner": "Connessione persa per questo account — tocca per riconnettere"
   },
   "task": {
     "pending": "Attività",
@@ -212,7 +215,11 @@
     "status": "Stato",
     "statusConfirmed": "Confermato",
     "statusTentative": "Provvisorio",
-    "statusCancelled": "Annullato"
+    "statusCancelled": "Annullato",
+    "response": "La tua risposta",
+    "responseAccept": "Accetta",
+    "responseMaybe": "Forse",
+    "responseDecline": "Rifiuta"
   },
   "import": {
     "title": "Import Event",
@@ -361,6 +368,7 @@
       "username": "Nome utente",
       "connection": "Connessione",
       "reconnectHint": "Inserisci una nuova password dell'app se quella precedente è stata revocata.",
+      "loginBrowser": "Accedi di nuovo",
       "appPassword": "Password dell'app",
       "scanQr": "Scansiona un codice QR",
       "reconnect": "Riconnetti",
@@ -421,7 +429,9 @@
     "validFrom": "Valido dal",
     "validTo": "Valido fino al",
     "trust": "Autorizza e connetti",
-    "cancel": "Annulla"
+    "cancel": "Annulla",
+    "copyFingerprint": "Copia impronta",
+    "copied": "Copiata"
   },
   "cleartext": {
     "title": "Connessione non cifrata",

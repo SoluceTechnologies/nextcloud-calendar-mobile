@@ -160,7 +160,7 @@ export async function removeWhere(
     const target = rows.filter((r) => predicate(mapEventToShared(r)));
     removed = target.map(mapEventToShared);
     if (opts?.trackPending !== false) markPending(target.map(keyOf));
-    await db.batch(target.map((r) => r.prepareMarkAsDeleted()));
+    await db.batch(target.map((r) => r.prepareDestroyPermanently()));
   }, 15000, 'removeWhere');
   return removed;
 }
@@ -184,7 +184,7 @@ export async function restoreSeries(
           ? found.prepareUpdate((r: Event) => writeEvent(r, ev))
           : prepareCreateEvent(events(), ev);
       }),
-      ...baseRows.filter((r) => !snapKeys.has(keyOf(r))).map((r) => r.prepareMarkAsDeleted()),
+      ...baseRows.filter((r) => !snapKeys.has(keyOf(r))).map((r) => r.prepareDestroyPermanently()),
     ];
     await db.batch(ops);
   }, 15000, 'restoreSeries');

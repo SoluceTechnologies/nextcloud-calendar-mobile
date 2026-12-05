@@ -22,8 +22,9 @@
   "setup": {
     "brand": "Kalenner",
     "title": "Mat Nextcloud verbannen",
+    "loginBrowser": "Aloggen",
     "scanQr": "QR-Code scannen",
-    "orManual": "oder manuell aginn",
+    "useAppPassword": "En App-Passwuert benotzen",
     "serverUrl": "Server-URL",
     "username": "Benotzernumm",
     "appPassword": "App-Passwuert",
@@ -43,7 +44,8 @@
       "invalidCreds": "Ongëlteg Umeldungsdaten. Iwwerpréif däin App-Passwuert.",
       "serverNotFound": "Ënner dëser Adress gouf keen Nextcloud-Server fonnt. Iwwerpréif d'URL, zum Beispill https://cloud.beispill.lu",
       "connect": "Verbindung feelgeschloen: {{msg}}",
-      "qrOneTimeExpired": "Dësen Eemol-Umeldungscode gouf scho benotzt oder ass ofgelaf. Erstell an Nextcloud en neien QR-Code a scann en nach eng Kéier."
+      "qrOneTimeExpired": "Dësen Eemol-Umeldungscode gouf scho benotzt oder ass ofgelaf. Erstell an Nextcloud en neien QR-Code a scann en nach eng Kéier.",
+      "alreadyConnected": "Dëse Kont ass schonn derbäi. Wann e net méi synchroniséiert, verbann en nei ënner {{location}}."
     },
     "qrCameraDenied": "Kamerazougrëff gouf verweigert. Aktivéier en an den Apparatastellungen, fir den QR-Code ze scannen.",
     "qrOpenSettings": "Astellungen opmaachen",
@@ -85,7 +87,8 @@
     "calendarVisibility": "{{name}} uweisen",
     "importIcs": ".ics-Fichier importéieren",
     "workweek": "Aarbechtswoch",
-    "showCompletedTasks": "Ofgeschloss Aufgabe weisen"
+    "showCompletedTasks": "Ofgeschloss Aufgabe weisen",
+    "authLostBanner": "Verbindung fir dëse Kont verluer — drécken fir ze reconnecteren"
   },
   "task": {
     "pending": "Aufgab",
@@ -212,7 +215,11 @@
     "attachments": "Unhäng",
     "attachmentUntitled": "Unhank",
     "attachmentOpenError": "Dësen Unhank konnt net opgemaach ginn",
-    "attachmentTooLarge": "Dësen Unhank ass ze grouss fir opgemaach ze ginn"
+    "attachmentTooLarge": "Dësen Unhank ass ze grouss fir opgemaach ze ginn",
+    "response": "Är Äntwert",
+    "responseAccept": "Unhuelen",
+    "responseMaybe": "Vläicht",
+    "responseDecline": "Ofleenen"
   },
   "import": {
     "title": "Evenement importéieren",
@@ -361,6 +368,7 @@
       "username": "Benotzernumm",
       "connection": "Verbindung",
       "reconnectHint": "Gëff en neit App-Passwuert an, wann dat aalt widderruff gouf.",
+      "loginBrowser": "Nei aloggen",
       "appPassword": "App-Passwuert",
       "scanQr": "QR-Code scannen",
       "reconnect": "Nei verbannen",
@@ -421,7 +429,9 @@
     "validFrom": "Gëlteg vum",
     "validTo": "Gëlteg bis",
     "trust": "Vertrauen a verbannen",
-    "cancel": "Ofbriechen"
+    "cancel": "Ofbriechen",
+    "copyFingerprint": "Fangerofdrock kopéieren",
+    "copied": "Kopéiert"
   },
   "cleartext": {
     "title": "Onverschlësselt Verbindung",

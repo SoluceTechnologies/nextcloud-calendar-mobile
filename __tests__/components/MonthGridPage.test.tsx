@@ -27,7 +27,7 @@ const ferien = makeEvent('ferien', new Date(2026, 10, 3), new Date(2026, 10, 5),
 let onOpenDay: jest.Mock;
 let onLongPressDay: jest.Mock;
 
-function page(events: CalendarEvent[]) {
+function page(events: CalendarEvent[], bottomInset = 0) {
   return (
     <MonthGridPage
       year={2026}
@@ -35,6 +35,7 @@ function page(events: CalendarEvent[]) {
       weekStartsOn={1}
       events={events}
       height={600}
+      bottomInset={bottomInset}
       todayKey="2026-11-01"
       onOpenDay={onOpenDay}
       onLongPressDay={onLongPressDay}
@@ -62,6 +63,15 @@ describe('MonthGridPage', () => {
     const meetings = [8, 9, 10, 11, 12, 13, 14, 15].map((hour) =>
       makeEvent(`meeting-${hour}`, new Date(2026, 10, 4, hour), new Date(2026, 10, 4, hour, 30)));
     expect(render(page(meetings)).getByText('+5', includeHidden)).toBeTruthy();
+  });
+
+  it('sizes the weeks on the height left above the bottom inset', () => {
+    const meetings = [8, 9, 10, 11, 12, 13, 14, 15].map((hour) =>
+      makeEvent(`meeting-${hour}`, new Date(2026, 10, 4, hour), new Date(2026, 10, 4, hour, 30)));
+    const screen = render(page(meetings, 96));
+    expect(screen.getByText('+6', includeHidden)).toBeTruthy();
+    expect(screen.getByTestId('month-week-4')).toHaveStyle({ height: 84 });
+    expect(screen.getByTestId('month-week-5')).toHaveStyle({ height: 84 + 96 });
   });
 
   it('opens the tapped day', () => {

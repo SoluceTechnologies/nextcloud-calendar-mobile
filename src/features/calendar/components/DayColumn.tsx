@@ -7,6 +7,8 @@ import type { CalendarEvent } from '@/types';
 import type { GridEvent } from '../utils/toGridEvents';
 import type { PositionedEvent } from '../utils/eventLayout';
 import { TimeGridEvent } from './TimeGridEvent';
+import { useMinuteNow, useMinuteSameDay } from '../hooks/useMinuteClock';
+import { useOwnAddress } from '../hooks/useOwnAddress';
 
 /** Movement (dp) beyond which a touch is a swipe, not a tap. */
 const TAP_SLOP = 10;
@@ -15,15 +17,31 @@ interface Props {
   date: Date;
   positioned: PositionedEvent[];
   hourRowHeight: number;
-  now: Date;
+  columnWidth?: number;
   onPressSlot: (d: Date) => void;
   onPressEvent: (e: GridEvent) => void;
   dimmedUid?: string;
 }
 
-function DayColumnImpl({ date, positioned, hourRowHeight, now, onPressSlot, onPressEvent, dimmedUid }: Props) {
+function NowLine() {
+  const now = useMinuteNow();
+  return (
+    <View
+      testID="now-indicator"
+      pointerEvents="none"
+      style={[styles.nowIndicator, { top: `${nowTopPct(new Date(now))}%` }]}
+    />
+  );
+}
+
+function NowIndicator({ date }: { date: Date }) {
+  const isToday = useMinuteSameDay(date);
+  return isToday ? <NowLine /> : null;
+}
+
+function DayColumnImpl({ date, positioned, hourRowHeight, columnWidth, onPressSlot, onPressEvent, dimmedUid }: Props) {
   const { colors } = useTheme();
-  const isToday = dayjs(now).isSame(date, 'day');
+  const ownAddress = useOwnAddress();
 
   const columnStyle = useMemo(
     () => [styles.column, { borderLeftWidth: 1, borderLeftColor: colors.border }],
@@ -66,19 +84,15 @@ function DayColumnImpl({ date, positioned, hourRowHeight, now, onPressSlot, onPr
             widthPct={widthPct}
             zIndex={zIndex}
             hourRowHeight={hourRowHeight}
+            columnWidth={columnWidth}
             dimmed={dimmedUid === event._event.uid}
+            ownAddress={ownAddress}
             onPress={onPressEvent}
           />
         );
       })}
 
-      {isToday && (
-        <View
-          testID="now-indicator"
-          pointerEvents="none"
-          style={[styles.nowIndicator, { top: `${nowTopPct(now)}%` }]}
-        />
-      )}
+      <NowIndicator date={date} />
     </View>
   );
 }

@@ -7,7 +7,10 @@ import { useTheme } from 'expo-router';
 import { useSettingsStore } from '@/stores/settingsStore';
 import type { CalendarEvent } from '@/types';
 import { LONG_PRESS_MS } from '../constants';
-import { contrastFor } from '../utils/eventInk';
+import { contrastFor, fadeColor } from '../utils/eventInk';
+import { eventAppearance, isPastEvent } from '../utils/eventAppearance';
+import { useOwnAddress } from '../hooks/useOwnAddress';
+import { TentativeStripes } from './TentativeStripes';
 import { dayKey } from '../utils/grid';
 import {
   MONTH_CHIP_HEIGHT,
@@ -29,16 +32,24 @@ interface Props {
   weekStartsOn: 0 | 1;
   events: CalendarEvent[];
   height: number;
+  bottomInset?: number;
   todayKey: string;
   onOpenDay: (day: Date) => void;
   onLongPressDay: (day: Date) => void;
 }
 
-function Segment({ segment, dimmed, untitled }: { segment: WeekSegment; dimmed: boolean; untitled: string }) {
+function Segment({ segment, dimmed, past, ownAddress, untitled }: {
+  segment: WeekSegment;
+  dimmed: boolean;
+  past: boolean;
+  ownAddress: string | undefined;
+  untitled: string;
+}) {
+  const { colors } = useTheme();
   const { event, startColumn, endColumn, lane, continuesLeft, continuesRight } = segment;
-  const ink = contrastFor(event.color);
-  const isCancelled = event.status === 'cancelled';
-  const isTentative = event.status === 'tentative';
+  const appearance = eventAppearance(event, ownAddress);
+  const color = past || appearance.struck ? fadeColor(event.color, colors.background) : event.color;
+  const ink = appearance.outlined ? { text: colors.text } : contrastFor(color);
   return (
     <View
       style={{
@@ -48,19 +59,22 @@ function Segment({ segment, dimmed, untitled }: { segment: WeekSegment; dimmed: 
         width: `${(endColumn - startColumn + 1) * COLUMN_PERCENT}%`,
         paddingLeft: continuesLeft ? 0 : 2,
         paddingRight: continuesRight ? 0 : 2,
-        opacity: dimmed || isCancelled ? 0.5 : isTentative ? 0.7 : 1,
+        opacity: dimmed ? 0.5 : 1,
       }}
     >
       <View
         style={[
           styles.chip,
-          { backgroundColor: event.color },
+          appearance.outlined
+            ? { backgroundColor: colors.background, borderColor: color, borderWidth: 1, borderLeftWidth: 3 }
+            : { backgroundColor: color },
           continuesLeft && styles.squareLeft,
           continuesRight && styles.squareRight,
         ]}
       >
+        {appearance.tentative && <TentativeStripes color={ink.text} />}
         <Text
-          style={[styles.chipText, { color: ink.text }, isCancelled && styles.chipTextCancelled]}
+          style={[styles.chipText, { color: ink.text }, appearance.struck && styles.chipTextCancelled]}
           numberOfLines={1}
           ellipsizeMode="clip"
           allowFontScaling={false}
@@ -73,14 +87,17 @@ function Segment({ segment, dimmed, untitled }: { segment: WeekSegment; dimmed: 
 }
 
 function MonthGridPageImpl({
-  year, month, weekStartsOn, events, height, todayKey, onOpenDay, onLongPressDay,
+  year, month, weekStartsOn, events, height, bottomInset = 0, todayKey, onOpenDay, onLongPressDay,
 }: Props) {
   const theme = useTheme();
   const { t } = useTranslation();
   const language = useSettingsStore((state) => state.language);
+  const ownAddress = useOwnAddress();
+  const nowTime = Date.now();
 
   const weeks = useMemo(() => monthWeeks(year, month, weekStartsOn), [year, month, weekStartsOn]);
-  const lines = linesFor(height / weeks.length);
+  const visibleRowHeight = (height - bottomInset) / weeks.length;
+  const lines = linesFor(visibleRowHeight);
 
   const rows = useMemo(() => {
     const firstDay = weeks[0][0];
@@ -104,8 +121,19 @@ function MonthGridPageImpl({
 
   return (
     <View style={styles.page}>
-      {rows.map(({ days, layout, eventCounts }) => (
-        <View key={dayKey(days[0])} style={[styles.week, { borderTopColor: colors.border }]}>
+      {rows.map(({ days, layout, eventCounts }, rowIndex) => (
+        <View
+          key={dayKey(days[0])}
+          testID={`month-week-${rowIndex}`}
+          style={[
+            styles.week,
+            { borderTopColor: colors.border },
+            height > 0 && {
+              flex: 0,
+              height: rowIndex === rows.length - 1 ? visibleRowHeight + bottomInset : visibleRowHeight,
+            },
+          ]}
+        >
           {days.map((day, column) => {
             const key = dayKey(day);
             const isToday = key === todayKey;
@@ -157,6 +185,8 @@ function MonthGridPageImpl({
                   segment={segment}
                   dimmed={days[segment.startColumn].getMonth() !== month
                     && days[segment.endColumn].getMonth() !== month}
+                  past={isPastEvent(segment.event, nowTime)}
+                  ownAddress={ownAddress}
                   untitled={untitled}
                 />
               ))}

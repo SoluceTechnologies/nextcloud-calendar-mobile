@@ -9,7 +9,7 @@ import {
   openAttachment,
 } from '../../../src/features/event/utils/attachments';
 import { trustedFetch, ResponseTooLargeError } from '../../../src/services/shared/trustedFetch';
-import { fetchEventIcs } from '../../../src/services/nextcloud/caldav';
+import { fetchEventIcs, findFileHrefById } from '../../../src/services/nextcloud/caldav';
 import { base64Fingerprint } from '../../../src/utils/caldav-parse';
 import type { Account, EventAttachment } from '../../../src/types';
 
@@ -34,10 +34,12 @@ jest.mock('../../../src/services/shared/trustedFetch', () => ({
 
 jest.mock('../../../src/services/nextcloud/caldav', () => ({
   fetchEventIcs: jest.fn(),
+  findFileHrefById: jest.fn(),
 }));
 
 const mockedFetch = trustedFetch as jest.MockedFunction<typeof trustedFetch>;
 const mockedFetchIcs = fetchEventIcs as jest.MockedFunction<typeof fetchEventIcs>;
+const mockedFindFileHref = findFileHrefById as jest.MockedFunction<typeof findFileHrefById>;
 const mockedWrite = FileSystem.writeAsStringAsync as jest.Mock;
 const mockedShare = Sharing.shareAsync as jest.Mock;
 
@@ -95,6 +97,10 @@ describe('attachmentDisplayName', () => {
   it('falls back to the translated untitled label', () => {
     expect(attachmentDisplayName({})).toBe('Attachment');
   });
+
+  it('drops the folder path the Nextcloud web calendar writes in FILENAME', () => {
+    expect(attachmentDisplayName({ filename: '/Documents/report.pdf' })).toBe('report.pdf');
+  });
 });
 
 describe('attachmentIcon', () => {
@@ -119,6 +125,11 @@ describe('isOpenableAttachment', () => {
     expect(isOpenableAttachment({ base64: 'aGk=' })).toBe(true);
     expect(isOpenableAttachment({ inline: true, filename: 'a.pdf' })).toBe(true);
     expect(isOpenableAttachment({ uri: 'https://x.tld/f.pdf' })).toBe(true);
+  });
+
+  it('accepts the server-relative file links written by the Nextcloud web calendar', () => {
+    expect(isOpenableAttachment({ uri: '/index.php/f/12' })).toBe(true);
+    expect(isOpenableAttachment({ uri: '/f/12' })).toBe(true);
   });
 
   it('rejects non-http URIs and empty attachments', () => {
@@ -195,6 +206,61 @@ describe('openAttachment', () => {
       expect.objectContaining({ mimeType: 'text/plain' })
     );
     expect(Linking.openURL).not.toHaveBeenCalled();
+  });
+
+  describe('Nextcloud file links written by the web calendar', () => {
+    const davHref = 'https://cloud.example.com/remote.php/dav/files/alice/Documents/report.pdf';
+
+    it('finds a server-relative /f/<id> link by its file id and downloads the file', async () => {
+      mockedFindFileHref.mockResolvedValue(davHref);
+      mockedFetch.mockResolvedValue(fetchOk());
+      const att: EventAttachment = {
+        uri: '/index.php/f/12',
+        filename: '/Documents/report.pdf',
+        fmttype: 'application/pdf',
+      };
+      await openAttachment(att, account());
+      expect(mockedFindFileHref).toHaveBeenCalledWith(expect.objectContaining({ baseUrl: 'https://cloud.example.com' }), '12');
+      expect(mockedFetch).toHaveBeenCalledWith(
+        davHref,
+        expect.objectContaining({
+          headers: expect.objectContaining({ Authorization: expect.stringMatching(/^Basic /) }),
+        })
+      );
+      expect(mockedShare).toHaveBeenCalledWith(
+        expect.stringMatching(/\/report\.pdf$/),
+        expect.objectContaining({ mimeType: 'application/pdf', dialogTitle: 'report.pdf' })
+      );
+      expect(Linking.openURL).not.toHaveBeenCalled();
+    });
+
+    it('does the same for an absolute /f/<id> link on the account server', async () => {
+      mockedFindFileHref.mockResolvedValue(davHref);
+      mockedFetch.mockResolvedValue(fetchOk());
+      await openAttachment({ uri: 'https://cloud.example.com/index.php/f/12' }, account());
+      expect(mockedFindFileHref).toHaveBeenCalledWith(expect.anything(), '12');
+      expect(mockedFetch).toHaveBeenCalledWith(davHref, expect.anything());
+    });
+
+    it('alerts without downloading when the file is not reachable from the account', async () => {
+      mockedFindFileHref.mockResolvedValue(undefined);
+      await openAttachment({ uri: '/index.php/f/12', filename: '/Documents/report.pdf' }, account());
+      expect(mockedFetch).not.toHaveBeenCalled();
+      expect(Alert.alert).toHaveBeenCalledWith('Could not open this attachment');
+    });
+
+    it('alerts for a server-relative link when no account is available', async () => {
+      await openAttachment({ uri: '/index.php/f/12' }, null);
+      expect(mockedFindFileHref).not.toHaveBeenCalled();
+      expect(Linking.openURL).not.toHaveBeenCalled();
+      expect(Alert.alert).toHaveBeenCalledWith('Could not open this attachment');
+    });
+
+    it('opens a /f/<id> link on another server in the browser', async () => {
+      await openAttachment({ uri: 'https://other.tld/index.php/f/12' }, account());
+      expect(mockedFindFileHref).not.toHaveBeenCalled();
+      expect(Linking.openURL).toHaveBeenCalledWith('https://other.tld/index.php/f/12');
+    });
   });
 
   it('opens external URIs in the browser without sending credentials', async () => {

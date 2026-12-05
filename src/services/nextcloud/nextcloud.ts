@@ -1,10 +1,9 @@
+import { Platform } from 'react-native';
 import type { Account, CalendarAppStatus, ServerCapabilities } from '@/types';
 import { httpErrorFrom } from '../shared/errors';
 import { trustedFetch } from '../shared/trustedFetch';
+import { basicAuth } from '../shared/basicAuth';
 
-function basicAuth(account: Pick<Account, 'username' | 'appPassword'>): string {
-  return 'Basic ' + btoa(`${account.username}:${account.appPassword}`);
-}
 
 export async function exchangeOneTimeToken(params: {
   baseUrl: string;
@@ -14,7 +13,7 @@ export async function exchangeOneTimeToken(params: {
   const url = `${params.baseUrl}/ocs/v2.php/core/getapppassword-onetime`;
   const res = await trustedFetch(url, {
     headers: {
-      Authorization: 'Basic ' + btoa(`${params.username}:${params.oneTimeToken}`),
+      Authorization: basicAuth(params.username, params.oneTimeToken),
       'OCS-APIRequest': 'true',
       Accept: 'application/json',
     },
@@ -29,6 +28,64 @@ export async function exchangeOneTimeToken(params: {
   return appPassword;
 }
 
+export async function revokeAppPassword(
+  account: Pick<Account, 'baseUrl' | 'username' | 'appPassword'>
+): Promise<void> {
+  const res = await trustedFetch(`${account.baseUrl}/ocs/v2.php/core/apppassword`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: basicAuth(account.username, account.appPassword),
+      'OCS-APIRequest': 'true',
+      Accept: 'application/json',
+    },
+    timeoutMs: 5000,
+  });
+  if (!res.ok) throw httpErrorFrom(res, 'revokeAppPassword');
+}
+
+export async function startLoginFlow(baseUrl: string): Promise<{ loginUrl: string; pollToken: string }> {
+  const res = await trustedFetch(`${baseUrl}/index.php/login/v2`, {
+    method: 'POST',
+    headers: {
+      'User-Agent': `Nextcloud Calendar (${Platform.OS === 'ios' ? 'iOS' : 'Android'})`,
+      Accept: 'application/json',
+    },
+  });
+  if (!res.ok) throw httpErrorFrom(res, 'startLoginFlow');
+
+  const json = await res.json();
+  const loginUrl = json?.login;
+  const pollToken = json?.poll?.token;
+  if (typeof loginUrl !== 'string' || !loginUrl || typeof pollToken !== 'string' || !pollToken) {
+    throw new Error('startLoginFlow: response carried no login URL or poll token');
+  }
+  return { loginUrl, pollToken };
+}
+
+export async function pollLoginFlow(params: {
+  baseUrl: string;
+  pollToken: string;
+}): Promise<{ loginName: string; appPassword: string } | null> {
+  const res = await trustedFetch(`${params.baseUrl}/index.php/login/v2/poll`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+      Accept: 'application/json',
+    },
+    body: `token=${encodeURIComponent(params.pollToken)}`,
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw httpErrorFrom(res, 'pollLoginFlow');
+
+  const json = await res.json();
+  const loginName = json?.loginName;
+  const appPassword = json?.appPassword;
+  if (typeof loginName !== 'string' || !loginName || typeof appPassword !== 'string' || !appPassword) {
+    throw new Error('pollLoginFlow: response carried no login name or app password');
+  }
+  return { loginName, appPassword };
+}
+
 export async function fetchUserInfo(
   account: Pick<Account, 'baseUrl' | 'username' | 'appPassword' | 'davUserId'>
 ): Promise<{ timezone: string; email: string; displayName: string }> {
@@ -36,7 +93,7 @@ export async function fetchUserInfo(
     const url = `${account.baseUrl}/ocs/v2.php/cloud/users/${encodeURIComponent(account.davUserId)}`;
     const res = await trustedFetch(url, {
       headers: {
-        Authorization: basicAuth(account),
+        Authorization: basicAuth(account.username, account.appPassword),
         'OCS-APIRequest': 'true',
         Accept: 'application/json',
       },
@@ -61,7 +118,7 @@ export async function fetchCalendarApp(
     const url = `${account.baseUrl}/ocs/v2.php/core/navigation/apps`;
     const res = await trustedFetch(url, {
       headers: {
-        Authorization: basicAuth(account),
+        Authorization: basicAuth(account.username, account.appPassword),
         'OCS-APIRequest': 'true',
         Accept: 'application/json',
       },
@@ -83,7 +140,7 @@ async function fetchServerCaps(
     const url = `${account.baseUrl}/ocs/v2.php/cloud/capabilities`;
     const res = await trustedFetch(url, {
       headers: {
-        Authorization: basicAuth(account),
+        Authorization: basicAuth(account.username, account.appPassword),
         'OCS-APIRequest': 'true',
         Accept: 'application/json',
       },

@@ -1,7 +1,7 @@
 import { renderHook, act, waitFor } from '@testing-library/react-native';
 import { Subject } from 'rxjs';
 
-import { useEventsForRange } from '@/database/useEvents';
+import { EVENT_SEARCH_SQL, useEventsForRange, useEventsForSearch } from '@/database/useEvents';
 import { useDatabase } from '@/database/DatabaseProvider';
 
 jest.mock('@/database/DatabaseProvider', () => ({
@@ -223,5 +223,102 @@ describe('useEventsForRange', () => {
 
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 10)); });
     expect(result.current).not.toBe(before);
+  });
+});
+
+describe('useEventsForSearch', () => {
+  let tableChanges: Subject<unknown>;
+  let fetchRaw: jest.Mock;
+  let mockCollection: { query: jest.Mock };
+
+  function searchRow(uid: string, overrides: Record<string, unknown> = {}) {
+    return {
+      uid,
+      href: `/${uid}.ics`,
+      calendar_id: 'c1',
+      summary: 'Lunch',
+      description: null,
+      location: 'Canteen',
+      start: Date.parse('2026-08-25T10:00:00.000Z'),
+      end: Date.parse('2026-08-25T11:00:00.000Z'),
+      all_day: 0,
+      color: '#0082c9',
+      event_color: null,
+      attendees: '[{"email":"bob@example.org","displayName":"Bob"}]',
+      is_recurring: 1,
+      ...overrides,
+    };
+  }
+
+  beforeEach(() => {
+    tableChanges = new Subject<unknown>();
+    fetchRaw = jest.fn(() => Promise.resolve([searchRow('e1')]));
+    mockCollection = { query: jest.fn(() => ({ unsafeFetchRaw: fetchRaw })) };
+    (useDatabase as jest.Mock).mockReturnValue({
+      get: jest.fn(() => mockCollection),
+      withChangesForTables: jest.fn(() => tableChanges.asObservable()),
+    });
+  });
+
+  it('reads only the searched columns of the account, without hydrating models', async () => {
+    const { result } = renderHook(() => useEventsForSearch('a1'));
+    act(() => { tableChanges.next(null); });
+
+    await waitFor(() => expect(result.current).toHaveLength(1));
+    expect(mockCollection.query).toHaveBeenCalledWith({ type: 'sqlQuery', sql: EVENT_SEARCH_SQL, values: ['a1'] });
+    expect(EVENT_SEARCH_SQL).not.toMatch(/\*|rrule|alarms|attachments|organizer_email/);
+    expect(result.current[0]).toEqual({
+      uid: 'e1',
+      href: '/e1.ics',
+      calendarId: 'c1',
+      accountId: 'a1',
+      summary: 'Lunch',
+      description: undefined,
+      location: 'Canteen',
+      dtstart: new Date('2026-08-25T10:00:00.000Z'),
+      dtend: new Date('2026-08-25T11:00:00.000Z'),
+      allDay: false,
+      color: '#0082c9',
+      attendees: [{ email: 'bob@example.org', displayName: 'Bob' }],
+      isRecurring: true,
+    });
+  });
+
+  it('prefers the event colour over the calendar colour', async () => {
+    fetchRaw.mockResolvedValue([searchRow('e1', { event_color: '#ff0000' })]);
+    const { result } = renderHook(() => useEventsForSearch('a1'));
+    act(() => { tableChanges.next(null); });
+    await waitFor(() => expect(result.current[0]?.color).toBe('#ff0000'));
+  });
+
+  it('refetches when the events table changes', async () => {
+    const { result } = renderHook(() => useEventsForSearch('a1'));
+    act(() => { tableChanges.next(null); });
+    await waitFor(() => expect(result.current).toHaveLength(1));
+
+    fetchRaw.mockResolvedValue([searchRow('e1'), searchRow('e2')]);
+    act(() => { tableChanges.next({}); });
+
+    await waitFor(() => expect(result.current.map((event) => event.uid)).toEqual(['e1', 'e2']));
+  });
+
+  it('keeps the latest fetch when an older one resolves last', async () => {
+    let resolveFirst: (rows: unknown[]) => void = () => {};
+    fetchRaw
+      .mockReturnValueOnce(new Promise((resolve) => { resolveFirst = resolve; }))
+      .mockResolvedValueOnce([searchRow('fresh')]);
+    const { result } = renderHook(() => useEventsForSearch('a1'));
+    act(() => { tableChanges.next(null); });
+    act(() => { tableChanges.next({}); });
+    await waitFor(() => expect(result.current.map((event) => event.uid)).toEqual(['fresh']));
+
+    await act(async () => { resolveFirst([searchRow('stale')]); });
+    expect(result.current.map((event) => event.uid)).toEqual(['fresh']);
+  });
+
+  it('queries nothing without an account', () => {
+    const { result } = renderHook(() => useEventsForSearch(null));
+    expect(mockCollection.query).not.toHaveBeenCalled();
+    expect(result.current).toEqual([]);
   });
 });

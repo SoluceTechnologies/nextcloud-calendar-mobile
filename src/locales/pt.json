@@ -22,8 +22,9 @@
   "setup": {
     "brand": "Calendário",
     "title": "Ligar ao Nextcloud",
+    "loginBrowser": "Iniciar sessão",
     "scanQr": "Ler código QR",
-    "orManual": "ou introduzir manualmente",
+    "useAppPassword": "Usar uma palavra-passe da aplicação",
     "serverUrl": "URL do servidor",
     "username": "Nome de utilizador",
     "appPassword": "Palavra-passe da aplicação",
@@ -43,7 +44,8 @@
       "invalidCreds": "Credenciais inválidas. Verifique a palavra-passe da aplicação.",
       "serverNotFound": "Nenhum servidor Nextcloud encontrado neste endereço. Verifique o URL, por exemplo https://cloud.exemplo.com",
       "connect": "Não foi possível ligar: {{msg}}",
-      "qrOneTimeExpired": "Este código de início de sessão de utilização única já foi usado ou expirou. Gere um novo código QR no Nextcloud e digitalize-o novamente."
+      "qrOneTimeExpired": "Este código de início de sessão de utilização única já foi usado ou expirou. Gere um novo código QR no Nextcloud e digitalize-o novamente.",
+      "alreadyConnected": "Esta conta já foi adicionada. Se deixou de sincronizar, volte a ligá-la em {{location}}."
     },
     "qrCameraDenied": "O acesso à câmara foi negado. Ative-o nas definições do dispositivo para ler o código QR.",
     "qrOpenSettings": "Abrir definições",
@@ -85,7 +87,8 @@
     "calendarNotifications": "Notificações de {{name}}",
     "calendarVisibility": "Mostrar {{name}}",
     "importIcs": "Importar ficheiro .ics",
-    "showCompletedTasks": "Mostrar tarefas concluídas"
+    "showCompletedTasks": "Mostrar tarefas concluídas",
+    "authLostBanner": "Ligação perdida para esta conta — toque para religar"
   },
   "task": {
     "pending": "Tarefa",
@@ -212,7 +215,11 @@
     "status": "Estado",
     "statusConfirmed": "Confirmado",
     "statusTentative": "Provisório",
-    "statusCancelled": "Cancelado"
+    "statusCancelled": "Cancelado",
+    "response": "A sua resposta",
+    "responseAccept": "Aceitar",
+    "responseMaybe": "Talvez",
+    "responseDecline": "Recusar"
   },
   "import": {
     "title": "Importar evento",
@@ -361,6 +368,7 @@
       "username": "Nome de utilizador",
       "connection": "Ligação",
       "reconnectHint": "Introduza uma nova palavra-passe de aplicação se a anterior foi revogada.",
+      "loginBrowser": "Iniciar sessão novamente",
       "appPassword": "Palavra-passe de aplicação",
       "scanQr": "Ler um código QR",
       "reconnect": "Voltar a ligar",
@@ -421,7 +429,9 @@
     "validFrom": "Válido desde",
     "validTo": "Válido até",
     "trust": "Confiar e ligar",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "copyFingerprint": "Copiar impressão digital",
+    "copied": "Copiada"
   },
   "cleartext": {
     "title": "Ligação não encriptada",

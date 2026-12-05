@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Platform, KeyboardAvoidingView, Keyboard, useWindowDimensions, LayoutChangeEvent } from 'react-native';
 import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import dayjs from 'dayjs';
@@ -159,10 +159,10 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
     if (d) applyEnd(d);
   }
 
-  function handleAndroidChange(_: DateTimePickerEvent, selected?: Date) {
+  function handleAndroidChange(event: DateTimePickerEvent, selected?: Date) {
     if (!androidStep) return;
 
-    if (selected === undefined) {
+    if (event.type === 'dismissed' || selected === undefined) {
       setAndroidStep(null);
       return;
     }
@@ -186,6 +186,13 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
       setAndroidStep({ target, step: 'time', partial: selected });
     }
   }
+
+  const androidChangeRef = useRef(handleAndroidChange);
+  androidChangeRef.current = handleAndroidChange;
+  const handleAndroidPickerChange = useCallback(
+    (event: DateTimePickerEvent, selected?: Date) => androidChangeRef.current(event, selected),
+    [],
+  );
 
   function handleSubmit() {
     Keyboard.dismiss();
@@ -360,7 +367,7 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
             value={androidPickerValue ?? new Date()}
             mode={androidPickerMode}
             is24Hour={use24h}
-            onChange={handleAndroidChange}
+            onChange={handleAndroidPickerChange}
           />
         )}
 

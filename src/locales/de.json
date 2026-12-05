@@ -22,8 +22,9 @@
   "setup": {
     "brand": "Kalender",
     "title": "Mit Nextcloud verbinden",
+    "loginBrowser": "Anmelden",
     "scanQr": "QR-Code scannen",
-    "orManual": "oder manuell eingeben",
+    "useAppPassword": "App-Passwort verwenden",
     "serverUrl": "Server-URL",
     "username": "Benutzername",
     "appPassword": "App-Passwort",
@@ -43,7 +44,8 @@
       "invalidCreds": "Ungültige Anmeldedaten. Überprüfen Sie Ihr App-Passwort.",
       "serverNotFound": "Unter dieser Adresse wurde kein Nextcloud-Server gefunden. Überprüfen Sie die URL, zum Beispiel https://cloud.beispiel.com",
       "connect": "Verbindung fehlgeschlagen: {{msg}}",
-      "qrOneTimeExpired": "Dieser Einmal-Anmeldecode wurde bereits verwendet oder ist abgelaufen. Erstelle in Nextcloud einen neuen QR-Code und scanne ihn erneut."
+      "qrOneTimeExpired": "Dieser Einmal-Anmeldecode wurde bereits verwendet oder ist abgelaufen. Erstelle in Nextcloud einen neuen QR-Code und scanne ihn erneut.",
+      "alreadyConnected": "Dieses Konto ist bereits hinzugefügt. Wenn es nicht mehr synchronisiert, verbinde es unter {{location}} neu."
     },
     "qrCameraDenied": "Kamerazugriff wurde verweigert. Aktivieren Sie ihn in den Geräteeinstellungen, um den QR-Code zu scannen.",
     "qrOpenSettings": "Einstellungen öffnen",
@@ -85,7 +87,8 @@
     "calendarNotifications": "Benachrichtigungen für {{name}}",
     "calendarVisibility": "{{name}} anzeigen",
     "importIcs": ".ics-Datei importieren",
-    "showCompletedTasks": "Erledigte Aufgaben anzeigen"
+    "showCompletedTasks": "Erledigte Aufgaben anzeigen",
+    "authLostBanner": "Verbindung für dieses Konto verloren — tippen zum Wiederverbinden"
   },
   "task": {
     "pending": "Aufgabe",
@@ -212,7 +215,11 @@
     "status": "Status",
     "statusConfirmed": "Bestätigt",
     "statusTentative": "Vorläufig",
-    "statusCancelled": "Abgesagt"
+    "statusCancelled": "Abgesagt",
+    "response": "Ihre Antwort",
+    "responseAccept": "Zusagen",
+    "responseMaybe": "Vielleicht",
+    "responseDecline": "Absagen"
   },
   "import": {
     "title": "Import Event",
@@ -361,6 +368,7 @@
       "username": "Benutzername",
       "connection": "Verbindung",
       "reconnectHint": "Geben Sie ein neues App-Passwort ein, wenn das alte widerrufen wurde.",
+      "loginBrowser": "Erneut anmelden",
       "appPassword": "App-Passwort",
       "scanQr": "QR-Code scannen",
       "reconnect": "Neu verbinden",
@@ -421,7 +429,9 @@
     "validFrom": "Gültig ab",
     "validTo": "Gültig bis",
     "trust": "Vertrauen und verbinden",
-    "cancel": "Abbrechen"
+    "cancel": "Abbrechen",
+    "copyFingerprint": "Fingerabdruck kopieren",
+    "copied": "Kopiert"
   },
   "cleartext": {
     "title": "Unverschlüsselte Verbindung",

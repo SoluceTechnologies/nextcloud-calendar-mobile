@@ -14,6 +14,12 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock')
 );
 
+const mockNativeTabsEnabled = jest.fn(() => false);
+jest.mock('@/utils/nativeTabs', () => ({ nativeTabsEnabled: () => mockNativeTabsEnabled() }));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 83, left: 0 }),
+}));
+
 let mockCapturedPagerProps: any[] = [];
 let mockPagerMounts = 0;
 
@@ -272,6 +278,21 @@ describe('MonthDayView grid variant', () => {
     fireEvent(getByTestId('month-grid-pager'), 'layout', layout);
     fireEvent.press(getByTestId('month-day-2026-06-20'));
     expect(onOpenDay.mock.calls[0][0]).toEqual(new Date(2026, 5, 20));
+  });
+
+  it('extends the last week under the floating tab bar on iOS 26', () => {
+    mockNativeTabsEnabled.mockReturnValue(true);
+    const { getByTestId } = render(grid());
+    fireEvent(getByTestId('month-grid-pager'), 'layout', layout);
+    expect(getByTestId('month-week-0')).toHaveStyle({ height: (600 - 83) / 5 });
+    expect(getByTestId('month-week-4')).toHaveStyle({ height: (600 - 83) / 5 + 83 });
+    mockNativeTabsEnabled.mockReturnValue(false);
+  });
+
+  it('leaves the last week alone without the floating tab bar', () => {
+    const { getByTestId } = render(grid());
+    fireEvent(getByTestId('month-grid-pager'), 'layout', layout);
+    expect(getByTestId('month-week-4')).toHaveStyle({ height: 600 / 5 });
   });
 
   it('mounts the pager before the grid is measured, so jumps reach it', () => {

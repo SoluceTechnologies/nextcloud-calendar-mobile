@@ -4,6 +4,7 @@ import { useTheme } from 'expo-router';
 import Typography from './Typography';
 
 interface TextFieldProps extends TextInputProps {
+  ref?: React.Ref<TextInput>;
   label?: string;
   error?: string;
   right?: React.ReactNode;

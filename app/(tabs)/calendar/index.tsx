@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -11,6 +11,7 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { ViewContainer, Spinner } from '@/ui/components';
 import { CalendarDrawer } from '@/features/calendar/components/CalendarDrawer';
 import { OfflineBanner } from '@/features/calendar/components/OfflineBanner';
+import { AuthLostBanner } from '@/features/calendar/components/AuthLostBanner';
 import { MonthDayView } from '@/features/calendar/components/MonthDayView';
 import { AgendaView } from '@/features/calendar/components/AgendaView';
 import { createNavigationGuard } from '@/utils/navigationGuard';
@@ -26,6 +27,9 @@ import { ViewLayer } from '@/features/calendar/components/ViewLayer';
 import { CalendarFab } from '@/features/calendar/components/CalendarFab';
 import { CalendarLoadingOverlay } from '@/features/calendar/components/CalendarLoadingOverlay';
 import { toGridEvents, type GridEvent } from '@/features/calendar/utils/toGridEvents';
+import {
+  AGENDA_INITIAL_FUTURE_DAYS, AGENDA_INITIAL_PAST_DAYS, agendaRangeFromToday, type AgendaRange,
+} from '@/features/calendar/utils/agendaSections';
 import { eventToInput } from '@/features/calendar/utils/eventToInput';
 import { decideMoveEventScope } from '@/features/calendar/utils/moveEventScope';
 import { isCalMode, type CalMode } from '@/features/calendar/constants';
@@ -51,6 +55,16 @@ export default function CalendarScreen() {
   const toggleCalendarNotifications = useCalendarStore((s) => s.toggleCalendarNotifications);
   const nav = useCalendarNavigation();
   const { viewMode, date, fetchDate, agendaVisibleDate } = nav;
+  const [agendaRange, setAgendaRange] = useState(
+    () => agendaRangeFromToday(AGENDA_INITIAL_PAST_DAYS, AGENDA_INITIAL_FUTURE_DAYS),
+  );
+  const updateAgendaRange = useCallback((next: AgendaRange) => {
+    setAgendaRange((current) => (
+      current.start.getTime() === next.start.getTime() && current.end.getTime() === next.end.getTime()
+        ? current
+        : next
+    ));
+  }, []);
   const { openDay } = useMonthReturn(viewMode, nav.switchMode);
   const setViewMode = useCalendarStore((s) => s.setViewMode);
 
@@ -82,7 +96,7 @@ export default function CalendarScreen() {
   const { hourRowHeight, cellHeight, commitZoom } = useZoom();
   const {
     activeAccount, calendars, allEvents, agendaEvents, showFullOverlay, showSmallLoader,
-  } = useCalendarData(fetchDate, viewMode === 'schedule');
+  } = useCalendarData(fetchDate, viewMode === 'schedule' ? agendaRange : null);
   const insets = useSafeAreaInsets();
   const drawer = useCalendarDrawer();
 
@@ -193,6 +207,7 @@ export default function CalendarScreen() {
       />
 
       <OfflineBanner />
+      <AuthLostBanner />
 
       <View style={styles.viewArea}>
         <ViewLayer visible={deferredViewMode === 'month'}>
@@ -219,6 +234,7 @@ export default function CalendarScreen() {
               onPressEvent={handlePressEventFromMonth}
               onPressCell={handlePressCell}
               onVisibleDateChange={nav.setAgendaVisibleDate}
+              onRangeChange={updateAgendaRange}
             />
           )}
         </ViewLayer>

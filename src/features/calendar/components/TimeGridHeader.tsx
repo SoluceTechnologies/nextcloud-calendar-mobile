@@ -12,18 +12,128 @@ import {
   allDayRowHeight,
   dayKey,
 } from '../utils/grid';
+import { contrastFor, fadeColor } from '../utils/eventInk';
+import { eventAppearance } from '../utils/eventAppearance';
+import { useMinutePast, useMinuteSameDay } from '../hooks/useMinuteClock';
+import { useOwnAddress } from '../hooks/useOwnAddress';
+import { TentativeStripes } from './TentativeStripes';
 
 interface Props {
   dates: Date[];
-  now: Date;
   allDayEvents: CalendarEvent[];
   onPressEvent: (event: CalendarEvent) => void;
 }
 
-function TimeGridHeaderImpl({ dates, now, allDayEvents, onPressEvent }: Props) {
+function AllDayEventChip({ event, ownAddress, onPressEvent }: {
+  event: CalendarEvent;
+  ownAddress: string | undefined;
+  onPressEvent: (event: CalendarEvent) => void;
+}) {
+  const theme = useTheme();
+  const past = useMinutePast(event);
+  const appearance = eventAppearance(event, ownAddress);
+  const faded = past || appearance.struck;
+  const color = faded ? fadeColor(event.color, theme.colors.background) : event.color;
+  const chipText = appearance.outlined ? theme.colors.text : faded ? contrastFor(color).text : '#fff';
+
+  return (
+    <TouchableOpacity
+      style={{
+        backgroundColor: appearance.outlined ? theme.colors.background : color,
+        borderColor: color,
+        borderWidth: appearance.outlined ? 1 : 0,
+        borderLeftWidth: appearance.outlined ? 3 : 0,
+        overflow: 'hidden',
+        borderRadius: 2,
+        paddingHorizontal: 4,
+        height: ALL_DAY_CHIP_HEIGHT,
+        justifyContent: 'center',
+        marginTop: ALL_DAY_CHIP_GAP,
+        marginHorizontal: 2,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 3,
+        opacity: event.taskCompleted ? 0.55 : 1,
+      }}
+      onPress={() => onPressEvent(event)}
+    >
+      {appearance.tentative && <TentativeStripes color={chipText} />}
+      {event.isTask && event.taskCompleted && (
+        <SquareCheck size={13} color={chipText} />
+      )}
+      <Text
+        style={{
+          fontSize: 12, lineHeight: 14, color: chipText, flexShrink: 1,
+          textDecorationLine: event.taskCompleted || appearance.struck ? 'line-through' : 'none',
+        }}
+        numberOfLines={1}
+        allowFontScaling={false}
+      >
+        {event.summary}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
+function DayHeader({ date, events, sectionHeight, onPressEvent }: {
+  date: Date;
+  events: CalendarEvent[];
+  sectionHeight: number;
+  onPressEvent: (event: CalendarEvent) => void;
+}) {
   const theme = useTheme();
   const language = useSettingsStore((s) => s.language);
+  const ownAddress = useOwnAddress();
+  const isHighlight = useMinuteSameDay(date);
 
+  return (
+    <View style={{ flex: 1, paddingTop: 8 }}>
+      <View style={{ height: 56, justifyContent: 'space-between' }}>
+        <Text
+          style={{
+            textAlign: 'center', fontSize: 13, fontWeight: '600', textTransform: 'capitalize',
+            color: isHighlight ? theme.colors.primary : theme.colors.textSecondary,
+          }}
+        >
+          {dayjs(date).locale(language).format('ddd')}
+        </Text>
+        <View
+          testID={isHighlight ? `day-highlight-${dayKey(date)}` : undefined}
+          style={[
+            { alignSelf: 'center', alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
+            isHighlight && {
+              width: 36, height: 36, borderRadius: 18,
+              backgroundColor: theme.colors.primary, marginBottom: 0,
+            },
+          ]}
+        >
+          <Text
+            numberOfLines={1}
+            allowFontScaling={false}
+            style={{ fontSize: 20, textAlign: 'center', color: isHighlight ? '#fff' : theme.colors.text }}
+          >
+            {dayjs(date).format('D')}
+          </Text>
+        </View>
+      </View>
+
+      {events.length > 0 && (
+        <View style={{ borderLeftWidth: 1, borderLeftColor: theme.colors.border, height: sectionHeight }}>
+          {events.map((event, chipIndex) => (
+            <AllDayEventChip
+              key={`${event.uid}-${event.dtstart.getTime()}-${chipIndex}`}
+              event={event}
+              ownAddress={ownAddress}
+              onPressEvent={onPressEvent}
+            />
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
+function TimeGridHeaderImpl({ dates, allDayEvents, onPressEvent }: Props) {
   const { sectionHeight, byDate } = useMemo(
     () => ({
       sectionHeight: allDayRowHeight(dates, allDayEvents),
@@ -34,79 +144,15 @@ function TimeGridHeaderImpl({ dates, now, allDayEvents, onPressEvent }: Props) {
 
   return (
     <View style={{ flexDirection: 'row', flex: 1 }}>
-      {dates.map((date, i) => {
-        const isHighlight = dayjs(now).isSame(date, 'day');
-        return (
-          <View key={dayKey(date)} style={{ flex: 1, paddingTop: 8 }}>
-            <View style={{ height: 56, justifyContent: 'space-between' }}>
-              <Text
-                style={{
-                  textAlign: 'center', fontSize: 13, fontWeight: '600', textTransform: 'capitalize',
-                  color: isHighlight ? theme.colors.primary : theme.colors.textSecondary,
-                }}
-              >
-                {dayjs(date).locale(language).format('ddd')}
-              </Text>
-              <View
-                testID={isHighlight ? `day-highlight-${dayKey(date)}` : undefined}
-                style={[
-                  { alignSelf: 'center', alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
-                  isHighlight && {
-                    width: 36, height: 36, borderRadius: 18,
-                    backgroundColor: theme.colors.primary, marginBottom: 0,
-                  },
-                ]}
-              >
-                <Text
-                  numberOfLines={1}
-                  allowFontScaling={false}
-                  style={{ fontSize: 20, textAlign: 'center', color: isHighlight ? '#fff' : theme.colors.text }}
-                >
-                  {dayjs(date).format('D')}
-                </Text>
-              </View>
-            </View>
-
-            {byDate[i].length > 0 && (
-              <View style={{ borderLeftWidth: 1, borderLeftColor: theme.colors.border, height: sectionHeight }}>
-                {byDate[i].map((event, chipIndex) => (
-                  <TouchableOpacity
-                    key={`${event.uid}-${event.dtstart.getTime()}-${chipIndex}`}
-                    style={{
-                      backgroundColor: event.color,
-                      borderRadius: 2,
-                      paddingHorizontal: 4,
-                      height: ALL_DAY_CHIP_HEIGHT,
-                      justifyContent: 'center',
-                      marginTop: ALL_DAY_CHIP_GAP,
-                      marginHorizontal: 2,
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 3,
-                      opacity: event.taskCompleted ? 0.55 : 1,
-                    }}
-                    onPress={() => onPressEvent(event)}
-                  >
-                    {event.isTask && event.taskCompleted && (
-                      <SquareCheck size={13} color="#fff" />
-                    )}
-                    <Text
-                      style={{
-                        fontSize: 12, lineHeight: 14, color: '#fff', flexShrink: 1,
-                        textDecorationLine: event.taskCompleted ? 'line-through' : 'none',
-                      }}
-                      numberOfLines={1}
-                      allowFontScaling={false}
-                    >
-                      {event.summary}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            )}
-          </View>
-        );
-      })}
+      {dates.map((date, i) => (
+        <DayHeader
+          key={dayKey(date)}
+          date={date}
+          events={byDate[i]}
+          sectionHeight={sectionHeight}
+          onPressEvent={onPressEvent}
+        />
+      ))}
     </View>
   );
 }

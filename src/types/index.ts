@@ -4,6 +4,7 @@ export type Account = {
     baseUrl: string;
     username: string;
     appPassword: string;
+    ownsAppPassword?: boolean;
     davUserId: string;
     timezone?: string;
     email?: string;
@@ -21,6 +22,7 @@ export type CalendarMeta = {
     isReadOnly?: boolean;
     sourceUrl?: string;
     supportsEvents?: boolean;
+    supportsTasks?: boolean;
     order?: number;
     isShared?: boolean;
 };

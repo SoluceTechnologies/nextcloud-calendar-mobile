@@ -7,11 +7,13 @@ import dayjs from 'dayjs';
 import localizedFormat from 'dayjs/plugin/localizedFormat';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Square, SquareCheck } from 'lucide-react-native';
 import { eventCoversDay, eventDayKeys, buildMonthGrid } from '../utils/monthLayout';
 import InfinitePager, { type InfinitePagerImperativeApi } from 'react-native-infinite-pager';
 import { useSettingsStore, type MonthViewStyle } from '@/stores/settingsStore';
 import { useTimeFormat } from '@/hooks/useTimeFormat';
+import { nativeTabsEnabled } from '@/utils/nativeTabs';
 import type { CalendarEvent } from '@/types';
 import { MonthGridPage } from './MonthGridPage';
 
@@ -112,6 +114,8 @@ function MonthDayViewImpl({
   const language = useSettingsStore((s) => s.language);
   const { formatTime } = useTimeFormat();
   const { height } = useWindowDimensions();
+  const safeInsets = useSafeAreaInsets();
+  const floatingTabBarHeight = nativeTabsEnabled() ? safeInsets.bottom : 0;
 
   const selected = useMemo(() => dayjs(date), [date]);
 
@@ -210,6 +214,7 @@ function MonthDayViewImpl({
           weekStartsOn={weekStartsOn}
           events={events}
           height={pagerHeight}
+          bottomInset={floatingTabBarHeight}
           todayKey={todayKey}
           onOpenDay={onOpenDay}
           onLongPressDay={onPressCell}
@@ -230,7 +235,7 @@ function MonthDayViewImpl({
     );
   }, [
     localAnchor, weekStartsOn, selected, today, dotMap, theme.colors, handleDayPress, onPressCell,
-    isGrid, events, pagerHeight, todayKey, onOpenDay,
+    isGrid, events, pagerHeight, floatingTabBarHeight, todayKey, onOpenDay,
   ]);
 
   const header = (
@@ -318,7 +323,7 @@ function MonthDayViewImpl({
                   </View>
                 </TouchableOpacity>
               )}
-              contentContainerStyle={{ paddingBottom: 16 }}
+              contentContainerStyle={{ paddingBottom: 16 + floatingTabBarHeight }}
             />
           )}
         </View>
