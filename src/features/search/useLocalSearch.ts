@@ -2,7 +2,7 @@ import { useDeferredValue, useMemo } from 'react';
 
 import { seriesBaseUid } from '@/database/sync';
 import { useCalendarsFromDb } from '@/database/useCalendars';
-import { useEventsForRange } from '@/database/useEvents';
+import { useEventsForSearch } from '@/database/useEvents';
 import { useCalendarStore } from '@/stores/calendarStore';
 import type { CalendarMeta } from '@/types';
 
@@ -12,9 +12,6 @@ import { hrefPath } from './serverSearch';
 import type { SuggestionData } from './suggestions';
 
 export const MAX_RESULTS = 50;
-
-const MIN_DATE = new Date(-8.64e15);
-const MAX_DATE = new Date(8.64e15);
 
 export type LocalSearchSections = {
   upcoming: SearchableEvent[];
@@ -77,7 +74,7 @@ function cachedFold(): (text: string) => string {
 export function useLocalSearch(accountId: string | null, term: string): LocalSearchResult {
   const deferredTerm = useDeferredValue(term);
   const query = useMemo(() => parseQuery(deferredTerm), [deferredTerm]);
-  const rows = useEventsForRange(accountId ?? '', MIN_DATE, MAX_DATE);
+  const rows = useEventsForSearch(accountId);
   const accountCalendars = useCalendarsFromDb(accountId);
   const hiddenCalendarIds = useCalendarStore((state) => state.hiddenCalendarIds);
 

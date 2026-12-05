@@ -3,12 +3,12 @@ import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { MAX_RESULTS, searchEvents, useLocalSearch } from '@/features/search/useLocalSearch';
 import { toSearchable } from '@/features/search/matchEvent';
 import { parseQuery } from '@/features/search/parseQuery';
-import { useEventsForRange } from '@/database/useEvents';
+import { useEventsForSearch } from '@/database/useEvents';
 import { useCalendarsFromDb } from '@/database/useCalendars';
 import { useCalendarStore } from '@/stores/calendarStore';
 import type { CalendarEvent, CalendarMeta } from '@/types';
 
-jest.mock('@/database/useEvents', () => ({ useEventsForRange: jest.fn(() => []) }));
+jest.mock('@/database/useEvents', () => ({ useEventsForSearch: jest.fn(() => []) }));
 jest.mock('@/database/useCalendars', () => ({ useCalendarsFromDb: jest.fn(() => []) }));
 
 const now = new Date(2026, 10, 2, 10, 0).getTime();
@@ -127,28 +127,25 @@ describe('useLocalSearch', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(Date, 'now').mockReturnValue(now);
-    (useEventsForRange as jest.Mock).mockReturnValue(events);
+    (useEventsForSearch as jest.Mock).mockReturnValue(events);
     (useCalendarsFromDb as jest.Mock).mockReturnValue([work, perso]);
     useCalendarStore.setState({ hiddenCalendarIds: [] });
   });
 
   afterEach(() => jest.restoreAllMocks());
 
-  it('subscribes with an empty account id when accountId is null', () => {
-    (useEventsForRange as jest.Mock).mockReturnValue([]);
+  it('subscribes with no account when accountId is null', () => {
+    (useEventsForSearch as jest.Mock).mockReturnValue([]);
     (useCalendarsFromDb as jest.Mock).mockReturnValue([]);
     renderHook(() => useLocalSearch(null, 'lunch'));
-    expect((useEventsForRange as jest.Mock).mock.calls[0][0]).toBe('');
+    expect(useEventsForSearch).toHaveBeenCalledWith(null);
     expect(useCalendarsFromDb).toHaveBeenCalledWith(null);
   });
 
   it('searches every stored event of the account', async () => {
     const { result } = renderHook(() => useLocalSearch('account-1', 'lunch'));
     await waitFor(() => expect(uids(result.current.upcoming)).toEqual(['work-lunch', 'perso-lunch']));
-    const [accountId, start, end] = (useEventsForRange as jest.Mock).mock.calls[0];
-    expect(accountId).toBe('account-1');
-    expect(start.getTime()).toBeLessThan(new Date(1900, 0, 1).getTime());
-    expect(end.getTime()).toBeGreaterThan(new Date(2200, 0, 1).getTime());
+    expect(useEventsForSearch).toHaveBeenCalledWith('account-1');
   });
 
   it('drops events and suggestions of hidden calendars, and updates when a calendar is hidden', async () => {
@@ -185,7 +182,7 @@ describe('useLocalSearch', () => {
         ],
       }),
     );
-    (useEventsForRange as jest.Mock).mockReturnValue(repeated);
+    (useEventsForSearch as jest.Mock).mockReturnValue(repeated);
     const { result } = renderHook(() => useLocalSearch('account-1', ''));
     expect(result.current.suggestionData.people).toEqual([{ email: 'Bob@Example.org', displayName: 'Bob' }]);
   });
@@ -194,7 +191,7 @@ describe('useLocalSearch', () => {
     const repeated = Array.from({ length: 40 }, (_, index) =>
       makeEvent(`weekly_occ_${index}`, now + index * DAY_MS, { description: 'Same long agenda', location: 'Room 4' }),
     );
-    (useEventsForRange as jest.Mock).mockReturnValue(repeated);
+    (useEventsForSearch as jest.Mock).mockReturnValue(repeated);
     const normalize = jest.spyOn(String.prototype, 'normalize');
     renderHook(() => useLocalSearch('account-1', ''));
     expect(normalize.mock.calls.length).toBeLessThan(20);
