@@ -32,6 +32,7 @@ interface Props {
   weekStartsOn: 0 | 1;
   events: CalendarEvent[];
   height: number;
+  bottomInset?: number;
   todayKey: string;
   onOpenDay: (day: Date) => void;
   onLongPressDay: (day: Date) => void;
@@ -86,7 +87,7 @@ function Segment({ segment, dimmed, past, ownAddress, untitled }: {
 }
 
 function MonthGridPageImpl({
-  year, month, weekStartsOn, events, height, todayKey, onOpenDay, onLongPressDay,
+  year, month, weekStartsOn, events, height, bottomInset = 0, todayKey, onOpenDay, onLongPressDay,
 }: Props) {
   const theme = useTheme();
   const { t } = useTranslation();
@@ -95,7 +96,8 @@ function MonthGridPageImpl({
   const nowTime = Date.now();
 
   const weeks = useMemo(() => monthWeeks(year, month, weekStartsOn), [year, month, weekStartsOn]);
-  const lines = linesFor(height / weeks.length);
+  const visibleRowHeight = (height - bottomInset) / weeks.length;
+  const lines = linesFor(visibleRowHeight);
 
   const rows = useMemo(() => {
     const firstDay = weeks[0][0];
@@ -119,8 +121,19 @@ function MonthGridPageImpl({
 
   return (
     <View style={styles.page}>
-      {rows.map(({ days, layout, eventCounts }) => (
-        <View key={dayKey(days[0])} style={[styles.week, { borderTopColor: colors.border }]}>
+      {rows.map(({ days, layout, eventCounts }, rowIndex) => (
+        <View
+          key={dayKey(days[0])}
+          testID={`month-week-${rowIndex}`}
+          style={[
+            styles.week,
+            { borderTopColor: colors.border },
+            height > 0 && {
+              flex: 0,
+              height: rowIndex === rows.length - 1 ? visibleRowHeight + bottomInset : visibleRowHeight,
+            },
+          ]}
+        >
           {days.map((day, column) => {
             const key = dayKey(day);
             const isToday = key === todayKey;
