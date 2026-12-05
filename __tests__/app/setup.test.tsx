@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { TextInput } from 'react-native';
 import { ThemeProvider } from 'expo-router';
 import { lightTheme } from '../../src/theme';
@@ -147,7 +147,9 @@ describe('SetupScreen browser login', () => {
     fireEvent.changeText(getByTestId('setup-server-url'), 'https://cloud.example.com');
     await act(async () => { fireEvent.press(getByTestId('setup-login-browser')); });
 
-    await waitFor(() => expect(getByTestId('setup-error')).toHaveTextContent(i18n.t('setup.errors.alreadyConnected')));
+    await waitFor(() => expect(getByTestId('setup-error')).toHaveTextContent(i18n.t('setup.errors.alreadyConnected', {
+      location: `${i18n.t('settings.title')} › ${i18n.t('settings.accounts')}`,
+    })));
     expect(mockSaveAccount).not.toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
   });
@@ -173,6 +175,39 @@ describe('SetupScreen browser login', () => {
     await waitFor(() => expect(mockSaveAccount).toHaveBeenCalledTimes(1));
     expect(mockValidateCredentials).toHaveBeenCalledTimes(2);
     expect(mockLoginWithBrowser).toHaveBeenCalledTimes(1);
+  });
+
+  it('spins the browser button, not Connect, until the browser login has connected', async () => {
+    mockValidateCredentials.mockReturnValue(new Promise(() => undefined));
+    const { getByTestId } = render(<SetupScreen />, { wrapper });
+
+    fireEvent.press(getByTestId('setup-use-app-password'));
+    fireEvent.changeText(getByTestId('setup-server-url'), 'cloud.example.com');
+    await act(async () => { fireEvent.press(getByTestId('setup-login-browser')); });
+
+    await waitFor(() => expect(mockValidateCredentials).toHaveBeenCalled());
+    expect(within(getByTestId('setup-login-browser')).queryByText(i18n.t('setup.loginBrowser'))).toBeNull();
+    expect(within(getByTestId('setup-connect')).getByText(i18n.t('setup.connect'))).toBeTruthy();
+  });
+
+  it('refuses an account already added under a differently cased host', async () => {
+    mockAccounts = [{
+      id: 'existing',
+      displayName: 'Alice',
+      baseUrl: 'https://Cloud.Example.com',
+      username: 'alice',
+      appPassword: 'old',
+      davUserId: 'alice',
+    }];
+    const { getByTestId } = render(<SetupScreen />, { wrapper });
+
+    fireEvent.changeText(getByTestId('setup-server-url'), 'cloud.example.com');
+    await act(async () => { fireEvent.press(getByTestId('setup-login-browser')); });
+
+    await waitFor(() => expect(getByTestId('setup-error')).toHaveTextContent(i18n.t('setup.errors.alreadyConnected', {
+      location: `${i18n.t('settings.title')} › ${i18n.t('settings.accounts')}`,
+    })));
+    expect(mockSaveAccount).not.toHaveBeenCalled();
   });
 
   it('asks for the server URL before opening the browser', async () => {

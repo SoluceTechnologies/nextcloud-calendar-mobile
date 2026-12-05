@@ -22,7 +22,7 @@
   "setup": {
     "brand": "Agenda",
     "title": "Verbinden met Nextcloud",
-    "loginBrowser": "Inloggen met de browser",
+    "loginBrowser": "Inloggen",
     "scanQr": "QR-code scannen",
     "useAppPassword": "Een app-wachtwoord gebruiken",
     "serverUrl": "Server-URL",
@@ -45,7 +45,7 @@
       "serverNotFound": "Geen Nextcloud-server gevonden op dit adres. Controleer de URL, bijvoorbeeld https://cloud.voorbeeld.com",
       "connect": "Kan geen verbinding maken: {{msg}}",
       "qrOneTimeExpired": "Deze eenmalige inlogcode is al gebruikt of is verlopen. Genereer een nieuwe QR-code in Nextcloud en scan die opnieuw.",
-      "alreadyConnected": "Dit account is al verbonden."
+      "alreadyConnected": "Dit account is al toegevoegd. Synchroniseert het niet meer, verbind het dan opnieuw via {{location}}."
     },
     "qrCameraDenied": "Cameratoegang is geweigerd. Schakel het in bij je apparaatinstellingen om de QR-code te scannen.",
     "qrOpenSettings": "Instellingen openen",
@@ -368,7 +368,7 @@
       "username": "Gebruikersnaam",
       "connection": "Verbinding",
       "reconnectHint": "Voer een nieuw app-wachtwoord in als het oude is ingetrokken.",
-      "loginBrowser": "Inloggen met de browser",
+      "loginBrowser": "Opnieuw inloggen",
       "appPassword": "App-wachtwoord",
       "scanQr": "QR-code scannen",
       "reconnect": "Opnieuw verbinden",

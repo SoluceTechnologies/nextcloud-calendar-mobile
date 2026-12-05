@@ -22,7 +22,7 @@
   "setup": {
     "brand": "Calendrier",
     "title": "Se connecter à Nextcloud",
-    "loginBrowser": "Se connecter avec le navigateur",
+    "loginBrowser": "Connexion",
     "scanQr": "Scanner le QR Code",
     "useAppPassword": "Utiliser un mot de passe d'application",
     "serverUrl": "URL du serveur",
@@ -45,7 +45,7 @@
       "serverNotFound": "Aucun serveur Nextcloud trouvé à cette adresse. Vérifiez l'URL, par exemple https://cloud.exemple.com",
       "connect": "Connexion impossible : {{msg}}",
       "qrOneTimeExpired": "Ce code de connexion à usage unique a déjà été utilisé ou a expiré. Générez un nouveau QR code dans Nextcloud et rescannez-le.",
-      "alreadyConnected": "Ce compte est déjà connecté."
+      "alreadyConnected": "Ce compte est déjà ajouté. S'il ne se synchronise plus, reconnectez-le dans {{location}}."
     },
     "qrCameraDenied": "L'accès à la caméra est refusé. Activez-le dans les réglages de l'appareil pour scanner le code QR.",
     "qrOpenSettings": "Ouvrir les réglages",
@@ -368,7 +368,7 @@
       "username": "Nom d'utilisateur",
       "connection": "Connexion",
       "reconnectHint": "Ressaisissez un mot de passe d'application si l'ancien a été révoqué.",
-      "loginBrowser": "Se reconnecter avec le navigateur",
+      "loginBrowser": "Se reconnecter",
       "appPassword": "Mot de passe d'application",
       "scanQr": "Scanner un QR code",
       "reconnect": "Reconnecter",

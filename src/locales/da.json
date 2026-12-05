@@ -22,7 +22,7 @@
   "setup": {
     "brand": "Kalender",
     "title": "Forbind til Nextcloud",
-    "loginBrowser": "Log ind med browser",
+    "loginBrowser": "Log ind",
     "scanQr": "Scan QR-kode",
     "useAppPassword": "Brug en app-adgangskode",
     "serverUrl": "Serverens URL",
@@ -45,7 +45,7 @@
       "serverNotFound": "Der blev ikke fundet en Nextcloud-server på denne adresse. Tjek URL'en, fx https://cloud.example.com",
       "connect": "Der kunne ikke oprettes forbindelse: {{msg}}",
       "qrOneTimeExpired": "Denne engangskode til login er allerede brugt eller udløbet. Opret en ny QR-kode i Nextcloud, og scan den igen.",
-      "alreadyConnected": "Denne konto er allerede forbundet."
+      "alreadyConnected": "Denne konto er allerede tilføjet. Hvis den ikke længere synkroniserer, så forbind den igen under {{location}}."
     },
     "qrCameraDenied": "Adgang til kameraet er afvist. Giv adgang i enhedens indstillinger for at scanne QR-koden.",
     "qrOpenSettings": "Åbn Indstillinger",
@@ -368,7 +368,7 @@
       "username": "Brugernavn",
       "connection": "Forbindelse",
       "reconnectHint": "Angiv en ny app-adgangskode, hvis den gamle er blevet tilbagekaldt.",
-      "loginBrowser": "Log ind med browser",
+      "loginBrowser": "Log ind igen",
       "appPassword": "App-adgangskode",
       "scanQr": "Scan en QR-kode",
       "reconnect": "Forbind igen",

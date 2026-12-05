@@ -17,7 +17,7 @@ import { useCertTrust } from '@/features/account/hooks/useCertTrust';
 import { CleartextConsentSheet } from '@/features/account/components/CleartextConsentSheet';
 import { useCleartextConsent } from '@/features/account/hooks/useCleartextConsent';
 import { loginWithBrowser } from '@/features/account/utils/browserLogin';
-import { normalizeServerUrl } from '@/features/account/utils/account';
+import { normalizeServerUrl, serverKey } from '@/features/account/utils/account';
 import { maybeUpgradeToHttps } from '@/services/shared/httpsProbe';
 import type { Account } from '@/types';
 import { useTranslation } from 'react-i18next';
@@ -43,6 +43,7 @@ export default function SetupScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [showScanner, setShowScanner] = useState(false);
   const [showAppPassword, setShowAppPassword] = useState(false);
+  const [browserLoginRunning, setBrowserLoginRunning] = useState(false);
 
   const certTrust = useCertTrust();
   const cleartextConsent = useCleartextConsent();
@@ -86,9 +87,9 @@ export default function SetupScreen() {
       if (!connected) return;
 
       const alreadyConnected = getAccounts().some((existing) =>
-        existing.baseUrl === connected.baseUrl && existing.davUserId === connected.davUserId);
+        serverKey(existing.baseUrl) === serverKey(connected.baseUrl) && existing.davUserId === connected.davUserId);
       if (alreadyConnected) {
-        setError(t('setup.errors.alreadyConnected'));
+        setError(t('setup.errors.alreadyConnected', { location: `${t('settings.title')} › ${t('settings.accounts')}` }));
         return;
       }
 
@@ -124,6 +125,7 @@ export default function SetupScreen() {
     setError(null);
     lastAttempt.current = handleBrowserLogin;
     setLoading(true);
+    setBrowserLoginRunning(true);
     let loginData: NcLoginData | null | undefined;
     try {
       loginData = await cleartextConsent.run(async () =>
@@ -134,7 +136,8 @@ export default function SetupScreen() {
     } finally {
       setLoading(false);
     }
-    if (loginData) handleLoginData(loginData);
+    if (loginData) await handleLoginData(loginData);
+    setBrowserLoginRunning(false);
   }
 
   function handleTrustCert() {
@@ -163,7 +166,7 @@ export default function SetupScreen() {
 
     if (!data.oneTime) {
       setAppPassword(data.password);
-      connectWith({ baseUrl: data.server, username: data.user, appPassword: data.password });
+      await connectWith({ baseUrl: data.server, username: data.user, appPassword: data.password });
       return;
     }
 
@@ -188,7 +191,7 @@ export default function SetupScreen() {
     }
     setLoading(false);
     setAppPassword(appPassword);
-    connectWith({ baseUrl: data.server, username: data.user, appPassword });
+    await connectWith({ baseUrl: data.server, username: data.user, appPassword });
   }
 
   const errorMessage = error
@@ -229,7 +232,7 @@ export default function SetupScreen() {
               variant="primary"
               title={t('setup.loginBrowser')}
               icon={<LogIn size={22} color="#fff" />}
-              loading={loading && !showAppPassword}
+              loading={browserLoginRunning || (loading && !showAppPassword)}
               disabled={loading}
               onPress={handleBrowserLogin}
             />
@@ -295,7 +298,7 @@ export default function SetupScreen() {
                   testID="setup-connect"
                   variant="primary"
                   title={t('setup.connect')}
-                  loading={loading}
+                  loading={loading && !browserLoginRunning}
                   disabled={loading}
                   onPress={handleAdd}
                 />

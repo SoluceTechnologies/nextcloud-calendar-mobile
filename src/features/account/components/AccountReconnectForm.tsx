@@ -34,6 +34,7 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
   const [formError, setFormError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [exchanging, setExchanging] = useState(false);
+  const [browserLoginRunning, setBrowserLoginRunning] = useState(false);
 
   const certTrust = useCertTrust();
   const cleartextConsent = useCleartextConsent();
@@ -80,7 +81,7 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
     setFormError(null);
     setDone(false);
     lastAttempt.current = handleBrowserLogin;
-    setExchanging(true);
+    setBrowserLoginRunning(true);
     let loginData: NcLoginData | null | undefined;
     try {
       loginData = await cleartextConsent.run(async () =>
@@ -88,10 +89,9 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
       );
     } catch (error) {
       setFormError(describeMutationError(error));
-    } finally {
-      setExchanging(false);
     }
     if (loginData) await handleLoginData(loginData);
+    setBrowserLoginRunning(false);
   }
 
   async function handleLoginData(data: NcLoginData) {
@@ -122,7 +122,7 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
     }
   }
 
-  const busy = reconnect.isPending || exchanging;
+  const busy = reconnect.isPending || exchanging || browserLoginRunning;
 
   if (!lost && !done) return null;
 
@@ -143,7 +143,7 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
         variant="primary"
         title={t('settings.account.loginBrowser')}
         icon={<LogIn size={20} color="#fff" />}
-        loading={exchanging}
+        loading={browserLoginRunning}
         disabled={busy}
         onPress={handleBrowserLogin}
       />
@@ -175,7 +175,7 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
         testID="account-reconnect-submit"
         variant="secondary"
         title={t('settings.account.reconnect')}
-        loading={reconnect.isPending}
+        loading={reconnect.isPending && !browserLoginRunning}
         disabled={busy || !appPassword.trim()}
         onPress={() => submit(appPassword)}
       />

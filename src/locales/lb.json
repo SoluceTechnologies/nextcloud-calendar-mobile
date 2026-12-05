@@ -22,7 +22,7 @@
   "setup": {
     "brand": "Kalenner",
     "title": "Mat Nextcloud verbannen",
-    "loginBrowser": "Mam Browser aloggen",
+    "loginBrowser": "Aloggen",
     "scanQr": "QR-Code scannen",
     "useAppPassword": "En App-Passwuert benotzen",
     "serverUrl": "Server-URL",
@@ -45,7 +45,7 @@
       "serverNotFound": "Ënner dëser Adress gouf keen Nextcloud-Server fonnt. Iwwerpréif d'URL, zum Beispill https://cloud.beispill.lu",
       "connect": "Verbindung feelgeschloen: {{msg}}",
       "qrOneTimeExpired": "Dësen Eemol-Umeldungscode gouf scho benotzt oder ass ofgelaf. Erstell an Nextcloud en neien QR-Code a scann en nach eng Kéier.",
-      "alreadyConnected": "Dëse Kont ass schonn verbonnen."
+      "alreadyConnected": "Dëse Kont ass schonn derbäi. Wann e net méi synchroniséiert, verbann en nei ënner {{location}}."
     },
     "qrCameraDenied": "Kamerazougrëff gouf verweigert. Aktivéier en an den Apparatastellungen, fir den QR-Code ze scannen.",
     "qrOpenSettings": "Astellungen opmaachen",
@@ -368,7 +368,7 @@
       "username": "Benotzernumm",
       "connection": "Verbindung",
       "reconnectHint": "Gëff en neit App-Passwuert an, wann dat aalt widderruff gouf.",
-      "loginBrowser": "Mam Browser aloggen",
+      "loginBrowser": "Nei aloggen",
       "appPassword": "App-Passwuert",
       "scanQr": "QR-Code scannen",
       "reconnect": "Nei verbannen",
