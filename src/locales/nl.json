@@ -213,7 +213,11 @@
     "status": "Status",
     "statusConfirmed": "Bevestigd",
     "statusTentative": "Voorlopig",
-    "statusCancelled": "Geannuleerd"
+    "statusCancelled": "Geannuleerd",
+    "response": "Je antwoord",
+    "responseAccept": "Accepteren",
+    "responseMaybe": "Misschien",
+    "responseDecline": "Weigeren"
   },
   "import": {
     "title": "Afspraak importeren",

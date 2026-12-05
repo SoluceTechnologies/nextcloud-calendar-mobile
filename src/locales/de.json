@@ -213,7 +213,11 @@
     "status": "Status",
     "statusConfirmed": "Bestätigt",
     "statusTentative": "Vorläufig",
-    "statusCancelled": "Abgesagt"
+    "statusCancelled": "Abgesagt",
+    "response": "Ihre Antwort",
+    "responseAccept": "Zusagen",
+    "responseMaybe": "Vielleicht",
+    "responseDecline": "Absagen"
   },
   "import": {
     "title": "Import Event",

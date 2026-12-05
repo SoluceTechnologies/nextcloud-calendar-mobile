@@ -213,7 +213,11 @@
     "status": "Statut",
     "statusConfirmed": "Confirmé",
     "statusTentative": "Provisoire",
-    "statusCancelled": "Annulé"
+    "statusCancelled": "Annulé",
+    "response": "Votre réponse",
+    "responseAccept": "Accepter",
+    "responseMaybe": "Peut-être",
+    "responseDecline": "Refuser"
   },
   "import": {
     "title": "Importer un événement",

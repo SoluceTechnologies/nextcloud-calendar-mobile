@@ -399,3 +399,37 @@ export function cloneEventIcs(ics: string, newUid: string, now: Date = new Date(
             .replace(/^DTSTAMP[^\r\n]*/m, `DTSTAMP:${stamp}`)
             .replace(/^SEQUENCE:[^\r\n]*/m, 'SEQUENCE:0'));
 }
+
+export type ParticipationResponse = 'ACCEPTED' | 'TENTATIVE' | 'DECLINED';
+
+function valueSeparatorIndex(line: string): number {
+    let quoted = false;
+    for (let index = 0; index < line.length; index++) {
+        if (line[index] === '"') quoted = !quoted;
+        else if (line[index] === ':' && !quoted) return index;
+    }
+    return -1;
+}
+
+export function setAttendeePartstat(ics: string, address: string, response: ParticipationResponse): string {
+    const ownValue = `mailto:${address.toLowerCase()}`;
+    const contentLines: string[][] = [];
+    for (const physicalLine of ics.split(/\r\n|\n/)) {
+        if (/^[ \t]/.test(physicalLine) && contentLines.length > 0) contentLines[contentLines.length - 1].push(physicalLine);
+        else contentLines.push([physicalLine]);
+    }
+    let alarmDepth = 0;
+    return contentLines.map((physicalLines) => {
+        const line = physicalLines[0] + physicalLines.slice(1).map((continuation) => continuation.slice(1)).join('');
+        if (/^BEGIN:VALARM/i.test(line)) alarmDepth++;
+        if (/^END:VALARM/i.test(line)) alarmDepth--;
+        const separator = valueSeparatorIndex(line);
+        const isOwnAttendee = alarmDepth === 0
+            && /^ATTENDEE[;:]/i.test(line)
+            && separator !== -1
+            && line.slice(separator + 1).trim().toLowerCase() === ownValue;
+        if (!isOwnAttendee) return physicalLines.join('\r\n');
+        const nameAndParams = line.slice(0, separator).replace(/;PARTSTAT=[^;]*/i, '');
+        return foldLine(`${nameAndParams};PARTSTAT=${response}${line.slice(separator)}`).slice(0, -2);
+    }).join('\r\n');
+}

@@ -213,7 +213,11 @@
     "status": "Статус",
     "statusConfirmed": "Подтверждено",
     "statusTentative": "Предварительно",
-    "statusCancelled": "Отменено"
+    "statusCancelled": "Отменено",
+    "response": "Ваш ответ",
+    "responseAccept": "Принять",
+    "responseMaybe": "Возможно",
+    "responseDecline": "Отклонить"
   },
   "import": {
     "title": "Import Event",

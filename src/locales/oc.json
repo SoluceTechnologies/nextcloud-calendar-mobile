@@ -208,7 +208,11 @@
     "status": "Estat",
     "statusConfirmed": "Confirmat",
     "statusTentative": "Provisional",
-    "statusCancelled": "Anullat"
+    "statusCancelled": "Anullat",
+    "response": "Vòstra responsa",
+    "responseAccept": "Acceptar",
+    "responseMaybe": "Benlèu",
+    "responseDecline": "Refusar"
   },
   "import": {
     "title": "Importar un eveniment",

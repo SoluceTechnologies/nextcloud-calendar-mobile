@@ -1,4 +1,4 @@
-import type { CalendarEvent } from '@/types';
+import type { Attendee, CalendarEvent } from '@/types';
 
 export interface EventAppearance {
   struck: boolean;
@@ -6,10 +6,14 @@ export interface EventAppearance {
   outlined: boolean;
 }
 
-function ownParticipationStatus(event: CalendarEvent, ownAddress: string | undefined): string | undefined {
+export function ownAttendeeOf(event: CalendarEvent, ownAddress: string | undefined): Attendee | undefined {
   if (!ownAddress || event.attendees.length === 0) return undefined;
   if (event.organizerEmail?.toLowerCase() === ownAddress) return undefined;
-  const ownAttendee = event.attendees.find((attendee) => attendee.email.toLowerCase() === ownAddress);
+  return event.attendees.find((attendee) => attendee.email.toLowerCase() === ownAddress);
+}
+
+function ownParticipationStatus(event: CalendarEvent, ownAddress: string | undefined): string | undefined {
+  const ownAttendee = ownAttendeeOf(event, ownAddress);
   if (!ownAttendee) return undefined;
   return (ownAttendee.partstat ?? 'needs-action').toLowerCase();
 }

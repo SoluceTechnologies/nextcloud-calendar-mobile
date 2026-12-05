@@ -213,7 +213,11 @@
     "attachments": "Unhäng",
     "attachmentUntitled": "Unhank",
     "attachmentOpenError": "Dësen Unhank konnt net opgemaach ginn",
-    "attachmentTooLarge": "Dësen Unhank ass ze grouss fir opgemaach ze ginn"
+    "attachmentTooLarge": "Dësen Unhank ass ze grouss fir opgemaach ze ginn",
+    "response": "Är Äntwert",
+    "responseAccept": "Unhuelen",
+    "responseMaybe": "Vläicht",
+    "responseDecline": "Ofleenen"
   },
   "import": {
     "title": "Evenement importéieren",
