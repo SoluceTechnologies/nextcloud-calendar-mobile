@@ -625,6 +625,16 @@ function* parseIcsItemGen(
           if (pushOccurrence(ex.recurrenceId, ex, ex.startDate, ex.endDate)) emitted++;
         }
       } else {
+        const endProp = propTime(vevent.getFirstProperty('dtend'));
+        const endTzid = endProp?.tzid ??
+          (endProp?.time.zone === ICAL.Timezone.utcTimezone ? undefined : tzid);
+        const start = resolveInstant(icalEvent.startDate, tzid);
+        const end = resolveInstant(icalEvent.endDate, endTzid, true);
+        if (orphanRecurrenceProp && (rangeStart || rangeEnd)) {
+          const rangeStartMs = rangeStart?.getTime() ?? -Infinity;
+          const rangeEndMs = rangeEnd?.getTime() ?? Infinity;
+          if (!(start.getTime() < rangeEndMs && end.getTime() > rangeStartMs)) continue;
+        }
         events.push({
           ...base,
           ...(orphanRecurrenceProp
@@ -633,8 +643,8 @@ function* parseIcsItemGen(
                 recurrenceId: resolveInstant(orphanRecurrenceProp.time, orphanRecurrenceProp.tzid ?? tzid),
               }
             : {}),
-          dtstart: resolveInstant(icalEvent.startDate, tzid),
-          dtend: resolveInstant(icalEvent.endDate, tzid, true),
+          dtstart: start,
+          dtend: end,
         });
       }
     }

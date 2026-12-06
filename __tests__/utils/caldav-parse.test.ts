@@ -207,6 +207,54 @@ describe('orphan RECURRENCE-ID overrides', () => {
     expect(events[0].dtend.toISOString()).toBe('2026-08-05T15:45:00.000Z');
   });
 
+  it('drops a recovered occurrence outside the requested range', () => {
+    const events = parseIcsObjects(
+      [{ ics: orphanOnly, href: '/cal/x.ics' }],
+      calMeta,
+      new Date('2027-01-01T00:00:00Z'),
+      new Date('2027-02-01T00:00:00Z'),
+    );
+
+    expect(events.length).toBe(0);
+  });
+
+  it('resolves an explicit end time zone independently from the start', () => {
+    const zonedOrphan = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:series-x',
+      'SUMMARY:Moved occurrence',
+      'RECURRENCE-ID:20260729T133000Z',
+      'DTSTART;TZID=America/New_York:20260805T140000',
+      'DTEND;TZID=America/Los_Angeles:20260805T170000',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    const events = parseIcsObjects([{ ics: zonedOrphan, href: '/cal/x.ics' }], calMeta, rangeStart, rangeEnd);
+
+    expect(events[0].dtstart.toISOString()).toBe('2026-08-05T18:00:00.000Z');
+    expect(events[0].dtend.toISOString()).toBe('2026-08-06T00:00:00.000Z');
+  });
+
+  it('keeps an explicit UTC end instead of reading it in the start time zone', () => {
+    const utcEndOrphan = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:series-x',
+      'SUMMARY:Moved occurrence',
+      'RECURRENCE-ID:20260729T133000Z',
+      'DTSTART;TZID=America/New_York:20260805T140000',
+      'DTEND:20260805T190000Z',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    const events = parseIcsObjects([{ ics: utcEndOrphan, href: '/cal/x.ics' }], calMeta, rangeStart, rangeEnd);
+
+    expect(events[0].dtend.toISOString()).toBe('2026-08-05T19:00:00.000Z');
+  });
+
   it('does not duplicate an override whose master is in the same object', () => {
     const masterAndOverride = [
       'BEGIN:VCALENDAR', 'VERSION:2.0',
