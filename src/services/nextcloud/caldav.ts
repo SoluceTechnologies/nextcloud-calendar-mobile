@@ -4,6 +4,12 @@ import { settleAll } from '@/utils/settle';
 import { httpErrorFrom } from '../shared/errors';
 import { trustedFetch, type TrustedResponse } from '../shared/trustedFetch';
 import { basicAuth } from '../shared/basicAuth';
+import {
+  deleteSubscriptionFeedCache,
+  readSubscriptionFeedCache,
+  subscriptionFeedCacheKey,
+  writeSubscriptionFeedCache,
+} from './subscriptionFeedCache';
 
 
 function calUrl(account: Account, path = ''): string {
@@ -339,6 +345,12 @@ async function reportCalendarObjects(
   return parsed;
 }
 
+function hasNoStore(cacheControl: string | null): boolean {
+    return cacheControl
+        ?.split(',')
+        .some((directive) => directive.trim().split('=', 1)[0].toLowerCase() === 'no-store') ?? false;
+}
+
 function stableSubscriptionUid(e: CalendarEvent): string {
     const seed = [
         e.calendarId, e.dtstart.getTime(), e.dtend.getTime(), e.allDay ? 'd' : 't',
@@ -368,14 +380,39 @@ export async function fetchEvents(
         try {
             sameOrigin = new URL(sourceUrl).origin === new URL(account.baseUrl).origin;
         } catch { /* unparseable URL: anonymous fetch */ }
+        const cacheKey = subscriptionFeedCacheKey(account.id, sourceUrl, sameOrigin);
+        const cached = readSubscriptionFeedCache(cacheKey);
+        const headers: Record<string, string> = {};
+        if (sameOrigin) headers.Authorization = basicAuth(account.username, account.appPassword);
+        if (cached?.etag) headers['If-None-Match'] = cached.etag;
+        if (cached?.lastModified) headers['If-Modified-Since'] = cached.lastModified;
         const r = await trustedFetch(sourceUrl, {
             timeoutMs: 20000,
-            headers: sameOrigin ? { Authorization: basicAuth(account.username, account.appPassword) } : undefined,
+            headers: Object.keys(headers).length > 0 ? headers : undefined,
         });
-        if (!r.ok) throw new Error(`fetchSubscribed HTTP ${r.status}`);
-        const icsText = await r.text();
+        let icsText: string;
+        let freshResponse = false;
+        let validators: { etag?: string; lastModified?: string } | undefined;
+        if (r.status === 304 && cached) {
+            icsText = cached.body;
+            if (hasNoStore(r.headers.get('cache-control'))) deleteSubscriptionFeedCache(cacheKey);
+        } else {
+            freshResponse = true;
+            if (!r.ok) throw new Error(`fetchSubscribed HTTP ${r.status}`);
+            icsText = await r.text();
+            const etag = r.headers.get('etag') ?? undefined;
+            const lastModified = r.headers.get('last-modified') ?? undefined;
+            if (!hasNoStore(r.headers.get('cache-control')) && (etag || lastModified)) {
+                validators = { etag, lastModified };
+            }
+        }
         if (!icsText.replace(/^\uFEFF/, '').trimStart().toUpperCase().startsWith('BEGIN:VCALENDAR')) {
+            if (freshResponse) deleteSubscriptionFeedCache(cacheKey);
             throw new Error(`fetchSubscribed ${calendar.slug}: source is not an ICS feed`);
+        }
+        if (freshResponse) {
+            if (validators) writeSubscriptionFeedCache(cacheKey, icsText, validators);
+            else deleteSubscriptionFeedCache(cacheKey);
         }
         const parsed = await parseIcsObjectsAsync(
             [{ ics: icsText, href: calendar.sourceUrl }],
