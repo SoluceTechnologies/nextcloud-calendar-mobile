@@ -118,11 +118,14 @@ function buildResponse(result: Extract<NativeResult, { type: 'response' }>): Tru
     };
 }
 
+let requestCounter = 0;
+
 async function doRequest(
     url: string,
     init: Init,
 ): Promise<NativeResult> {
     const timeoutMs = init.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    const requestId = `r${Date.now().toString(36)}-${++requestCounter}`;
     let watchdog: ReturnType<typeof setTimeout> | undefined;
     try {
         return await Promise.race([
@@ -135,12 +138,15 @@ async function doRequest(
                     : undefined,
                 timeoutMs,
                 maxBodyBytes: init.maxBodyBytes,
+                requestId,
             }),
             new Promise<never>((_, reject) => {
-                watchdog = setTimeout(
-                    () => reject(new Error('native request timeout (watchdog)')),
-                    timeoutMs + NATIVE_WATCHDOG_GRACE_MS,
-                );
+                watchdog = setTimeout(() => {
+                    try {
+                        TlsTrust.cancel(requestId);
+                    } catch {}
+                    reject(new Error('native request timeout (watchdog)'));
+                }, timeoutMs + NATIVE_WATCHDOG_GRACE_MS);
             }),
         ]);
     } finally {

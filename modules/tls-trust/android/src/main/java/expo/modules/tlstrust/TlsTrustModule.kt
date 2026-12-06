@@ -99,6 +99,8 @@ class TlsTrustModule : Module() {
       .build()
   }
 
+  private val inflightCalls = java.util.concurrent.ConcurrentHashMap<String, okhttp3.Call>()
+
   override fun definition() = ModuleDefinition {
     Name("TlsTrust")
 
@@ -106,6 +108,10 @@ class TlsTrustModule : Module() {
       pins.clear()
       map.forEach { (host, list) -> pins[host] = list.map { it.uppercase() }.toSet() }
       clientsByHostKey.clear()
+    }
+
+    Function("cancel") { requestId: String ->
+      inflightCalls.remove(requestId)?.cancel()
     }
 
     AsyncFunction("request") { params: Map<String, Any?>, promise: Promise ->
@@ -123,10 +129,13 @@ class TlsTrustModule : Module() {
         val builder = Request.Builder().url(httpUrl).method(method, body)
         headers.forEach { (k, v) -> builder.addHeader(k, v) }
 
+        val requestId = params["requestId"] as? String
         val call = clientFor(hostKey(httpUrl)).newCall(builder.build())
         call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
+        if (requestId != null) inflightCalls[requestId] = call
         call.enqueue(object : Callback {
           override fun onFailure(call: Call, e: IOException) {
+            if (requestId != null) inflightCalls.remove(requestId)
             rejectRequest(e, urlStr, promise)
           }
 
@@ -135,6 +144,8 @@ class TlsTrustModule : Module() {
               response.use { promise.resolve(responseResult(it, maxBodyBytes)) }
             } catch (e: Exception) {
               rejectRequest(e, urlStr, promise)
+            } finally {
+              if (requestId != null) inflightCalls.remove(requestId)
             }
           }
         })
