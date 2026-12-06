@@ -215,4 +215,6 @@ export const homeWidget: WidgetSurface<AgendaTimelineEntry[]> = {
   },
 };
 
+export function invalidateWidgetMonthWindow(): void {}
+
 export { openAppLink };

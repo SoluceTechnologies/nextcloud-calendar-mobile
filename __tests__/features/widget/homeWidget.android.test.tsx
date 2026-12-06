@@ -16,6 +16,8 @@ jest.mock('@/features/widget/storage/widgetStore', () => ({
   writeAgendaTimeline: jest.fn(),
   readMonthWidgetSnapshot: jest.fn(() => null),
   writeMonthWidgetSnapshot: jest.fn(),
+  readMonthSelection: jest.fn(() => null),
+  writeMonthSelection: jest.fn(),
 }));
 
 const mockBuildFreshTimeline = jest.fn();
@@ -259,4 +261,103 @@ describe('scrollable agenda widgets', () => {
       expect(eventRows[0].props.clickActionData).toEqual({ uri: event.deepLink });
     },
   );
+});
+
+describe('homeWidget.update month window rebuilds (android)', () => {
+  beforeEach(() => {
+    jest.resetModules();
+    mockBuildMonthWidgetSnapshot.mockReset();
+    mockBuildMonthWidgetSnapshot.mockImplementation((now: Date, offset: number) =>
+      Promise.resolve({ monthOffset: offset, weeks: [] }),
+    );
+    const store = require('@/features/widget/storage/widgetStore');
+    for (const key of Object.keys(store)) {
+      if (typeof store[key].mockReset === 'function') store[key].mockReset();
+    }
+    store.readAgendaSnapshot.mockReturnValue(null);
+    store.readMonthSelection.mockReturnValue(null);
+    let storedMonthSnapshot: unknown = null;
+    store.writeMonthWidgetSnapshot.mockImplementation((snap: unknown) => {
+      storedMonthSnapshot = snap;
+    });
+    store.readMonthWidgetSnapshot.mockImplementation(() => storedMonthSnapshot);
+  });
+
+  function monthBuildCount() {
+    return mockBuildMonthWidgetSnapshot.mock.calls.length;
+  }
+
+  it('builds the month window only once across repeated updates without invalidation', async () => {
+    const { homeWidget, invalidateWidgetMonthWindow } = require('@/features/widget/surfaces/homeWidget/homeWidget.android');
+    invalidateWidgetMonthWindow();
+
+    await homeWidget.update(makeTimeline('26'));
+    const firstBuilds = monthBuildCount();
+    expect(firstBuilds).toBe(7);
+
+    await homeWidget.update(makeTimeline('26'));
+    expect(monthBuildCount()).toBe(firstBuilds);
+  });
+
+  it('rebuilds the month window after invalidateWidgetMonthWindow', async () => {
+    const { homeWidget, invalidateWidgetMonthWindow } = require('@/features/widget/surfaces/homeWidget/homeWidget.android');
+    invalidateWidgetMonthWindow();
+
+    await homeWidget.update(makeTimeline('26'));
+    const firstBuilds = monthBuildCount();
+
+    invalidateWidgetMonthWindow();
+    await homeWidget.update(makeTimeline('26'));
+    expect(monthBuildCount()).toBe(firstBuilds + 7);
+  });
+});
+
+describe('homeWidget.update redundant redraw skipping (android)', () => {
+  beforeEach(() => {
+    jest.resetModules();
+    mockBuildMonthWidgetSnapshot.mockReset();
+    mockBuildMonthWidgetSnapshot.mockImplementation((now: Date, offset: number) =>
+      Promise.resolve({ monthOffset: offset, weeks: [] }),
+    );
+    const store = require('@/features/widget/storage/widgetStore');
+    for (const key of Object.keys(store)) {
+      if (typeof store[key].mockReset === 'function') store[key].mockReset();
+    }
+    store.readAgendaSnapshot.mockReturnValue(null);
+    store.readMonthSelection.mockReturnValue(null);
+    let storedMonthSnapshot: unknown = null;
+    store.writeMonthWidgetSnapshot.mockImplementation((snap: unknown) => {
+      storedMonthSnapshot = snap;
+    });
+    store.readMonthWidgetSnapshot.mockImplementation(() => storedMonthSnapshot);
+    const lib = require('react-native-android-widget');
+    lib.requestWidgetUpdate.mockClear();
+  });
+
+  function pushedUpdateCount() {
+    return require('react-native-android-widget').requestWidgetUpdate.mock.calls.length;
+  }
+
+  it('does not push widget renders again when the visible content is unchanged', async () => {
+    const { homeWidget, invalidateWidgetMonthWindow } = require('@/features/widget/surfaces/homeWidget/homeWidget.android');
+    invalidateWidgetMonthWindow();
+
+    await homeWidget.update(makeTimeline('26'));
+    const firstPushes = pushedUpdateCount();
+    expect(firstPushes).toBeGreaterThan(0);
+
+    await homeWidget.update(makeTimeline('26'));
+    expect(pushedUpdateCount()).toBe(firstPushes);
+  });
+
+  it('pushes widget renders again when the visible content changes', async () => {
+    const { homeWidget, invalidateWidgetMonthWindow } = require('@/features/widget/surfaces/homeWidget/homeWidget.android');
+    invalidateWidgetMonthWindow();
+
+    await homeWidget.update(makeTimeline('26'));
+    const firstPushes = pushedUpdateCount();
+
+    await homeWidget.update(makeTimeline('27'));
+    expect(pushedUpdateCount()).toBeGreaterThan(firstPushes);
+  });
 });

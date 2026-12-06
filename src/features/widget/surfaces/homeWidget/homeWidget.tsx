@@ -6,3 +6,6 @@ export const homeWidget: WidgetSurface<AgendaTimelineEntry[]> = {
   update: async () => {},
   clear: async () => {},
 };
+
+export function invalidateWidgetMonthWindow(): void {}
+

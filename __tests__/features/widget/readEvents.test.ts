@@ -1,4 +1,4 @@
-import { observeAgendaEventsQuery, observeTodayEventsQuery } from '@/features/widget/core/readEvents';
+import { observeAccountEventsQuery, observeAgendaEventsQuery, observeTodayEventsQuery } from '@/features/widget/core/readEvents';
 
 const mockQuery = jest.fn(() => ({
   fetch: jest.fn(async (): Promise<unknown[]> => []),
@@ -36,6 +36,14 @@ describe('eventsInRangeQuery', () => {
     const now = new Date(2026, 9, 1, 15, 30);
     observeAgendaEventsQuery('a1', 7, now);
     expect(endClause()?.comparison?.operator).toBe('gte');
+  });
+
+  it('observes every account event without date bounds so distant month writes invalidate widgets', () => {
+    observeAccountEventsQuery('a1');
+    const conditions = mockQuery.mock.calls.at(-1) as WhereClause[];
+    expect(conditions.some((clause) => clause.left === 'account_id')).toBe(true);
+    expect(conditions.some((clause) => clause.left === 'start')).toBe(false);
+    expect(conditions.some((clause) => clause.left === 'end')).toBe(false);
   });
 });
 

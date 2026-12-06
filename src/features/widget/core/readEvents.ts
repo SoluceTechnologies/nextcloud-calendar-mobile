@@ -88,6 +88,12 @@ export function observeAgendaEventsQuery(accountId: string, days: number, now: D
   return eventsInRangeQuery(accountId, startOfDay(now), endOfDayAfter(now, days));
 }
 
+export function observeAccountEventsQuery(accountId: string) {
+  return database
+    .get<Event>('events')
+    .query(Q.where('account_id', accountId));
+}
+
 export function observeMonthWidgetEventsQuery(accountId: string, now: Date = new Date()) {
   const pad = 45 * 86_400_000;
   return eventsInRangeQuery(accountId, startOfDay(now) - pad, endOfDayAfter(now, 45));

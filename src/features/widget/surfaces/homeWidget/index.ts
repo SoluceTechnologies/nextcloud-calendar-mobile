@@ -1,1 +1,1 @@
-export { homeWidget } from './homeWidget';
+export { homeWidget, invalidateWidgetMonthWindow } from './homeWidget';
