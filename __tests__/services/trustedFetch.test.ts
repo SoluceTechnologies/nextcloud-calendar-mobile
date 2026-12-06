@@ -219,6 +219,35 @@ describe('native request watchdog', () => {
     await assertion;
   });
 
+  it('cancels the native call when the watchdog fires', async () => {
+    (TlsTrust.cancel as jest.Mock).mockClear();
+    req.mockClear();
+    req.mockReturnValueOnce(new Promise(() => {}));
+    const p = trustedFetch('https://h/x', { timeoutMs: 20 });
+    const assertion = expect(p).rejects.toThrow('Network request failed');
+    await jest.advanceTimersByTimeAsync(20 + 5000);
+    await assertion;
+
+    expect(TlsTrust.cancel).toHaveBeenCalledTimes(1);
+    const usedId = req.mock.calls[0][0].requestId;
+    expect(usedId).toBeTruthy();
+    expect(TlsTrust.cancel).toHaveBeenCalledWith(usedId);
+  });
+
+  it('does not cancel when the native response arrives in time', async () => {
+    (TlsTrust.cancel as jest.Mock).mockClear();
+    req.mockResolvedValueOnce({
+      type: 'response',
+      status: 200,
+      headers: {},
+      bodyBase64: Buffer.from('ok', 'utf8').toString('base64'),
+    });
+    await trustedFetch('https://h/x', { timeoutMs: 20 });
+    await jest.advanceTimersByTimeAsync(20 + 5000);
+
+    expect(TlsTrust.cancel).not.toHaveBeenCalled();
+  });
+
   it('still honours a native response that arrives within the grace window', async () => {
     req.mockImplementationOnce(
       () =>

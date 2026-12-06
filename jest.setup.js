@@ -26,6 +26,7 @@ jest.mock('@/services/shared/nativeTlsTrust', () => {
     TlsTrust: {
       setPins: jest.fn((map) => { pins = map; }),
       __getPins: () => pins,
+      cancel: jest.fn(),
       request: jest.fn(async ({ url, method, headers, bodyBase64 }) => {
         const body = bodyBase64
           ? Buffer.from(bodyBase64, 'base64').toString('utf8')

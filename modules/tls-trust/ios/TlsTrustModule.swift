@@ -13,6 +13,9 @@ public class TlsTrustModule: Module {
   private var pins: [String: Set<String>] = [:]
   private let pinsQueue = DispatchQueue(label: "tls-trust.pins")
 
+  private var inflightTasks: [String: URLSessionDataTask] = [:]
+  private let inflightQueue = DispatchQueue(label: "expo.modules.tlstrust.inflight")
+
   public func definition() -> ModuleDefinition {
     Name("TlsTrust")
 
@@ -20,6 +23,11 @@ public class TlsTrustModule: Module {
       self.pinsQueue.sync {
         self.pins = map.mapValues { Set($0.map { $0.uppercased() }) }
       }
+    }
+
+    Function("cancel") { (requestId: String) in
+      let task = self.inflightQueue.sync { self.inflightTasks.removeValue(forKey: requestId) }
+      task?.cancel()
     }
 
     AsyncFunction("request") { (params: [String: Any], promise: Promise) in
@@ -41,14 +49,23 @@ public class TlsTrustModule: Module {
 
       let hostKey = self.hostKey(url)
       let pinned = self.pinsQueue.sync { self.pins[hostKey] ?? [] }
+      let requestId = params["requestId"] as? String
       let delegate = TrustDelegate(
         pinned: pinned,
         hostKey: hostKey,
         maxBodyBytes: maxBodyBytes,
-        promise: promise
+        promise: promise,
+        onSettle: requestId == nil ? nil : { [weak self] in
+          guard let self, let requestId else { return }
+          _ = self.inflightQueue.sync { self.inflightTasks.removeValue(forKey: requestId) }
+        }
       )
       let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
-      session.dataTask(with: req).resume()
+      let task = session.dataTask(with: req)
+      if let requestId {
+        self.inflightQueue.sync { self.inflightTasks[requestId] = task }
+      }
+      task.resume()
     }
   }
 
@@ -64,15 +81,17 @@ final class TrustDelegate: NSObject, URLSessionDataDelegate {
   private let hostKey: String
   private let maxBodyBytes: Int
   private let promise: Promise
+  private let onSettle: (() -> Void)?
   private var buffer = Data()
   private var tooLarge = false
   private var untrusted: UntrustedInfo?
 
-  init(pinned: Set<String>, hostKey: String, maxBodyBytes: Int, promise: Promise) {
+  init(pinned: Set<String>, hostKey: String, maxBodyBytes: Int, promise: Promise, onSettle: (() -> Void)? = nil) {
     self.pinned = pinned
     self.hostKey = hostKey
     self.maxBodyBytes = maxBodyBytes
     self.promise = promise
+    self.onSettle = onSettle
   }
 
   func urlSession(
@@ -93,7 +112,10 @@ final class TrustDelegate: NSObject, URLSessionDataDelegate {
     task: URLSessionTask,
     didCompleteWithError error: Error?
   ) {
-    defer { session.finishTasksAndInvalidate() }
+    defer {
+      onSettle?()
+      session.finishTasksAndInvalidate()
+    }
 
     if let untrusted = untrusted {
       promise.resolve([
