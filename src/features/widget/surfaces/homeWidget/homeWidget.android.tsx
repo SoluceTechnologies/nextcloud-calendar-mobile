@@ -23,6 +23,8 @@ import {
 import { buildFreshTimeline } from '../../core/buildTimeline';
 import { buildMonthWidgetSnapshot } from '../../core/monthSnapshot';
 import { useSettingsStore } from '@/stores/settingsStore';
+import { useCalendarStore } from '@/stores/calendarStore';
+import { dayKey } from '@/features/calendar/utils/grid';
 import i18n from '@/utils/i18n';
 
 type Palette = ReturnType<typeof widgetPalette>;
@@ -677,55 +679,102 @@ export const widgetTaskHandler = async (props: WidgetTaskHandlerProps) => {
   }
 };
 
+let monthWindowInvalidations = 0;
+let lastMonthWindowKey: string | null = null;
+let lastPushFingerprint: string | null = null;
+
+function visibleContentFingerprint(
+  snapshot: AgendaSnapshot | null,
+  monthSnapshot: MonthWidgetSnapshot | null,
+): string {
+  const agenda = snapshot ? { ...snapshot, generatedAtIso: '' } : null;
+  return JSON.stringify([agenda, monthSnapshot]);
+}
+
+export function invalidateWidgetMonthWindow(): void {
+  monthWindowInvalidations += 1;
+}
+
+function monthWindowKey(offset: number, now: Date): string {
+  const { language, weekStartsOn } = useSettingsStore.getState();
+  const { hiddenCalendarIds, widgetDisabledCalendarIds, showCompletedTasks } = useCalendarStore.getState();
+  return [
+    offset,
+    dayKey(now),
+    monthWindowInvalidations,
+    language,
+    weekStartsOn,
+    showCompletedTasks ? '1' : '0',
+    hiddenCalendarIds.join(','),
+    widgetDisabledCalendarIds.join(','),
+  ].join('|');
+}
+
 export const homeWidget: WidgetSurface<AgendaTimelineEntry[]> = {
   id: 'homeWidget',
   isSupported: () => true,
   update: async (entries) => {
     const currentOffset = readMonthSelection() ?? readMonthWidgetSnapshot()?.monthOffset ?? 0;
     const now = new Date();
-    const monthWindow = await Promise.all(
-      Array.from(
-        { length: MONTH_NATIVE_CACHE_RADIUS * 2 + 1 },
-        (_, index) => buildMonthWidgetSnapshot(
-          now,
-          currentOffset + index - MONTH_NATIVE_CACHE_RADIUS,
+    const windowKey = monthWindowKey(currentOffset, now);
+    const cachedSnapshot = readMonthWidgetSnapshot();
+    const reuseWindow = windowKey === lastMonthWindowKey && cachedSnapshot != null;
+    const monthWindow: (MonthWidgetSnapshot | null)[] = reuseWindow
+      ? []
+      : await Promise.all(
+        Array.from(
+          { length: MONTH_NATIVE_CACHE_RADIUS * 2 + 1 },
+          (_, index) => buildMonthWidgetSnapshot(
+            now,
+            currentOffset + index - MONTH_NATIVE_CACHE_RADIUS,
+          ),
         ),
-      ),
-    );
-    const monthSnapshot = monthWindow[MONTH_NATIVE_CACHE_RADIUS];
-    for (const snapshotToCache of monthWindow) {
-      cacheMonthWidgetSnapshot(snapshotToCache);
+      );
+    const monthSnapshot = reuseWindow
+      ? cachedSnapshot
+      : monthWindow[MONTH_NATIVE_CACHE_RADIUS];
+    if (!reuseWindow) {
+      for (const snapshotToCache of monthWindow) {
+        cacheMonthWidgetSnapshot(snapshotToCache);
+      }
+      writeMonthWidgetSnapshot(monthSnapshot);
+      lastMonthWindowKey = windowKey;
     }
-    writeMonthWidgetSnapshot(monthSnapshot);
 
     let snapshot = readAgendaSnapshot();
     if (entries.length > 0) {
       writeAgendaTimeline(entries);
       snapshot = entries[0].snapshot;
     }
-    for (const adjacentSnapshot of monthWindow) {
-      if (adjacentSnapshot && adjacentSnapshot.monthOffset !== currentOffset) {
-        await requestWidgetUpdate({
-          widgetName: 'CalendarMonthWidget',
-          renderWidget: () => getWidgetRepresentation(
-            'CalendarMonthWidget',
-            snapshot,
-            adjacentSnapshot,
-            true,
-          ),
-        });
+    const fingerprint = visibleContentFingerprint(snapshot, monthSnapshot);
+    if (fingerprint !== lastPushFingerprint) {
+      for (const adjacentSnapshot of monthWindow) {
+        if (adjacentSnapshot && adjacentSnapshot.monthOffset !== currentOffset) {
+          await requestWidgetUpdate({
+            widgetName: 'CalendarMonthWidget',
+            renderWidget: () => getWidgetRepresentation(
+              'CalendarMonthWidget',
+              snapshot,
+              adjacentSnapshot,
+              true,
+            ),
+          });
+        }
       }
+      await Promise.all(
+        WIDGET_NAMES.map((widgetName) =>
+          requestWidgetUpdate({
+            widgetName,
+            renderWidget: () => getWidgetRepresentation(widgetName, snapshot, monthSnapshot),
+          }),
+        ),
+      );
+      lastPushFingerprint = fingerprint;
     }
-    await Promise.all(
-      WIDGET_NAMES.map((widgetName) =>
-        requestWidgetUpdate({
-          widgetName,
-          renderWidget: () => getWidgetRepresentation(widgetName, snapshot, monthSnapshot),
-        }),
-      ),
-    );
   },
   clear: async () => {
+    lastMonthWindowKey = null;
+    lastPushFingerprint = null;
     writeAgendaTimeline([]);
     writeMonthWidgetSnapshot(null);
     await Promise.all(
