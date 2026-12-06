@@ -260,3 +260,109 @@ describe('scrollable agenda widgets', () => {
     },
   );
 });
+
+describe('completed tasks in agenda widgets', () => {
+  const completedTask = {
+    uid: 'task-done',
+    title: 'Buy milk',
+    startIso: '2026-08-26T09:00:00.000Z',
+    endIso: '2026-08-26T09:15:00.000Z',
+    allDay: false,
+    color: '#0082C9',
+    timeLabel: '09:00',
+    deepLink: 'nextcloud-calendar://event/task-done',
+    isTask: true,
+    taskCompleted: true,
+  };
+  const pendingTask = {
+    ...completedTask,
+    uid: 'task-open',
+    title: 'Buy bread',
+    deepLink: 'nextcloud-calendar://event/task-open',
+    taskCompleted: false,
+  };
+  const plainEvent = {
+    uid: 'standup',
+    title: 'Standup',
+    startIso: '2026-08-26T10:00:00.000Z',
+    endIso: '2026-08-26T10:15:00.000Z',
+    allDay: false,
+    color: '#0082C9',
+    timeLabel: '10:00',
+    deepLink: 'nextcloud-calendar://event/standup',
+  };
+
+  function snapshotWith(items: AgendaSnapshot['events']): AgendaSnapshot {
+    return {
+      ...makeSnapshot('26'),
+      events: items,
+      sections: [{ dayKey: '2026-08-26', dayLabel: 'WED', dayNumber: '26', weekdayLong: 'Wednesday', isToday: true, items }],
+    };
+  }
+
+  interface RenderedNode {
+    type: unknown;
+    props: { style?: Record<string, unknown> } & Record<string, unknown>;
+    children: RenderedNode[];
+  }
+
+  async function renderLargeWidget(snapshot: AgendaSnapshot) {
+    const store = require('@/features/widget/storage/widgetStore');
+    store.readAgendaSnapshot.mockReturnValue(snapshot);
+    const { widgetTaskHandler } = require('@/features/widget/surfaces/homeWidget/homeWidget.android');
+    const clickProps = handlerProps('WIDGET_CLICK');
+    const props = { ...clickProps, widgetInfo: { ...clickProps.widgetInfo, widgetName: 'CalendarLargeWidget' } };
+    await widgetTaskHandler(props);
+    const { UNSAFE_root } = render(props.renderWidget.mock.calls[0][0].light);
+    return UNSAFE_root;
+  }
+
+  function textWidgets(root: RenderedNode, text: string): RenderedNode[] {
+    const found: RenderedNode[] = [];
+    const visit = (node: RenderedNode) => {
+      if (!node || typeof node !== 'object') return;
+      if ((node.type as unknown) === 'TextWidget' && node.props.text === text) found.push(node);
+      for (const child of node.children ?? []) {
+        if (child && typeof child === 'object') visit(child);
+      }
+    };
+    visit(root);
+    return found;
+  }
+
+  it('strikes through and dims the title of a completed task', async () => {
+    const root = await renderLargeWidget(snapshotWith([completedTask]));
+    const titles = textWidgets(root as unknown as RenderedNode, 'Buy milk');
+
+    expect(titles.length).toBeGreaterThan(0);
+    expect(titles[0].props.style).toMatchObject({ strikeThrough: true });
+    expect(String(titles[0].props.style?.color)).toMatch(/rgba\(255, 255, 255, 0\.55\)/);
+  });
+
+  it('dims the event block background of a completed task', async () => {
+    const root = await renderLargeWidget(snapshotWith([completedTask]));
+    const backgrounds: string[] = [];
+    const visit = (node: RenderedNode) => {
+      if (!node || typeof node !== 'object') return;
+      const background = node.props.style?.backgroundColor;
+      if (typeof background === 'string') backgrounds.push(background);
+      for (const child of node.children ?? []) {
+        if (child && typeof child === 'object') visit(child);
+      }
+    };
+    visit(root as unknown as RenderedNode);
+
+    expect(backgrounds).toContain('rgba(0, 130, 201, 0.55)');
+  });
+
+  it('leaves pending tasks and regular events untouched', async () => {
+    const root = await renderLargeWidget(snapshotWith([pendingTask, plainEvent]));
+
+    for (const title of ['Buy bread', 'Standup']) {
+      const titles = textWidgets(root as unknown as RenderedNode, title);
+      expect(titles.length).toBeGreaterThan(0);
+      expect(titles[0].props.style?.strikeThrough).toBeFalsy();
+      expect(String(titles[0].props.style?.color)).not.toContain('0.55');
+    }
+  });
+});

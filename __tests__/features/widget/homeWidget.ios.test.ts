@@ -11,7 +11,9 @@ jest.mock('@expo/ui/swift-ui/modifiers', () => ({
   foregroundStyle: jest.fn(),
   frame: jest.fn(),
   lineLimit: jest.fn(),
+  opacity: jest.fn(),
   padding: jest.fn(),
+  strikethrough: jest.fn(),
 }));
 jest.mock('@/features/widget/storage/widgetStore', () => ({ writeAgendaTimeline: jest.fn() }));
 
@@ -144,11 +146,13 @@ describe('homeWidget (ios) large widget budget', () => {
       '_jsx', '_jsxs',
       'Link', 'HStack', 'RoundedRectangle', 'VStack', 'Text',
       'containerBackground', 'font', 'foregroundStyle', 'frame', 'lineLimit', 'padding',
+      'opacity', 'strikethrough',
       `return (${mockWidgetSource});`,
     )(
       jsx, jsxs,
       'Link', 'HStack', 'RoundedRectangle', 'VStack', 'Text',
       jest.fn(), jest.fn(), jest.fn(), jest.fn(), jest.fn(), jest.fn(),
+      jest.fn(), jest.fn(),
     ) as (props: { snapshot: AgendaSnapshot | null }, env: { widgetFamily: string }) => ReactNode;
     return countRenderedRows(render({ snapshot }, { widgetFamily: 'systemLarge' }));
   }
@@ -186,5 +190,63 @@ describe('homeWidget (ios) large widget budget', () => {
     const { events, headers } = renderLarge(snapshot);
 
     expect(events + headers).toBeLessThanOrEqual(8);
+  });
+});
+describe('homeWidget (ios) completed tasks', () => {
+  beforeEach(() => {
+    jest.resetModules();
+    mockWidgetSource = null;
+  });
+
+  function evaluate(node: ReactNode): void {
+    for (const el of Array.isArray(node) ? node : [node]) {
+      if (!el || typeof el !== 'object' || !('props' in el)) continue;
+      const { type, props } = el as {
+        type?: unknown; props: Record<string, unknown> & { children?: ReactNode };
+      };
+      if (typeof type === 'function') {
+        evaluate((type as (p: unknown) => ReactNode)(props));
+        continue;
+      }
+      evaluate(props.children);
+    }
+  }
+
+  function renderMedium(snapshot: AgendaSnapshot) {
+    require('@/features/widget/surfaces/homeWidget/homeWidget.ios');
+    const strikethroughMock = jest.fn((params: unknown) => params);
+    const opacityMock = jest.fn((value: unknown) => value);
+    const render = new Function(
+      '_jsx', '_jsxs',
+      'Link', 'HStack', 'RoundedRectangle', 'VStack', 'Text',
+      'containerBackground', 'font', 'foregroundStyle', 'frame', 'lineLimit', 'padding',
+      'opacity', 'strikethrough',
+      `return (${mockWidgetSource});`,
+    )(
+      jsx, jsxs,
+      'Link', 'HStack', 'RoundedRectangle', 'VStack', 'Text',
+      jest.fn(), jest.fn(), jest.fn(), jest.fn(), jest.fn(), jest.fn(),
+      opacityMock, strikethroughMock,
+    ) as (props: { snapshot: AgendaSnapshot | null }, env: { widgetFamily: string }) => ReactNode;
+    evaluate(render({ snapshot }, { widgetFamily: 'systemMedium' }));
+    return { strikethroughMock, opacityMock };
+  }
+
+  it('strikes through and dims a completed task', () => {
+    const snapshot = makeSnapshot();
+    snapshot.events = [{ ...makeItem('task-done'), isTask: true, taskCompleted: true }];
+
+    const { strikethroughMock, opacityMock } = renderMedium(snapshot);
+    expect(strikethroughMock).toHaveBeenCalledWith(expect.objectContaining({ isActive: true }));
+    expect(opacityMock).toHaveBeenCalledWith(0.55);
+  });
+
+  it('does not strike or dim regular events', () => {
+    const snapshot = makeSnapshot();
+    snapshot.events = [makeItem('plain')];
+
+    const { strikethroughMock, opacityMock } = renderMedium(snapshot);
+    expect(strikethroughMock).not.toHaveBeenCalled();
+    expect(opacityMock).not.toHaveBeenCalled();
   });
 });
