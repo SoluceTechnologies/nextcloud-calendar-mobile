@@ -43,6 +43,7 @@ jest.mock('@/features/widget/storage/widgetStore', () => ({
 }));
 
 import { syncWidget } from '@/features/widget/sync/syncWidget';
+import i18n from '@/utils/i18n';
 
 function ev(uid: string, calendarId: string): CalendarEvent {
   return {
@@ -133,5 +134,51 @@ describe('syncWidget calendar filtering', () => {
     const uids = snapshotEvents();
     expect(uids).toContain('a');
     expect(uids).not.toContain('b');
+  });
+});
+
+
+describe('syncWidget language application', () => {
+  beforeEach(() => {
+    jest.spyOn(Appearance, 'getColorScheme').mockReturnValue('light');
+    jest.spyOn(Date, 'now').mockReturnValue(new Date('2026-08-01T09:00:00Z').getTime());
+    useAccountStore.setState({
+      activeAccountId: 'acc-1',
+      capabilities: { talkEnabled: false, calendarApp: 'available' },
+    });
+    useCalendarStore.setState({
+      hiddenCalendarIds: [],
+      notifDisabledCalendarIds: [],
+      widgetDisabledCalendarIds: [],
+    });
+    useSettingsStore.setState({ language: 'en', timeFormat: 'auto' });
+    mockHomeUpdate.mockClear();
+    mockRows = [];
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('does not reapply the language when it already matches the setting', async () => {
+    const original = i18n.language;
+    i18n.language = 'en';
+    const changeSpy = jest.spyOn(i18n, 'changeLanguage');
+
+    await syncWidget(new Date('2026-08-01T09:00:00Z'));
+
+    expect(changeSpy).not.toHaveBeenCalled();
+    i18n.language = original;
+  });
+
+  it('reapplies the language when it drifted from the setting', async () => {
+    const original = i18n.language;
+    i18n.language = 'fr';
+    const changeSpy = jest.spyOn(i18n, 'changeLanguage').mockImplementation(() => Promise.resolve((() => '') as never));
+
+    await syncWidget(new Date('2026-08-01T09:00:00Z'));
+
+    expect(changeSpy).toHaveBeenCalledWith('en');
+    i18n.language = original;
   });
 });
