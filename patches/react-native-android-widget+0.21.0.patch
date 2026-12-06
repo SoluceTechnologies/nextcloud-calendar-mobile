@@ -422,3 +422,87 @@ index 92b8853..8fe844e 100644
 -        android:focusable="true" />
 +        android:layout_gravity="top|left" />
  </FrameLayout>
+diff --git a/node_modules/react-native-android-widget/android/src/main/java/com/reactnativeandroidwidget/builder/widget/TextWidget.java b/node_modules/react-native-android-widget/android/src/main/java/com/reactnativeandroidwidget/builder/widget/TextWidget.java
+index 0d0d8e51..852746a7 100644
+--- a/node_modules/react-native-android-widget/android/src/main/java/com/reactnativeandroidwidget/builder/widget/TextWidget.java
++++ b/node_modules/react-native-android-widget/android/src/main/java/com/reactnativeandroidwidget/builder/widget/TextWidget.java
+@@ -29,6 +29,9 @@ public class TextWidget extends BaseWidget<TextView> {
+ 
+     @Override
+     public void applyProps() {
++        if (props.hasKey("strikeThrough") && props.getBoolean("strikeThrough")) {
++            view.setPaintFlags(view.getPaintFlags() | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
++        }
+         view.setText(getString("text", ""));
+         view.setTextSize(getFontSizeUnit(), getFontSize());
+         view.setTextColor(Color.parseColor(getString("color", "#000000")));
+diff --git a/node_modules/react-native-android-widget/lib/typescript/widgets/TextWidget.d.ts b/node_modules/react-native-android-widget/lib/typescript/widgets/TextWidget.d.ts
+index c72103ea..47d3660c 100644
+--- a/node_modules/react-native-android-widget/lib/typescript/widgets/TextWidget.d.ts
++++ b/node_modules/react-native-android-widget/lib/typescript/widgets/TextWidget.d.ts
+@@ -39,6 +39,7 @@ export interface TextWidgetStyle extends CommonStyleProps {
+     letterSpacing?: number;
+     lineHeight?: number;
+     lineSpacingExtra?: number;
++    strikeThrough?: boolean;
+     textShadowColor?: ColorProp;
+     textShadowRadius?: number;
+     textShadowOffset?: {
+diff --git a/node_modules/react-native-android-widget/lib/commonjs/widgets/TextWidget.js b/node_modules/react-native-android-widget/lib/commonjs/widgets/TextWidget.js
+index 73127e26..55193a20 100644
+--- a/node_modules/react-native-android-widget/lib/commonjs/widgets/TextWidget.js
++++ b/node_modules/react-native-android-widget/lib/commonjs/widgets/TextWidget.js
+@@ -44,6 +44,9 @@ TextWidget.convertProps = props => {
+     } : {}),
+     ...(props.maxLines ? {
+       maxLines: props.maxLines
++    } : {}),
++    ...(props.style != null && props.style.strikeThrough ? {
++      strikeThrough: props.style.strikeThrough
+     } : {})
+   };
+ };
+diff --git a/node_modules/react-native-android-widget/lib/module/widgets/TextWidget.js b/node_modules/react-native-android-widget/lib/module/widgets/TextWidget.js
+index 0723a311..651e3d54 100644
+--- a/node_modules/react-native-android-widget/lib/module/widgets/TextWidget.js
++++ b/node_modules/react-native-android-widget/lib/module/widgets/TextWidget.js
+@@ -38,6 +38,9 @@ TextWidget.convertProps = props => {
+     } : {}),
+     ...(props.maxLines ? {
+       maxLines: props.maxLines
++    } : {}),
++    ...(props.style != null && props.style.strikeThrough ? {
++      strikeThrough: props.style.strikeThrough
+     } : {})
+   };
+ };
+diff --git a/node_modules/react-native-android-widget/src/widgets/TextWidget.tsx b/node_modules/react-native-android-widget/src/widgets/TextWidget.tsx
+index f984cb3..8dd4960 100644
+--- a/node_modules/react-native-android-widget/src/widgets/TextWidget.tsx
++++ b/node_modules/react-native-android-widget/src/widgets/TextWidget.tsx
+@@ -29,6 +29,7 @@ interface TextWidgetInternalProps extends CommonInternalProps {
+     | '800'
+     | '900';
+   adjustsFontSizeToFit?: boolean;
++  strikeThrough?: boolean;
+   textAlign?: 'center' | 'left' | 'right';
+   letterSpacing?: number;
+   lineHeight?: number;
+@@ -67,6 +68,7 @@ export interface TextWidgetStyle extends CommonStyleProps {
+     | '800'
+     | '900';
+   adjustsFontSizeToFit?: boolean;
++  strikeThrough?: boolean;
+   textAlign?: 'center' | 'left' | 'right';
+   letterSpacing?: number;
+   lineHeight?: number;
+@@ -122,6 +124,9 @@ TextWidget.convertProps = (props: TextWidgetProps): TextWidgetInternalProps => {
+     ...(props.style?.adjustsFontSizeToFit
+       ? { adjustsFontSizeToFit: props.style.adjustsFontSizeToFit }
+       : {}),
++    ...(props.style?.strikeThrough
++      ? { strikeThrough: props.style.strikeThrough }
++      : {}),
+     ...(props.style?.color ? { color: convertColor(props.style.color) } : {}),
+     ...buildTextShadow(props.style ?? {}),
+     ...(props.truncate ? { truncate: props.truncate } : {}),

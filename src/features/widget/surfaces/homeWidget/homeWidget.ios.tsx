@@ -1,6 +1,6 @@
 import { Appearance } from 'react-native';
 import { HStack, Link, RoundedRectangle, Text, VStack } from '@expo/ui/swift-ui';
-import { containerBackground, font, foregroundStyle, frame, lineLimit, padding } from '@expo/ui/swift-ui/modifiers';
+import { containerBackground, font, foregroundStyle, frame, lineLimit, opacity, padding, strikethrough } from '@expo/ui/swift-ui/modifiers';
 import type { WidgetEnvironment } from 'expo-widgets';
 import { createWidget } from 'expo-widgets';
 
@@ -68,12 +68,13 @@ function CalendarWidget(props: { snapshot: AgendaSnapshot | null }, env: WidgetE
   }
 
   function EventRow({ event }: { event: AgendaEventItem }) {
+    const done = !!event.taskCompleted;
     return (
       <Link destination={event.deepLink}>
         <HStack alignment="center" modifiers={[frame({ maxWidth: Infinity, alignment: 'leading' })]}>
           <RoundedRectangle cornerRadius={2} modifiers={[foregroundStyle(event.color), frame({ width: 4, height: 30 })]} />
-          <VStack alignment="leading" modifiers={[frame({ maxWidth: Infinity, alignment: 'leading' }), padding({ leading: 8 })]}>
-            <Text modifiers={[font({ weight: 'medium', size: WIDGET_TYPE.body }), foregroundStyle(palette.text), lineLimit(1)]}>{event.title}</Text>
+          <VStack alignment="leading" modifiers={[frame({ maxWidth: Infinity, alignment: 'leading' }), padding({ leading: 8 }), ...(done ? [opacity(0.55)] : [])]}>
+            <Text modifiers={[font({ weight: 'medium', size: WIDGET_TYPE.body }), foregroundStyle(palette.text), lineLimit(1), ...(done ? [strikethrough({ isActive: true, pattern: 'solid' })] : [])]}>{event.title}</Text>
             <Text modifiers={[font({ size: WIDGET_TYPE.time }), foregroundStyle(palette.textSecondary), lineLimit(1)]}>{event.timeLabel}</Text>
           </VStack>
         </HStack>

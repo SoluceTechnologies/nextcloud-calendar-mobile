@@ -159,6 +159,24 @@ describe('buildAgendaSnapshot', () => {
     const empty = buildAgendaSnapshot([], { now, timeZone: TZ, locale: 'de' });
     expect(empty.relativeLabel).toBe('Keine anstehenden Termine');
   });
+
+  it('carries the task completion state into the snapshot items', () => {
+    const events = [
+      ev({ uid: 'done', isTask: true, taskCompleted: true, dtstart: new Date('2026-08-01T12:00:00Z'), dtend: new Date('2026-08-01T13:00:00Z') }),
+      ev({ uid: 'todo', isTask: true, taskCompleted: false, dtstart: new Date('2026-08-01T14:00:00Z'), dtend: new Date('2026-08-01T15:00:00Z') }),
+      ev({ uid: 'plain', dtstart: new Date('2026-08-01T16:00:00Z'), dtend: new Date('2026-08-01T17:00:00Z') }),
+    ];
+    const snap = buildAgendaSnapshot(events, { now, timeZone: TZ, locale: 'en-US', days: 0 });
+
+    const done = snap.events.find((item) => item.uid === 'done');
+    expect(done?.isTask).toBe(true);
+    expect(done?.taskCompleted).toBe(true);
+    const todo = snap.events.find((item) => item.uid === 'todo');
+    expect(todo?.isTask).toBe(true);
+    expect(todo?.taskCompleted).toBe(false);
+    const plain = snap.events.find((item) => item.uid === 'plain');
+    expect(plain?.taskCompleted).toBeFalsy();
+  });
 });
 
 describe('selectOngoingEvent localization', () => {
