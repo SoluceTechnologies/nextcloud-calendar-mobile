@@ -473,13 +473,25 @@ function* parseIcsItemGen(
       if (todo) events.push(todo);
     }
 
-    for (const vevent of vevents) {
-      if (vevent.getFirstPropertyValue('recurrence-id')) continue;
+    const masterUids = new Set(
+      vevents
+        .filter((v) => !v.getFirstPropertyValue('recurrence-id'))
+        .map((v) => v.getFirstPropertyValue('uid'))
+        .filter((uid): uid is string => typeof uid === 'string'),
+    );
 
+    for (const vevent of vevents) {
+      const recurrenceProp = propTime(vevent.getFirstProperty('recurrence-id'));
       const uid = vevent.getFirstPropertyValue('uid');
-      const exceptions = vevents.filter(
-        (v) => v.getFirstPropertyValue('recurrence-id') && v.getFirstPropertyValue('uid') === uid,
-      );
+      const orphanRecurrenceProp =
+        recurrenceProp && typeof uid === 'string' && !masterUids.has(uid) ? recurrenceProp : undefined;
+      if (recurrenceProp && !orphanRecurrenceProp) continue;
+
+      const exceptions = orphanRecurrenceProp
+        ? []
+        : vevents.filter(
+            (v) => v.getFirstPropertyValue('recurrence-id') && v.getFirstPropertyValue('uid') === uid,
+          );
       const icalEvent = new ICAL.Event(vevent, { strictExceptions: false, exceptions });
       const tzid = eventTzid(vevent);
 
@@ -613,10 +625,26 @@ function* parseIcsItemGen(
           if (pushOccurrence(ex.recurrenceId, ex, ex.startDate, ex.endDate)) emitted++;
         }
       } else {
+        const endProp = propTime(vevent.getFirstProperty('dtend'));
+        const endTzid = endProp?.tzid ??
+          (endProp?.time.zone === ICAL.Timezone.utcTimezone ? undefined : tzid);
+        const start = resolveInstant(icalEvent.startDate, tzid);
+        const end = resolveInstant(icalEvent.endDate, endTzid, true);
+        if (orphanRecurrenceProp && (rangeStart || rangeEnd)) {
+          const rangeStartMs = rangeStart?.getTime() ?? -Infinity;
+          const rangeEndMs = rangeEnd?.getTime() ?? Infinity;
+          if (!(start.getTime() < rangeEndMs && end.getTime() > rangeStartMs)) continue;
+        }
         events.push({
           ...base,
-          dtstart: resolveInstant(icalEvent.startDate, tzid),
-          dtend: resolveInstant(icalEvent.endDate, tzid, true),
+          ...(orphanRecurrenceProp
+            ? {
+                uid: `${icalEvent.uid}_occ_${orphanRecurrenceProp.time.toUnixTime()}`,
+                recurrenceId: resolveInstant(orphanRecurrenceProp.time, orphanRecurrenceProp.tzid ?? tzid),
+              }
+            : {}),
+          dtstart: start,
+          dtend: end,
         });
       }
     }
