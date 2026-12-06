@@ -6,8 +6,7 @@ import { useCalendarStore } from '@/stores/calendarStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { EVENT_OBSERVED_COLUMNS } from '@/database/observedColumns';
 
-import { observeAgendaEventsQuery, observeMonthWidgetEventsQuery } from '../core/readEvents';
-import { AGENDA_DAYS } from '../core/buildTimeline';
+import { observeAccountEventsQuery } from '../core/readEvents';
 import { liveActivity } from '../surfaces/liveActivity';
 import { registerWidgetBackgroundSync, unregisterWidgetBackgroundSync } from '../sync/backgroundSync';
 import { syncWidget } from '../sync/syncWidget';
@@ -62,14 +61,7 @@ export function useWidgetSync(): void {
     })();
     void registerWidgetBackgroundSync();
 
-    const sub = observeAgendaEventsQuery(activeAccountId, AGENDA_DAYS)
-      .observeWithColumns(EVENT_OBSERVED_COLUMNS)
-      .subscribe(() => {
-        invalidateWidgetMonthWindow();
-        void syncWidget();
-      });
-
-    const monthSub = observeMonthWidgetEventsQuery(activeAccountId)
+    const eventsSub = observeAccountEventsQuery(activeAccountId)
       .observeWithColumns(EVENT_OBSERVED_COLUMNS)
       .subscribe(() => {
         invalidateWidgetMonthWindow();
@@ -86,8 +78,7 @@ export function useWidgetSync(): void {
     const appSub = AppState.addEventListener('change', onAppState);
 
     return () => {
-      sub.unsubscribe();
-      monthSub.unsubscribe();
+      eventsSub.unsubscribe();
       clearInterval(tick);
       appSub.remove();
     };
