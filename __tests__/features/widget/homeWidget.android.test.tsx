@@ -201,6 +201,69 @@ describe('month widget navigation', () => {
   });
 });
 
+describe('month widget height', () => {
+  const monthSnapshot = {
+    monthLabel: 'October 2026',
+    monthOffset: 0,
+    scheme: 'light',
+    days: Array.from({ length: 42 }, (_, dayIndex) => {
+      const date = new Date(2026, 8, 28 + dayIndex);
+      const dateIso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+      return { dateIso, dayNumber: String(date.getDate()), dayOfWeek: date.getDay(), inMonth: date.getMonth() === 9, isToday: false, events: [] };
+    }),
+    weeks: Array.from({ length: 6 }, (_, weekIndex) => ({
+      segments: weekIndex === 2
+        ? Array.from({ length: 5 }, (_, lane) => ({
+          uid: `meeting-${lane}`, startMs: lane, title: `Meeting ${lane}`, color: '#0082C9',
+          startColumn: 2, endColumn: 2, lane, continuesLeft: false, continuesRight: false,
+        }))
+        : [],
+      overflows: [],
+    })),
+  };
+
+  async function renderMonthWidget(height: number) {
+    const store = require('@/features/widget/storage/widgetStore');
+    store.readMonthWidgetSnapshot.mockReturnValue(monthSnapshot);
+    const { widgetTaskHandler } = require('@/features/widget/surfaces/homeWidget/homeWidget.android');
+    const renderWidget = jest.fn();
+    await widgetTaskHandler({
+      widgetInfo: { widgetName: 'CalendarMonthWidget', widgetId: 1, height, width: 320, screenInfo: { screenHeightDp: 800, screenWidthDp: 400, density: 2, densityDpi: 320 } },
+      widgetAction: 'WIDGET_CLICK',
+      renderWidget,
+    });
+    const { UNSAFE_root } = render(renderWidget.mock.calls[0][0].light);
+    const texts = UNSAFE_root
+      .findAll((node) => (node.type as unknown) === 'TextWidget')
+      .map((node) => node.props.text as string);
+    return {
+      meetings: texts.filter((text) => text.startsWith('Meeting')),
+      overflow: texts.filter((text) => /^\+\d+$/.test(text)),
+    };
+  }
+
+  beforeEach(() => {
+    jest.resetModules();
+    const store = require('@/features/widget/storage/widgetStore');
+    store.readAgendaSnapshot.mockReset();
+    store.readMonthWidgetSnapshot.mockReset();
+  });
+
+  it('shows every event of a busy day when the widget is tall enough', async () => {
+    const { meetings, overflow } = await renderMonthWidget(400);
+
+    expect(meetings).toEqual(['Meeting 0', 'Meeting 1', 'Meeting 2', 'Meeting 3', 'Meeting 4']);
+    expect(overflow).toEqual([]);
+  });
+
+  it('shows as many events as fit and counts the rest on a short widget', async () => {
+    const { meetings, overflow } = await renderMonthWidget(270);
+
+    expect(meetings).toEqual(['Meeting 0', 'Meeting 1', 'Meeting 2']);
+    expect(overflow).toEqual(['+2']);
+  });
+});
+
 describe('month widget links', () => {
   it('uses path-form Expo Router links for controls and calendar days', () => {
     const {

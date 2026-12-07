@@ -195,30 +195,63 @@ export function layoutWeek(days: Date[], events: CalendarEvent[], lines: number)
   }
 
   const visibleLanes = occupiedLanes.map((lanes) => (lanes.length > lines ? lines - 1 : lines));
-  const hiddenCounts = weekKeys.map(() => 0);
-  const segments: WeekSegment[] = [];
-  for (const item of orderedItems) {
+  const spans: WeekSegment[] = orderedItems.map((item) => ({
+    event: item.event,
+    startColumn: item.startColumn,
+    endColumn: item.endColumn,
+    lane: item.lane,
+    continuesLeft: item.startsBeforeWeek,
+    continuesRight: item.endsAfterWeek,
+  }));
+  return clipSpansToLanes(spans, visibleLanes);
+}
+
+export interface LaneSpan {
+  startColumn: number;
+  endColumn: number;
+  lane: number;
+  continuesLeft: boolean;
+  continuesRight: boolean;
+}
+
+export function laneCountsByColumn(spans: LaneSpan[], columnCount: number): number[] {
+  const laneCounts = Array.from({ length: columnCount }, () => 0);
+  for (const span of spans) {
+    for (let column = span.startColumn; column <= span.endColumn; column++) {
+      laneCounts[column] = Math.max(laneCounts[column], span.lane + 1);
+    }
+  }
+  return laneCounts;
+}
+
+export function clipSpansToLanes<Span extends LaneSpan>(
+  spans: Span[],
+  visibleLanes: number[],
+  initialHiddenCounts: number[] = visibleLanes.map(() => 0),
+): { segments: Span[]; overflows: WeekOverflow[] } {
+  const hiddenCounts = [...initialHiddenCounts];
+  const segments: Span[] = [];
+  for (const span of spans) {
     let runStartColumn = -1;
     const closeRun = (runEndColumn: number) => {
       segments.push({
-        event: item.event,
+        ...span,
         startColumn: runStartColumn,
         endColumn: runEndColumn,
-        lane: item.lane,
-        continuesLeft: runStartColumn > item.startColumn || item.startsBeforeWeek,
-        continuesRight: runEndColumn < item.endColumn || item.endsAfterWeek,
+        continuesLeft: runStartColumn > span.startColumn || span.continuesLeft,
+        continuesRight: runEndColumn < span.endColumn || span.continuesRight,
       });
       runStartColumn = -1;
     };
-    for (let column = item.startColumn; column <= item.endColumn; column++) {
-      if (item.lane < visibleLanes[column]) {
+    for (let column = span.startColumn; column <= span.endColumn; column++) {
+      if (span.lane < visibleLanes[column]) {
         if (runStartColumn < 0) runStartColumn = column;
       } else {
         hiddenCounts[column]++;
         if (runStartColumn >= 0) closeRun(column - 1);
       }
     }
-    if (runStartColumn >= 0) closeRun(item.endColumn);
+    if (runStartColumn >= 0) closeRun(span.endColumn);
   }
 
   const overflows = hiddenCounts.flatMap((count, column) => (count > 0 ? [{ column, count }] : []));

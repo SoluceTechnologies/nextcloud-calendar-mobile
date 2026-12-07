@@ -2,6 +2,7 @@ import React from 'react';
 import {
   registerWidgetTaskHandler,
   requestWidgetUpdate,
+  type WidgetInfo,
   type WidgetTaskHandlerProps,
   FlexWidget,
   ListWidget,
@@ -22,6 +23,7 @@ import {
 } from '../../storage/widgetStore';
 import { buildFreshTimeline } from '../../core/buildTimeline';
 import { buildMonthWidgetSnapshot } from '../../core/monthSnapshot';
+import { fitMonthWeeks } from '../../core/monthLanes';
 import { useSettingsStore } from '@/stores/settingsStore';
 import i18n from '@/utils/i18n';
 
@@ -241,7 +243,21 @@ function CompactAndroidWidget({ snapshot, limit }: { snapshot: AgendaSnapshot | 
   );
 }
 
-const MONTH_CELL_CHIP_LIMIT = 2;
+const MONTH_HEADER_HEIGHT = 48;
+const MONTH_WEEKDAY_ROW_HEIGHT = 20;
+const MONTH_BOTTOM_PADDING = 4;
+const MONTH_GRID_LINE_HEIGHT = 1;
+const MONTH_DAY_NUMBER_ROW_HEIGHT = 24;
+const MONTH_LANE_HEIGHT = 16;
+const MONTH_WEEK_COUNT = 6;
+
+export function monthLaneBudget(widgetHeight: number): number {
+  const fixedHeight = MONTH_HEADER_HEIGHT
+    + MONTH_WEEKDAY_ROW_HEIGHT
+    + MONTH_BOTTOM_PADDING
+    + MONTH_WEEK_COUNT * (MONTH_GRID_LINE_HEIGHT + MONTH_DAY_NUMBER_ROW_HEIGHT);
+  return Math.max(0, Math.floor((widgetHeight - fixedHeight) / MONTH_LANE_HEIGHT));
+}
 
 function MonthHeaderButton({
   label,
@@ -272,8 +288,7 @@ function fallbackMonthWeeks(snapshot: MonthWidgetSnapshot): MonthWidgetWeek[] {
     const overflows: { column: number; count: number }[] = [];
     weekDays.forEach((day, column) => {
       const totalEvents = day.totalEvents ?? day.events.length;
-      const visibleCount = totalEvents > MONTH_CELL_CHIP_LIMIT + 1 ? MONTH_CELL_CHIP_LIMIT : MONTH_CELL_CHIP_LIMIT + 1;
-      day.events.slice(0, visibleCount).forEach((event: MonthWidgetEvent, lane) => {
+      day.events.forEach((event: MonthWidgetEvent, lane) => {
         segments.push({
           uid: event.uid,
           startMs: lane,
@@ -286,7 +301,7 @@ function fallbackMonthWeeks(snapshot: MonthWidgetSnapshot): MonthWidgetWeek[] {
           continuesRight: false,
         });
       });
-      const hiddenCount = totalEvents - Math.min(totalEvents, visibleCount);
+      const hiddenCount = totalEvents - Math.min(totalEvents, day.events.length);
       if (hiddenCount > 0) overflows.push({ column, count: hiddenCount });
     });
     return { segments, overflows };
@@ -412,10 +427,12 @@ function MonthDayCell({ day, hiddenCount, palette }: { day: MonthWidgetDay; hidd
 
 function MonthAndroidWidget({
   snapshot,
+  height,
   isDark,
   cacheOnly = false,
 }: {
   snapshot: MonthWidgetSnapshot | null;
+  height: number;
   isDark?: boolean;
   cacheOnly?: boolean;
 }) {
@@ -442,7 +459,12 @@ function MonthAndroidWidget({
   }
 
   const currentOffset = snapshot.monthOffset ?? 0;
-  const weeks = snapshot.weeks ?? fallbackMonthWeeks(snapshot);
+  const snapshotWeeks = snapshot.weeks ?? fallbackMonthWeeks(snapshot);
+  const weeks = Array.from(
+    { length: MONTH_WEEK_COUNT },
+    (_, week) => snapshotWeeks[week] ?? { segments: [], overflows: [] },
+  );
+  const fittedWeeks = fitMonthWeeks(weeks, monthLaneBudget(height));
   const weekdayFormatter = new Intl.DateTimeFormat(useSettingsStore.getState().language, { weekday: 'narrow' });
   const weekdayNames = snapshot.days.slice(0, 7).map((day) => {
     const date = localDate(day.dateIso);
@@ -459,10 +481,10 @@ function MonthAndroidWidget({
         backgroundColor: palette.background,
         borderRadius: widgetRadius.lg,
         paddingHorizontal: 4,
-        paddingBottom: 4,
+        paddingBottom: MONTH_BOTTOM_PADDING,
       }}
     >
-      <FlexWidget style={{ width: 'match_parent', height: 48, flexDirection: 'row', alignItems: 'center' }}>
+      <FlexWidget style={{ width: 'match_parent', height: MONTH_HEADER_HEIGHT, flexDirection: 'row', alignItems: 'center' }}>
         <FlexWidget
           style={{ flex: 1, height: 44, justifyContent: 'center', paddingLeft: 10 }}
           clickAction="MONTH_TODAY"
@@ -479,7 +501,7 @@ function MonthAndroidWidget({
         <MonthHeaderButton label="+" color={palette.primary} clickAction="OPEN_URI" clickActionData={{ uri: MONTH_WIDGET_LINKS.newEvent }} />
       </FlexWidget>
 
-      <FlexWidget style={{ width: 'match_parent', height: 20, flexDirection: 'row', alignItems: 'center' }}>
+      <FlexWidget style={{ width: 'match_parent', height: MONTH_WEEKDAY_ROW_HEIGHT, flexDirection: 'row', alignItems: 'center' }}>
         {weekdayNames.map((weekday) => (
           <FlexWidget key={weekday.key} style={{ flex: 1, width: 0, alignItems: 'center' }}>
             <TextWidget text={weekday.name} style={{ fontSize: 11, fontWeight: '600', color: palette.textTertiary }} />
@@ -487,13 +509,13 @@ function MonthAndroidWidget({
         ))}
       </FlexWidget>
 
-      {Array.from({ length: 6 }, (_, week) => {
-        const weekLayout = weeks[week] ?? { segments: [], overflows: [] };
+      {fittedWeeks.map(({ week: weekLayout, lanes: laneCount }, week) => {
         const lanes = [...new Set(weekLayout.segments.map((segment) => segment.lane))].sort((first, second) => first - second);
+        const weekHeight = MONTH_GRID_LINE_HEIGHT + MONTH_DAY_NUMBER_ROW_HEIGHT + laneCount * MONTH_LANE_HEIGHT;
         return (
-          <FlexWidget key={week} style={{ width: 'match_parent', flex: 1, height: 0, flexDirection: 'column' }}>
-            <FlexWidget style={{ width: 'match_parent', height: 1, backgroundColor: gridLine }} />
-            <FlexWidget style={{ width: 'match_parent', height: 24, flexDirection: 'row' }}>
+          <FlexWidget key={week} style={{ width: 'match_parent', flex: 1, height: weekHeight, flexDirection: 'column' }}>
+            <FlexWidget style={{ width: 'match_parent', height: MONTH_GRID_LINE_HEIGHT, backgroundColor: gridLine }} />
+            <FlexWidget style={{ width: 'match_parent', height: MONTH_DAY_NUMBER_ROW_HEIGHT, flexDirection: 'row' }}>
               {snapshot.days.slice(week * 7, week * 7 + 7).map((day, column) => (
                 <MonthDayCell
                   key={day.dateIso}
@@ -513,21 +535,24 @@ function MonthAndroidWidget({
   );
 }
 
+type RenderedWidgetInfo = Pick<WidgetInfo, 'widgetName' | 'height'>;
+
 function AndroidWidget({
-  widgetName,
+  widgetInfo,
   snapshot,
   monthSnapshot,
   isDark,
   cacheOnly,
 }: {
-  widgetName: string;
+  widgetInfo: RenderedWidgetInfo;
   snapshot: AgendaSnapshot | null;
   monthSnapshot: MonthWidgetSnapshot | null;
   isDark?: boolean;
   cacheOnly?: boolean;
 }) {
+  const { widgetName } = widgetInfo;
   if (widgetName === 'CalendarMonthWidget') {
-    return <MonthAndroidWidget snapshot={monthSnapshot} isDark={isDark} cacheOnly={cacheOnly} />;
+    return <MonthAndroidWidget snapshot={monthSnapshot} height={widgetInfo.height} isDark={isDark} cacheOnly={cacheOnly} />;
   }
   if (widgetName === 'CalendarLargeWidget') {
     return <LargeAndroidWidget snapshot={snapshot} />;
@@ -539,14 +564,14 @@ function AndroidWidget({
 }
 
 function getWidgetRepresentation(
-  widgetName: string,
+  widgetInfo: RenderedWidgetInfo,
   snapshot: AgendaSnapshot | null,
   monthSnapshot: MonthWidgetSnapshot | null,
   cacheOnly = false,
 ) {
   return {
-    light: <AndroidWidget widgetName={widgetName} snapshot={snapshot} monthSnapshot={monthSnapshot} isDark={false} cacheOnly={cacheOnly} />,
-    dark: <AndroidWidget widgetName={widgetName} snapshot={snapshot} monthSnapshot={monthSnapshot} isDark={true} cacheOnly={cacheOnly} />,
+    light: <AndroidWidget widgetInfo={widgetInfo} snapshot={snapshot} monthSnapshot={monthSnapshot} isDark={false} cacheOnly={cacheOnly} />,
+    dark: <AndroidWidget widgetInfo={widgetInfo} snapshot={snapshot} monthSnapshot={monthSnapshot} isDark={true} cacheOnly={cacheOnly} />,
   };
 }
 
@@ -579,14 +604,14 @@ export const widgetTaskHandler = async (props: WidgetTaskHandlerProps) => {
       if (cachedTarget) {
         writeMonthWidgetSnapshot(cachedTarget);
         props.renderWidget(
-          getWidgetRepresentation(props.widgetInfo.widgetName, cachedSnapshot, cachedTarget),
+          getWidgetRepresentation(props.widgetInfo, cachedSnapshot, cachedTarget),
         );
         const edgeSnapshots = await buildMonthCacheEdges(targetOffset);
         for (const edgeSnapshot of edgeSnapshots) {
           cacheMonthWidgetSnapshot(edgeSnapshot);
           props.renderWidget(
             getWidgetRepresentation(
-              props.widgetInfo.widgetName,
+              props.widgetInfo,
               cachedSnapshot,
               edgeSnapshot,
               true,
@@ -600,7 +625,7 @@ export const widgetTaskHandler = async (props: WidgetTaskHandlerProps) => {
       if (newMonthSnapshot) {
         writeMonthWidgetSnapshot(newMonthSnapshot);
         props.renderWidget(
-          getWidgetRepresentation(props.widgetInfo.widgetName, cachedSnapshot, newMonthSnapshot),
+          getWidgetRepresentation(props.widgetInfo, cachedSnapshot, newMonthSnapshot),
         );
         return;
       }
@@ -608,7 +633,7 @@ export const widgetTaskHandler = async (props: WidgetTaskHandlerProps) => {
   }
 
   props.renderWidget(
-    getWidgetRepresentation(props.widgetInfo.widgetName, cachedSnapshot, cachedMonthSnapshot),
+    getWidgetRepresentation(props.widgetInfo, cachedSnapshot, cachedMonthSnapshot),
   );
 
   if (
@@ -629,7 +654,7 @@ export const widgetTaskHandler = async (props: WidgetTaskHandlerProps) => {
         }
         props.renderWidget(
           getWidgetRepresentation(
-            props.widgetInfo.widgetName,
+            props.widgetInfo,
             timeline[0].snapshot,
             monthSnapshot ?? cachedMonthSnapshot,
           ),
@@ -637,7 +662,7 @@ export const widgetTaskHandler = async (props: WidgetTaskHandlerProps) => {
       } else if (monthSnapshot) {
         writeMonthWidgetSnapshot(monthSnapshot);
         props.renderWidget(
-          getWidgetRepresentation(props.widgetInfo.widgetName, cachedSnapshot, monthSnapshot),
+          getWidgetRepresentation(props.widgetInfo, cachedSnapshot, monthSnapshot),
         );
       }
       if (props.widgetInfo.widgetName === 'CalendarMonthWidget' && monthSnapshot) {
@@ -662,7 +687,7 @@ export const widgetTaskHandler = async (props: WidgetTaskHandlerProps) => {
             cacheMonthWidgetSnapshot(adjacentSnapshot);
             props.renderWidget(
               getWidgetRepresentation(
-                props.widgetInfo.widgetName,
+                props.widgetInfo,
                 agendaSnapshot,
                 adjacentSnapshot,
                 true,
@@ -707,8 +732,8 @@ export const homeWidget: WidgetSurface<AgendaTimelineEntry[]> = {
       if (adjacentSnapshot && adjacentSnapshot.monthOffset !== currentOffset) {
         await requestWidgetUpdate({
           widgetName: 'CalendarMonthWidget',
-          renderWidget: () => getWidgetRepresentation(
-            'CalendarMonthWidget',
+          renderWidget: (widgetInfo) => getWidgetRepresentation(
+            widgetInfo,
             snapshot,
             adjacentSnapshot,
             true,
@@ -720,7 +745,7 @@ export const homeWidget: WidgetSurface<AgendaTimelineEntry[]> = {
       WIDGET_NAMES.map((widgetName) =>
         requestWidgetUpdate({
           widgetName,
-          renderWidget: () => getWidgetRepresentation(widgetName, snapshot, monthSnapshot),
+          renderWidget: (widgetInfo) => getWidgetRepresentation(widgetInfo, snapshot, monthSnapshot),
         }),
       ),
     );
@@ -732,7 +757,7 @@ export const homeWidget: WidgetSurface<AgendaTimelineEntry[]> = {
       WIDGET_NAMES.map((widgetName) =>
         requestWidgetUpdate({
           widgetName,
-          renderWidget: () => getWidgetRepresentation(widgetName, null, null),
+          renderWidget: (widgetInfo) => getWidgetRepresentation(widgetInfo, null, null),
         }),
       ),
     );
