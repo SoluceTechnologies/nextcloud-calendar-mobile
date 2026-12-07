@@ -307,7 +307,10 @@
       "title": "Widgets",
       "calendars": "Calendars on widgets",
       "calendarsHint": "Choose which calendars appear on the home screen widgets and the live activity.",
-      "calendarHidden": "Hidden from the agenda"
+      "calendarHidden": "Hidden from the agenda",
+      "monthEvents": "Events per day in the month widget",
+      "monthEventsHint": "Auto shows as many as fit the widget's height.",
+      "monthEventsAuto": "Auto"
     },
     "alerts": {
       "timed": "Default alert",

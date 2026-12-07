@@ -307,7 +307,10 @@
       "title": "Widgets",
       "calendars": "Agenda's op widgets",
       "calendarsHint": "Kies welke agenda's verschijnen op de startscherm-widgets en de live-activiteit.",
-      "calendarHidden": "Verborgen uit de agenda"
+      "calendarHidden": "Verborgen uit de agenda",
+      "monthEvents": "Afspraken per dag in de maandwidget",
+      "monthEventsHint": "Automatisch toont er zoveel als in de hoogte van de widget passen.",
+      "monthEventsAuto": "Automatisch"
     },
     "alerts": {
       "timed": "Standaardmelding",

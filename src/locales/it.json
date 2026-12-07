@@ -307,7 +307,10 @@
       "title": "Widget",
       "calendars": "Calendari nei widget",
       "calendarsHint": "Scegli quali calendari appaiono nei widget della schermata home e nell'attività in tempo reale.",
-      "calendarHidden": "Nascosto dall'agenda"
+      "calendarHidden": "Nascosto dall'agenda",
+      "monthEvents": "Eventi al giorno nel widget mensile",
+      "monthEventsHint": "Automatico ne mostra quanti ne entrano nell'altezza del widget.",
+      "monthEventsAuto": "Automatico"
     },
     "alerts": {
       "timed": "Avviso predefinito",

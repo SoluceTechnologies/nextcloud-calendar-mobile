@@ -307,7 +307,10 @@
       "title": "Widgets",
       "calendars": "Calendários nos widgets",
       "calendarsHint": "Escolha que calendários aparecem nos widgets do ecrã inicial e na atividade em direto.",
-      "calendarHidden": "Oculto da agenda"
+      "calendarHidden": "Oculto da agenda",
+      "monthEvents": "Eventos por dia no widget mensal",
+      "monthEventsHint": "Automático mostra tantos quantos couberem na altura do widget.",
+      "monthEventsAuto": "Automático"
     },
     "alerts": {
       "timed": "Alerta predefinido",

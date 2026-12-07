@@ -112,6 +112,22 @@ describe('buildMonthWidgetSnapshot', () => {
     });
   });
 
+  it('keeps every event of a busy day so the widget can fit them to its height', async () => {
+    mockReadWidgetEvents.mockResolvedValue(
+      Array.from({ length: 5 }, (_, hour) => ev({
+        uid: `busy-${hour}`,
+        dtstart: new Date(2026, 9, 14, 9 + hour),
+        dtend: new Date(2026, 9, 14, 10 + hour),
+      })),
+    );
+
+    const snap = await buildMonthWidgetSnapshot(NOW, 0);
+
+    const week = snap!.weeks![2];
+    expect(week.segments.map((segment) => segment.lane)).toEqual([0, 1, 2, 3, 4]);
+    expect(week.overflows).toEqual([]);
+  });
+
   it('marks a multi-day event crossing a week boundary as continuing on both sides', async () => {
     mockReadWidgetEvents.mockResolvedValue([
       ev({

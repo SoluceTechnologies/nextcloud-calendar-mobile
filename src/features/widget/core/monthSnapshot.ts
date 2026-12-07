@@ -9,7 +9,6 @@ import { readContactBirthdayCalendarIds, readWidgetEvents } from './readEvents';
 import type { MonthWidgetDay, MonthWidgetSnapshot } from './types';
 
 const DAY_MS = 86_400_000;
-const MONTH_WIDGET_LINES = 3;
 
 export function monthGridStart(monthStart: Date, weekStartsOn: 0 | 1): Date {
   const result = new Date(monthStart.getFullYear(), monthStart.getMonth(), 1);
@@ -74,7 +73,7 @@ export async function buildMonthWidgetSnapshot(
   });
   const weeks = Array.from({ length: 6 }, (_, weekIndex) => {
     const weekDates = dayDates.slice(weekIndex * 7, weekIndex * 7 + 7);
-    const layout = layoutWeek(weekDates, events, MONTH_WIDGET_LINES);
+    const layout = layoutWeek(weekDates, events, Number.POSITIVE_INFINITY);
     return {
       segments: layout.segments.map((segment) => ({
         uid: segment.event.uid,
