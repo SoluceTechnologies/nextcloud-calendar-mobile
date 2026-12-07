@@ -307,7 +307,10 @@
       "title": "Widgets",
       "calendars": "Agendas sur les widgets",
       "calendarsHint": "Choisissez les agendas affichés sur les widgets de l'écran d'accueil et l'activité en direct.",
-      "calendarHidden": "Masqué de l'agenda"
+      "calendarHidden": "Masqué de l'agenda",
+      "monthEvents": "Événements par jour dans le widget mois",
+      "monthEventsHint": "Automatique affiche autant d'événements que la hauteur du widget le permet.",
+      "monthEventsAuto": "Automatique"
     },
     "alerts": {
       "timed": "Alerte par défaut",

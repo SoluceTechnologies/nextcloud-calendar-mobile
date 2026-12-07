@@ -262,6 +262,16 @@ describe('month widget height', () => {
     expect(meetings).toEqual(['Meeting 0', 'Meeting 1', 'Meeting 2']);
     expect(overflow).toEqual(['+2']);
   });
+
+  it('limits a tall widget to the events per day chosen in the settings', async () => {
+    const { useSettingsStore } = require('@/stores/settingsStore');
+    useSettingsStore.setState({ monthWidgetMaxEvents: 2 });
+
+    const { meetings, overflow } = await renderMonthWidget(400);
+
+    expect(meetings).toEqual(['Meeting 0', 'Meeting 1']);
+    expect(overflow).toEqual(['+3']);
+  });
 });
 
 describe('month widget links', () => {

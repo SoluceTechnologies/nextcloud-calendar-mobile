@@ -21,6 +21,7 @@ interface SettingsState {
   reduceMotion: boolean;
   talkOpenMode: TalkOpenMode;
   defaultCalendarByAccount: Record<string, string>;
+  monthWidgetMaxEvents: number | null;
   setThemePreference: (pref: ThemePreference) => void;
   setLanguage: (lang: AppLanguage) => void;
   setWeekStartsOn: (v: 0 | 1) => void;
@@ -33,6 +34,7 @@ interface SettingsState {
   setReduceMotion: (v: boolean) => void;
   setTalkOpenMode: (v: TalkOpenMode) => void;
   setDefaultCalendar: (accountId: string, calendarId: string | undefined) => void;
+  setMonthWidgetMaxEvents: (v: number | null) => void;
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -50,6 +52,7 @@ export const useSettingsStore = create<SettingsState>()(
       reduceMotion: false,
       talkOpenMode: 'app',
       defaultCalendarByAccount: {},
+      monthWidgetMaxEvents: null,
       setTimedAlerts: (v) => set({ timedAlerts: v }),
       setAllDayAlerts: (v) => set({ allDayAlerts: v }),
       setThemePreference: (pref) => set({ themePreference: pref }),
@@ -61,6 +64,7 @@ export const useSettingsStore = create<SettingsState>()(
       setHapticsEnabled: (v) => set({ hapticsEnabled: v }),
       setReduceMotion: (v) => set({ reduceMotion: v }),
       setTalkOpenMode: (v) => set({ talkOpenMode: v }),
+      setMonthWidgetMaxEvents: (v) => set({ monthWidgetMaxEvents: v }),
       setDefaultCalendar: (accountId, calendarId) =>
         set((s) => {
           const next = { ...s.defaultCalendarByAccount };
@@ -104,6 +108,7 @@ export const useSettingsStore = create<SettingsState>()(
         reduceMotion: state.reduceMotion,
         talkOpenMode: state.talkOpenMode,
         defaultCalendarByAccount: state.defaultCalendarByAccount,
+        monthWidgetMaxEvents: state.monthWidgetMaxEvents,
       }),
     }
   )

@@ -307,7 +307,10 @@
       "title": "Widgets",
       "calendars": "Kalenneren a Widgets",
       "calendarsHint": "Wiel aus, wéi eng Kalenneren op de Startbildschierm-Widgets an der Live-Aktivitéit ugewise ginn.",
-      "calendarHidden": "Aus der Agenda ausgeblend"
+      "calendarHidden": "Aus der Agenda ausgeblend",
+      "monthEvents": "Evenementer pro Dag am Mount-Widget",
+      "monthEventsHint": "Automatesch weist esou vill, wéi an d'Héicht vum Widget passen.",
+      "monthEventsAuto": "Automatesch"
     },
     "alerts": {
       "timed": "Standarderënnerung",

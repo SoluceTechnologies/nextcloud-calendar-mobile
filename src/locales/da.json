@@ -307,7 +307,10 @@
       "title": "Widgets",
       "calendars": "Kalendere i widgets",
       "calendarsHint": "Vælg, hvilke kalendere der vises i widgets på startskærmen og i liveaktiviteten.",
-      "calendarHidden": "Skjult i kalenderen"
+      "calendarHidden": "Skjult i kalenderen",
+      "monthEvents": "Begivenheder pr. dag i månedswidgetten",
+      "monthEventsHint": "Automatisk viser så mange, som der er plads til i widgettens højde.",
+      "monthEventsAuto": "Automatisk"
     },
     "alerts": {
       "timed": "Standardpåmindelse",

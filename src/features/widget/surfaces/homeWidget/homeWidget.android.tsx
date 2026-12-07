@@ -464,7 +464,8 @@ function MonthAndroidWidget({
     { length: MONTH_WEEK_COUNT },
     (_, week) => snapshotWeeks[week] ?? { segments: [], overflows: [] },
   );
-  const fittedWeeks = fitMonthWeeks(weeks, monthLaneBudget(height));
+  const maxEventsPerDay = useSettingsStore.getState().monthWidgetMaxEvents;
+  const fittedWeeks = fitMonthWeeks(weeks, monthLaneBudget(height), maxEventsPerDay ?? undefined);
   const weekdayFormatter = new Intl.DateTimeFormat(useSettingsStore.getState().language, { weekday: 'narrow' });
   const weekdayNames = snapshot.days.slice(0, 7).map((day) => {
     const date = localDate(day.dateIso);

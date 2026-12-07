@@ -80,6 +80,21 @@ describe('fitMonthWeeks', () => {
     ]);
   });
 
+  it('caps every week at the chosen number of events per day and counts the rest', () => {
+    const fitted = fitMonthWeeks([stackedWeek(1, 5), stackedWeek(5, 1)], 20, 2);
+
+    expect(fitted.map((week) => week.lanes)).toEqual([2, 1]);
+    expect(fitted[0].week.overflows).toEqual([{ column: 1, count: 3 }]);
+    expect(fitted[1].week.overflows).toEqual([]);
+  });
+
+  it('still fits a capped week to a short widget', () => {
+    const [fitted] = fitMonthWeeks([stackedWeek(0, 5)], 1, 3);
+
+    expect(fitted.lanes).toBe(1);
+    expect(fitted.week.overflows).toEqual([{ column: 0, count: 4 }]);
+  });
+
   it('keeps the overflow already recorded in the snapshot', () => {
     const week: MonthWidgetWeek = { segments: [segment('kept', 0, 0, 0)], overflows: [{ column: 0, count: 2 }] };
 

@@ -26,8 +26,15 @@ export function allocateMonthLanes(laneDemands: number[], laneBudget: number): n
   return allocated;
 }
 
-export function fitMonthWeeks(weeks: MonthWidgetWeek[], laneBudget: number): FittedMonthWeek[] {
-  const laneDemands = weeks.map((week) => Math.max(0, ...laneCountsByColumn(week.segments, DAYS_PER_WEEK)));
+export function fitMonthWeeks(
+  weeks: MonthWidgetWeek[],
+  laneBudget: number,
+  maxLanesPerWeek = Number.POSITIVE_INFINITY,
+): FittedMonthWeek[] {
+  const laneDemands = weeks.map((week) => Math.min(
+    maxLanesPerWeek,
+    Math.max(0, ...laneCountsByColumn(week.segments, DAYS_PER_WEEK)),
+  ));
   const allocated = allocateMonthLanes(laneDemands, laneBudget);
   return weeks.map((week, weekIndex) => {
     const lanes = allocated[weekIndex];

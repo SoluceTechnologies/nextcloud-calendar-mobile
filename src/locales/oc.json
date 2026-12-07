@@ -302,7 +302,10 @@
       "title": "Widgets",
       "calendars": "Calendaris suls widgets",
       "calendarsHint": "Causissètz quins calendaris apareisson suls widgets de l'ecran d'acuèlh e l'activitat en dirècte.",
-      "calendarHidden": "Amagat de l'agenda"
+      "calendarHidden": "Amagat de l'agenda",
+      "monthEvents": "Eveniments per jorn dins lo widget mesadièr",
+      "monthEventsHint": "Automatic n'aficha tant coma ne cap dins l'auçada del widget.",
+      "monthEventsAuto": "Automatic"
     },
     "alerts": {
       "timed": "Alèrta per defaut",
