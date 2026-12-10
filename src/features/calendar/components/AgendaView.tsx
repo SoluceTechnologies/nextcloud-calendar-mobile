@@ -33,6 +33,7 @@ const HEADER_HEIGHT = 57;
 const EVENT_ROW_HEIGHT = 72;
 
 const TODAY_JUMP_GUARD_MS = 500;
+const TODAY_JUMP_ARRIVED_PX = 24;
 const JUMP_VERIFY_WINDOW_MS = 5000;
 const JUMP_CHECK_DELAY_MS = 120;
 
@@ -350,13 +351,16 @@ const AgendaViewImpl = forwardRef<AgendaViewHandle, Props>(function AgendaView(
     scrollToToday: () => {
       const now = Date.now();
       if (now - lastJumpAtRef.current < TODAY_JUMP_GUARD_MS) return;
+      if (pendingJumpRef.current?.key === todayKeyRef.current) return;
+      const target = offsetForKey(todayKeyRef.current);
+      if (target != null && Math.abs(scrollYRef.current - target) < TODAY_JUMP_ARRIVED_PX) return;
       lastJumpAtRef.current = now;
       userScrollingRef.current = false;
       pendingJumpRef.current = { key: todayKeyRef.current, delta: 0, expiresAt: now + JUMP_VERIFY_WINDOW_MS };
       issuePendingJump();
       scheduleJumpCheck();
     },
-  }), [issuePendingJump, scheduleJumpCheck]);
+  }), [issuePendingJump, scheduleJumpCheck, offsetForKey]);
 
   const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 50 });
   const onVisibleRef = useRef(onVisibleDateChange);
