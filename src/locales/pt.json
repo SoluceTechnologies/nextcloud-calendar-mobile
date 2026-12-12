@@ -12,7 +12,8 @@
     "errorServer": "O servidor está temporariamente indisponível. Tente novamente mais tarde.",
     "errorRateLimited": "Demasiados pedidos. Aguarde um momento e tente novamente.",
     "errorRateLimitedRetry": "Demasiados pedidos. Tente novamente dentro de {{seconds}}s.",
-    "back": "Voltar"
+    "back": "Voltar",
+    "errorClientCert": "O servidor exige um certificado de cliente. Volte a ligar a conta para escolher um."
   },
   "tabs": {
     "calendar": "Calendário",
@@ -432,6 +433,22 @@
     "cancel": "Cancelar",
     "copyFingerprint": "Copiar impressão digital",
     "copied": "Copiada"
+  },
+  "clientCert": {
+    "title": "Certificado de cliente necessário",
+    "body": "O servidor {{host}} pede um certificado de cliente. Escolha um instalado neste dispositivo para se ligar.",
+    "bodyUnavailable": "O certificado de cliente escolhido para {{host}} já não está disponível neste dispositivo. Escolha outro para se ligar.",
+    "choose": "Escolher certificado",
+    "cancel": "Cancelar",
+    "bodyRefused": "O servidor {{host}} recusou o certificado de cliente apresentado. Escolha outro certificado ou peça ao administrador do servidor para permitir este.",
+    "notChosen": "Nenhum certificado foi escolhido. Se a lista estava vazia, instale primeiro o seu certificado (um ficheiro .p12 ou .pfx) e depois escolha-o.",
+    "install": "Instalar um certificado",
+    "accountTitle": "Certificado de cliente",
+    "accountHint": "Apresentado a {{host}} quando o servidor o pede.",
+    "change": "Mudar certificado",
+    "remove": "Remover certificado",
+    "removeTitle": "Remover o certificado de cliente?",
+    "removeMsg": "A app deixará de apresentar «{{alias}}» a {{host}}. Se o servidor exigir um certificado, esta conta deixa de sincronizar até escolher um novamente."
   },
   "cleartext": {
     "title": "Ligação não encriptada",

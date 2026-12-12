@@ -13,6 +13,7 @@ import { isWritableCalendar } from '@/utils/calendars';
 import { AvatarImage } from '@/components/AvatarImage';
 import { SettingsPage } from '@/features/settings/components/SettingsPage';
 import { AccountReconnectForm } from '@/features/account/components/AccountReconnectForm';
+import { AccountClientCertCard } from '@/features/account/components/AccountClientCertCard';
 import { useDeleteAccount } from '@/features/account/hooks/useMutateAccount';
 import { useAccountAuthStatus } from '@/features/account/hooks/useAccountAuthStatus';
 import { hostnameOf } from '@/features/account/utils/account';
@@ -156,6 +157,8 @@ export default function AccountDetailScreen() {
           onChange={(v) => setDefaultCalendar(account.id, v === 'auto' ? undefined : v)}
         />
       </Stack>
+
+      <AccountClientCertCard key={account.id} account={account} style={cardOuter} />
 
       <AccountReconnectForm account={account} lost={authStatus === 'lost'} style={cardOuter} />
 

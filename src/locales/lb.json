@@ -12,7 +12,8 @@
     "errorServer": "De Server ass momentan net erreechbar. Probéier et wgl. méi spéit nach eng Kéier.",
     "errorRateLimited": "Ze vill Ufroen. Waart wgl. e Moment a probéier et nach eng Kéier.",
     "errorRateLimitedRetry": "Ze vill Ufroen. Probéier et wgl. a(n) {{seconds}} s nach eng Kéier.",
-    "back": "Zeréck"
+    "back": "Zeréck",
+    "errorClientCert": "De Server verlaangt e Client-Zertifikat. Verbann de Kont nei, fir eent ze wielen."
   },
   "tabs": {
     "calendar": "Kalenner",
@@ -432,6 +433,22 @@
     "cancel": "Ofbriechen",
     "copyFingerprint": "Fangerofdrock kopéieren",
     "copied": "Kopéiert"
+  },
+  "clientCert": {
+    "title": "Client-Zertifikat erfuerderlech",
+    "body": "De Server {{host}} freet no engem Client-Zertifikat. Wiel eent, dat op dësem Apparat installéiert ass, fir dech ze verbannen.",
+    "bodyUnavailable": "D'Client-Zertifikat, dat fir {{host}} gewielt gouf, ass op dësem Apparat net méi disponibel. Wiel en anert, fir dech ze verbannen.",
+    "choose": "Zertifikat wielen",
+    "cancel": "Ofbriechen",
+    "bodyRefused": "De Server {{host}} huet dat virgeluecht Client-Zertifikat refuséiert. Wiel en anert Zertifikat oder fro den Administrateur vum Server, dëst z'erlaben.",
+    "notChosen": "Et gouf keen Zertifikat gewielt. Wann d'Lëscht eidel war, installéier fir d'éischt däin Zertifikat (e .p12- oder .pfx-Fichier) a wiel et dann.",
+    "install": "Zertifikat installéieren",
+    "accountTitle": "Client-Zertifikat",
+    "accountHint": "Gëtt {{host}} virgeluecht, wann de Server dono freet.",
+    "change": "Zertifikat änneren",
+    "remove": "Zertifikat ewechhuelen",
+    "removeTitle": "Client-Zertifikat ewechhuelen?",
+    "removeMsg": "D'App leet „{{alias}}“ net méi bei {{host}} vir. Wann de Server en Zertifikat verlaangt, synchroniséiert dëse Kont net méi, bis s du nees eent wiels."
   },
   "cleartext": {
     "title": "Onverschlësselt Verbindung",

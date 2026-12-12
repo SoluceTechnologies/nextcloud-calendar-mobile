@@ -12,7 +12,8 @@
     "errorServer": "De server is tijdelijk niet beschikbaar. Probeer het later opnieuw.",
     "errorRateLimited": "Te veel verzoeken. Wacht even en probeer het opnieuw.",
     "errorRateLimitedRetry": "Te veel verzoeken. Probeer het opnieuw over {{seconds}}s.",
-    "back": "Terug"
+    "back": "Terug",
+    "errorClientCert": "De server vereist een clientcertificaat. Verbind het account opnieuw om er een te kiezen."
   },
   "tabs": {
     "calendar": "Agenda",
@@ -432,6 +433,22 @@
     "cancel": "Annuleren",
     "copyFingerprint": "Vingerafdruk kopiëren",
     "copied": "Gekopieerd"
+  },
+  "clientCert": {
+    "title": "Clientcertificaat vereist",
+    "body": "De server {{host}} vraagt om een clientcertificaat. Kies er een dat op dit apparaat is geïnstalleerd om verbinding te maken.",
+    "bodyUnavailable": "Het clientcertificaat dat voor {{host}} is gekozen, is niet meer beschikbaar op dit apparaat. Kies een ander om verbinding te maken.",
+    "choose": "Certificaat kiezen",
+    "cancel": "Annuleren",
+    "bodyRefused": "De server {{host}} heeft het aangeboden clientcertificaat geweigerd. Kies een ander certificaat of vraag de serverbeheerder dit certificaat toe te staan.",
+    "notChosen": "Er is geen certificaat gekozen. Was de lijst leeg, installeer dan eerst je certificaat (een .p12- of .pfx-bestand) en kies het daarna.",
+    "install": "Certificaat installeren",
+    "accountTitle": "Clientcertificaat",
+    "accountHint": "Wordt aan {{host}} aangeboden als de server erom vraagt.",
+    "change": "Certificaat wijzigen",
+    "remove": "Certificaat verwijderen",
+    "removeTitle": "Clientcertificaat verwijderen?",
+    "removeMsg": "De app biedt “{{alias}}” niet langer aan {{host}} aan. Als de server een certificaat vereist, synchroniseert dit account niet meer totdat je er opnieuw een kiest."
   },
   "cleartext": {
     "title": "Onversleutelde verbinding",

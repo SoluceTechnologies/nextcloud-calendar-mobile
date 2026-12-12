@@ -39,6 +39,10 @@ function statusOf(error: unknown): number | undefined {
 }
 
 export function describeMutationError(error: unknown): string {
+  if (error instanceof Error && error.name === 'ClientCertRequiredError') {
+    return i18n.t('common.errorClientCert');
+  }
+
   const status = statusOf(error);
 
   switch (status) {

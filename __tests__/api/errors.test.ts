@@ -1,5 +1,6 @@
 import { HttpError, parseRetryAfter, describeMutationError } from '../../src/services/shared/errors';
 import i18n from '../../src/utils/i18n';
+import { ClientCertRequiredError } from '../../src/services/shared/trustedFetch';
 
 describe('parseRetryAfter', () => {
   it('parses a value in seconds', () => {
@@ -57,5 +58,10 @@ describe('describeMutationError', () => {
     expect(describeMutationError(new Error('network request failed'))).toBe(
       i18n.t('common.errorNetwork'),
     );
+  });
+
+  it('names the missing client certificate instead of a network error', () => {
+    const error = new ClientCertRequiredError({ type: 'client_cert_required', host: 'h:443', reason: 'missing' });
+    expect(describeMutationError(error)).toBe(i18n.t('common.errorClientCert'));
   });
 });

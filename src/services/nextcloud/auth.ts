@@ -3,6 +3,7 @@ import { asyncStorage as AsyncStorage, storage } from '@/storage';
 import type { Account } from '@/types';
 import { fetchUserInfo } from './nextcloud';
 import { hostKeyFromUrl, removePinsForHost } from '@/services/shared/certPins';
+import { removeClientCertAlias } from '@/services/shared/clientCerts';
 import { removeCleartextConsent } from '@/services/shared/cleartextConsent';
 
 const ACCOUNT_IDS_KEY = 'account_ids';
@@ -111,6 +112,7 @@ async function revokeHostTrustIfUnused(rawDeletedAccount: string | null): Promis
   });
   if (stillUsed) return;
   removePinsForHost(host);
+  removeClientCertAlias(host);
   removeCleartextConsent(host);
 }
 

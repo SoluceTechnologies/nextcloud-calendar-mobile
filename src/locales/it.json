@@ -12,7 +12,8 @@
     "errorServer": "Il server è temporaneamente non disponibile. Riprova più tardi.",
     "errorRateLimited": "Troppe richieste. Attendi un momento e riprova.",
     "errorRateLimitedRetry": "Troppe richieste. Riprova tra {{seconds}} s.",
-    "back": "Indietro"
+    "back": "Indietro",
+    "errorClientCert": "Il server richiede un certificato client. Riconnetti l'account per sceglierne uno."
   },
   "tabs": {
     "calendar": "Calendario",
@@ -432,6 +433,22 @@
     "cancel": "Annulla",
     "copyFingerprint": "Copia impronta",
     "copied": "Copiata"
+  },
+  "clientCert": {
+    "title": "Certificato client richiesto",
+    "body": "Il server {{host}} richiede un certificato client. Scegline uno installato su questo dispositivo per connetterti.",
+    "bodyUnavailable": "Il certificato client scelto per {{host}} non è più disponibile su questo dispositivo. Scegline un altro per connetterti.",
+    "choose": "Scegli certificato",
+    "cancel": "Annulla",
+    "bodyRefused": "Il server {{host}} ha rifiutato il certificato client presentato. Scegli un altro certificato o chiedi all'amministratore del server di consentire questo.",
+    "notChosen": "Nessun certificato scelto. Se l'elenco era vuoto, installa prima il tuo certificato (un file .p12 o .pfx), poi sceglilo.",
+    "install": "Installa un certificato",
+    "accountTitle": "Certificato client",
+    "accountHint": "Presentato a {{host}} quando il server lo richiede.",
+    "change": "Cambia certificato",
+    "remove": "Rimuovi certificato",
+    "removeTitle": "Rimuovere il certificato client?",
+    "removeMsg": "L'app smetterà di presentare «{{alias}}» a {{host}}. Se il server richiede un certificato, questo account smetterà di sincronizzarsi finché non ne sceglierai uno di nuovo."
   },
   "cleartext": {
     "title": "Connessione non cifrata",
