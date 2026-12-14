@@ -135,7 +135,7 @@ class TlsTrustModule : Module() {
         promise.reject("NO_ACTIVITY", "no foreground activity to show the certificate picker", null)
         return@AsyncFunction
       }
-      val hostname = host.substringBeforeLast(':')
+      val hostname = host.substringBeforeLast(':').removePrefix("[").removeSuffix("]")
       val port = host.substringAfterLast(':').toIntOrNull() ?: 443
       KeyChain.choosePrivateKeyAlias(
         activity,

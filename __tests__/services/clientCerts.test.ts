@@ -6,14 +6,31 @@ import {
   pushClientCertsToNative,
   refusedClientCertHost,
 } from '@/services/shared/clientCerts';
+import { Platform } from 'react-native';
 import { HttpError } from '@/services/shared/errors';
 import { storage } from '@/storage';
 import { TlsTrust } from '@/services/shared/nativeTlsTrust';
+
+const realPlatform = Platform.OS;
+const setPlatform = (os: string) => Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
 
 describe('clientCerts', () => {
   beforeEach(() => {
     storage.clearAll();
     jest.clearAllMocks();
+    setPlatform('android');
+  });
+
+  afterAll(() => setPlatform(realPlatform));
+
+  it('never calls the native module on iOS, which has no client certificate support', () => {
+    setPlatform('ios');
+    storage.set('client_cert_aliases', JSON.stringify({ 'a:443': 'one' }));
+    pushClientCertsToNative();
+    setClientCertAlias('b:443', 'two');
+    removeClientCertAlias('a:443');
+    expect(TlsTrust.setClientCertAliases).not.toHaveBeenCalled();
+    expect(getClientCertAliases()).toEqual({ 'b:443': 'two' });
   });
 
   it('stores one alias per host, persists it and pushes the map to native', () => {

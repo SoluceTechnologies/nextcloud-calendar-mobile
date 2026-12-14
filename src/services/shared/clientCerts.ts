@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { storage } from '@/storage';
 import { TlsTrust } from './nativeTlsTrust';
 import { HttpError } from './errors';
@@ -11,9 +12,16 @@ export function getClientCertAliases(): AliasMap {
   return raw ? (JSON.parse(raw) as AliasMap) : {};
 }
 
+// Client certificates come from the Android KeyChain; the iOS module has no
+// setClientCertAliases, so calling it there would throw.
+function pushToNative(map: AliasMap): void {
+  if (Platform.OS !== 'android') return;
+  TlsTrust.setClientCertAliases(map);
+}
+
 function save(map: AliasMap): void {
   storage.set(KEY, JSON.stringify(map));
-  TlsTrust.setClientCertAliases(map);
+  pushToNative(map);
 }
 
 export function getClientCertAlias(host: string): string | undefined {
@@ -32,7 +40,7 @@ export function removeClientCertAlias(host: string): void {
 }
 
 export function pushClientCertsToNative(): void {
-  TlsTrust.setClientCertAliases(getClientCertAliases());
+  pushToNative(getClientCertAliases());
 }
 
 export function refusedClientCertHost(error: unknown, baseUrl: string): string | null {
