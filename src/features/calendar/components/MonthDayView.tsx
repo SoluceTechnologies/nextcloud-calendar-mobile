@@ -9,7 +9,9 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Square, SquareCheck } from 'lucide-react-native';
-import { eventCoversDay, eventDayKeys, buildMonthGrid } from '../utils/monthLayout';
+import { eventCoversDay, buildMonthGrid, monthDots, type MonthDot } from '../utils/monthLayout';
+import { eventAppearance } from '../utils/eventAppearance';
+import { useOwnAddress } from '../hooks/useOwnAddress';
 import InfinitePager, { type InfinitePagerImperativeApi } from 'react-native-infinite-pager';
 import { useSettingsStore, type MonthViewStyle } from '@/stores/settingsStore';
 import { useTimeFormat } from '@/hooks/useTimeFormat';
@@ -42,7 +44,7 @@ interface MonthGridProps {
   weeks: (dayjs.Dayjs | null)[][];
   selected: dayjs.Dayjs;
   today: dayjs.Dayjs;
-  dotMap: Map<string, Set<string>>;
+  dotMap: Map<string, MonthDot[]>;
   colors: ReturnType<typeof useTheme>['colors'];
   onDayPress: (d: dayjs.Dayjs) => void;
   onPressCell: (d: Date) => void;
@@ -92,8 +94,16 @@ const MonthGrid = memo(function MonthGrid({
                   </Text>
                 </View>
                 <View style={styles.dotsRow}>
-                  {dots.map((color, ci) => (
-                    <View key={ci} style={[styles.dot, { backgroundColor: color }]} />
+                  {dots.map((dot, ci) => (
+                    <View
+                      key={ci}
+                      style={[
+                        styles.dot,
+                        dot.pending
+                          ? { borderWidth: 1, borderColor: dot.color }
+                          : { backgroundColor: dot.color },
+                      ]}
+                    />
                   ))}
                 </View>
               </TouchableOpacity>
@@ -119,20 +129,12 @@ function MonthDayViewImpl({
 
   const selected = useMemo(() => dayjs(date), [date]);
 
-  const dotMap = useMemo(() => {
-    const map = new Map<string, Set<string>>();
-    if (isGrid) return map;
-    const add = (key: string, color: string) => {
-      let set = map.get(key);
-      if (!set) { set = new Set(); map.set(key, set); }
-      set.add(color);
-    };
+  const ownAddress = useOwnAddress();
 
-    for (const ev of events) {
-      for (const key of eventDayKeys(ev)) add(key, ev.color);
-    }
-    return map;
-  }, [events, isGrid]);
+  const dotMap = useMemo(
+    () => (isGrid ? new Map<string, MonthDot[]>() : monthDots(events, ownAddress)),
+    [events, isGrid, ownAddress],
+  );
 
   const dayEvents = useMemo(() => {
     if (isGrid) return [];
@@ -285,9 +287,19 @@ function MonthDayViewImpl({
             <FlatList
               data={dayEvents}
               keyExtractor={(e, i) => `${e.calendarId}-${e.uid}-${e.dtstart.getTime()}-${i}`}
-              renderItem={({ item }) => (
+              renderItem={({ item }) => {
+                const appearance = eventAppearance(item, ownAddress);
+                return (
                 <TouchableOpacity
-                  style={[styles.eventRow, { borderLeftColor: item.color, backgroundColor: theme.colors.surface }]}
+                  style={[
+                    styles.eventRow,
+                    { borderLeftColor: item.color, backgroundColor: theme.colors.surface },
+                    appearance.outlined && {
+                      borderWidth: 1,
+                      borderColor: item.color,
+                      backgroundColor: theme.colors.background,
+                    },
+                  ]}
                   onPress={() => onPressEvent(item)}
                 >
                   <View style={[styles.eventColorBar, { backgroundColor: item.color }]} />
@@ -304,12 +316,12 @@ function MonthDayViewImpl({
                         : <Square size={20} color={theme.colors.textTertiary} />}
                     </View>
                   )}
-                  <View style={[styles.eventInfo, item.taskCompleted && styles.eventInfoDone]}>
+                  <View style={[styles.eventInfo, (item.taskCompleted || appearance.struck) && styles.eventInfoDone]}>
                     <Text
                       style={[
                         styles.eventTitle,
                         { color: theme.colors.text },
-                        item.taskCompleted && styles.doneText,
+                        (item.taskCompleted || appearance.struck) && styles.doneText,
                       ]}
                       numberOfLines={1}
                     >
@@ -322,7 +334,8 @@ function MonthDayViewImpl({
                     </Text>
                   </View>
                 </TouchableOpacity>
-              )}
+                );
+              }}
               contentContainerStyle={{ paddingBottom: 16 + floatingTabBarHeight }}
             />
           )}

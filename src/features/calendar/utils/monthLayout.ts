@@ -1,6 +1,7 @@
 import dayjs from 'dayjs';
 import type { CalendarEvent } from '@/types';
 import { dayKey } from './grid';
+import { eventAppearance } from './eventAppearance';
 
 export const MONTH_NUMBER_AREA = 26;
 export const MONTH_LINE_HEIGHT = 16;
@@ -99,6 +100,31 @@ export function eventCoversDay(event: CalendarEvent, key: string): boolean {
   const end = lastDayOf(event);
   const endKey = dayKey(end);
   return key >= startKey && key <= (endKey < startKey ? startKey : endKey);
+}
+
+export interface MonthDot {
+  color: string;
+  pending: boolean;
+}
+
+export function monthDots(events: CalendarEvent[], ownAddress: string | undefined): Map<string, MonthDot[]> {
+  const byDay = new Map<string, Map<string, boolean>>();
+  for (const event of events) {
+    const pending = eventAppearance(event, ownAddress).outlined;
+    for (const key of eventDayKeys(event)) {
+      let colors = byDay.get(key);
+      if (!colors) {
+        colors = new Map();
+        byDay.set(key, colors);
+      }
+      if (pending || !colors.has(event.color)) colors.set(event.color, pending);
+    }
+  }
+  const dots = new Map<string, MonthDot[]>();
+  for (const [key, colors] of byDay) {
+    dots.set(key, Array.from(colors, ([color, pending]) => ({ color, pending })));
+  }
+  return dots;
 }
 
 export interface WeekSegment {
