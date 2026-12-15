@@ -1,5 +1,5 @@
 import { dayKey } from '@/features/calendar/utils/grid';
-import { MONTH_NUMBER_AREA, layoutWeek, linesFor, monthWeeks } from '@/features/calendar/utils/monthLayout';
+import { MONTH_NUMBER_AREA, layoutWeek, linesFor, monthDots, monthWeeks } from '@/features/calendar/utils/monthLayout';
 import type { CalendarEvent } from '@/types';
 
 function makeEvent(uid: string, dtstart: Date, dtend: Date, extra: Partial<CalendarEvent> = {}): CalendarEvent {
@@ -124,5 +124,63 @@ describe('layoutWeek', () => {
       expect(coversColumnBelowFirstLine).toBe(false);
     }
     expect(layout.overflows).toContainEqual({ column: 3, count: 2 });
+  });
+});
+
+describe('monthDots', () => {
+  const me = { email: 'me@example.com', partstat: 'needs-action' };
+
+  it('flags the dot of a day with an unanswered invitation', () => {
+    const invite = makeEvent('invite', new Date(2026, 10, 3, 9), new Date(2026, 10, 3, 10), {
+      attendees: [me],
+      organizerEmail: 'boss@example.com',
+    });
+    const dots = monthDots([invite], 'me@example.com').get('2026-11-03');
+    expect(dots).toEqual([{ color: '#0082c9', pending: true }]);
+  });
+
+  it('leaves the dot solid once the invitation is answered', () => {
+    const accepted = makeEvent('meeting', new Date(2026, 10, 3, 9), new Date(2026, 10, 3, 10), {
+      attendees: [{ email: 'me@example.com', partstat: 'accepted' }],
+      organizerEmail: 'boss@example.com',
+    });
+    const dots = monthDots([accepted], 'me@example.com').get('2026-11-03');
+    expect(dots).toEqual([{ color: '#0082c9', pending: false }]);
+  });
+
+  it('does not flag events without attendees or own events', () => {
+    const mine = makeEvent('mine', new Date(2026, 10, 3, 9), new Date(2026, 10, 3, 10));
+    const organized = makeEvent('org', new Date(2026, 10, 3, 11), new Date(2026, 10, 3, 12), {
+      attendees: [me],
+      organizerEmail: 'me@example.com',
+      color: '#da70d6',
+    });
+    const dots = monthDots([mine, organized], 'me@example.com').get('2026-11-03');
+    expect(dots).toEqual([
+      { color: '#0082c9', pending: false },
+      { color: '#da70d6', pending: false },
+    ]);
+  });
+
+  it('keeps one dot per color, pending winning over plain', () => {
+    const plain = makeEvent('plain', new Date(2026, 10, 3, 9), new Date(2026, 10, 3, 10));
+    const invite = makeEvent('invite', new Date(2026, 10, 3, 11), new Date(2026, 10, 3, 12), {
+      attendees: [me],
+      organizerEmail: 'boss@example.com',
+    });
+    const dots = monthDots([plain, invite], 'me@example.com').get('2026-11-03');
+    expect(dots).toEqual([{ color: '#0082c9', pending: true }]);
+  });
+
+  it('marks every day of a multi-day pending event', () => {
+    const retreat = makeEvent('retreat', new Date(2026, 10, 3), new Date(2026, 10, 5), {
+      allDay: true,
+      attendees: [me],
+      organizerEmail: 'boss@example.com',
+    });
+    const dots = monthDots([retreat], 'me@example.com');
+    for (const key of ['2026-11-03', '2026-11-04']) {
+      expect(dots.get(key)).toEqual([{ color: '#0082c9', pending: true }]);
+    }
   });
 });
