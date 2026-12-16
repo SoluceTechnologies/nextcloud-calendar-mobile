@@ -12,7 +12,8 @@
     "errorServer": "The server is temporarily unavailable. Please try again later.",
     "errorRateLimited": "Too many requests. Please wait a moment and try again.",
     "errorRateLimitedRetry": "Too many requests. Please try again in {{seconds}}s.",
-    "back": "Back"
+    "back": "Back",
+    "errorClientCert": "The server requires a client certificate. Reconnect the account to choose one."
   },
   "tabs": {
     "calendar": "Calendar",
@@ -432,6 +433,22 @@
     "cancel": "Cancel",
     "copyFingerprint": "Copy fingerprint",
     "copied": "Copied"
+  },
+  "clientCert": {
+    "title": "Client certificate required",
+    "body": "The server {{host}} asks for a client certificate. Choose one installed on this device to connect.",
+    "bodyUnavailable": "The client certificate chosen for {{host}} is no longer available on this device. Choose another one to connect.",
+    "choose": "Choose certificate",
+    "cancel": "Cancel",
+    "bodyRefused": "The server {{host}} refused the client certificate that was presented. Choose another certificate, or ask the server administrator to allow this one.",
+    "notChosen": "No certificate was chosen. If the list was empty, install your certificate first (a .p12 or .pfx file), then choose it.",
+    "install": "Install a certificate",
+    "accountTitle": "Client certificate",
+    "accountHint": "Presented to {{host}} when the server asks for one.",
+    "change": "Change certificate",
+    "remove": "Remove certificate",
+    "removeTitle": "Remove client certificate?",
+    "removeMsg": "The app will stop presenting “{{alias}}” to {{host}}. If the server requires a certificate, this account stops syncing until you choose one again."
   },
   "cleartext": {
     "title": "Unencrypted connection",

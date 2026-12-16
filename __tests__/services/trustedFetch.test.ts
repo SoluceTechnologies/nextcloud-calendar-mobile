@@ -1,4 +1,4 @@
-import { trustedFetch, UntrustedCertError, CleartextNotConsentedError } from '@/services/shared/trustedFetch';
+import { trustedFetch, UntrustedCertError, CleartextNotConsentedError, ClientCertRequiredError } from '@/services/shared/trustedFetch';
 import { TlsTrust } from '@/services/shared/nativeTlsTrust';
 import { utf8ToBase64 } from '@/services/shared/base64';
 import { addCleartextConsent } from '@/services/shared/cleartextConsent';
@@ -90,6 +90,13 @@ describe('trustedFetch', () => {
     req.mockResolvedValue(untrusted);
     await expect(trustedFetch('https://h/x')).rejects.toBeInstanceOf(UntrustedCertError);
     await expect(trustedFetch('https://h/x')).rejects.toMatchObject({ host: 'h:443', sha256: 'AA:BB' });
+  });
+
+  it('throws ClientCertRequiredError on client_cert_required and does not retry it', async () => {
+    req.mockResolvedValue({ type: 'client_cert_required', host: 'h:443', reason: 'unavailable' });
+    await expect(trustedFetch('https://h/x', { maxRetries: 3 })).rejects.toBeInstanceOf(ClientCertRequiredError);
+    expect(req).toHaveBeenCalledTimes(1);
+    await expect(trustedFetch('https://h/x')).rejects.toMatchObject({ host: 'h:443', reason: 'unavailable' });
   });
 
   it('maps a transport rejection to a network error', async () => {

@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 
 import { validateCredentials } from '@/services/nextcloud/caldav';
 import { HttpError } from '@/services/shared/errors';
+import { ClientCertRequiredError } from '@/services/shared/trustedFetch';
 import { useIsOnline } from '@/services/shared/network';
 import type { Account } from '@/types';
 
@@ -46,7 +47,7 @@ export function useAccountAuthStatus(account: Account | undefined): AccountAuthS
       .catch((error: unknown) => {
         if (cancelled) return;
         const httpStatus = error instanceof HttpError ? error.status : undefined;
-        if (httpStatus === 401 || httpStatus === 403) {
+        if (httpStatus === 401 || httpStatus === 403 || error instanceof ClientCertRequiredError) {
           lostKeyRef.current = tupleKey;
           setStatus('lost');
           return;

@@ -12,7 +12,8 @@
     "errorServer": "Le serveur est temporairement indisponible. Réessayez plus tard.",
     "errorRateLimited": "Trop de requêtes. Patientez un instant puis réessayez.",
     "errorRateLimitedRetry": "Trop de requêtes. Réessayez dans {{seconds}} s.",
-    "back": "Retour"
+    "back": "Retour",
+    "errorClientCert": "Le serveur exige un certificat client. Reconnectez le compte pour en choisir un."
   },
   "tabs": {
     "calendar": "Calendrier",
@@ -432,6 +433,22 @@
     "cancel": "Annuler",
     "copyFingerprint": "Copier l'empreinte",
     "copied": "Copiée"
+  },
+  "clientCert": {
+    "title": "Certificat client requis",
+    "body": "Le serveur {{host}} demande un certificat client. Choisissez-en un installé sur cet appareil pour vous connecter.",
+    "bodyUnavailable": "Le certificat client choisi pour {{host}} n'est plus disponible sur cet appareil. Choisissez-en un autre pour vous connecter.",
+    "choose": "Choisir un certificat",
+    "cancel": "Annuler",
+    "bodyRefused": "Le serveur {{host}} a refusé le certificat client présenté. Choisissez un autre certificat ou demandez à l'administrateur du serveur d'autoriser celui-ci.",
+    "notChosen": "Aucun certificat n'a été choisi. Si la liste était vide, installez d'abord votre certificat (un fichier .p12 ou .pfx), puis choisissez-le.",
+    "install": "Installer un certificat",
+    "accountTitle": "Certificat client",
+    "accountHint": "Présenté à {{host}} lorsque le serveur le demande.",
+    "change": "Changer de certificat",
+    "remove": "Retirer le certificat",
+    "removeTitle": "Retirer le certificat client ?",
+    "removeMsg": "L'application ne présentera plus « {{alias}} » à {{host}}. Si le serveur exige un certificat, ce compte ne se synchronisera plus tant que vous n'en aurez pas choisi un autre."
   },
   "cleartext": {
     "title": "Connexion non chiffrée",

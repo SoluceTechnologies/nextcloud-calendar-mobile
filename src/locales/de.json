@@ -12,7 +12,8 @@
     "errorServer": "Der Server ist vorübergehend nicht verfügbar. Bitte später erneut versuchen.",
     "errorRateLimited": "Zu viele Anfragen. Bitte warten Sie kurz und versuchen Sie es erneut.",
     "errorRateLimitedRetry": "Zu viele Anfragen. Bitte in {{seconds}} s erneut versuchen.",
-    "back": "Zurück"
+    "back": "Zurück",
+    "errorClientCert": "Der Server verlangt ein Client-Zertifikat. Verbinden Sie das Konto erneut, um eines auszuwählen."
   },
   "tabs": {
     "calendar": "Kalender",
@@ -432,6 +433,22 @@
     "cancel": "Abbrechen",
     "copyFingerprint": "Fingerabdruck kopieren",
     "copied": "Kopiert"
+  },
+  "clientCert": {
+    "title": "Client-Zertifikat erforderlich",
+    "body": "Der Server {{host}} verlangt ein Client-Zertifikat. Wählen Sie ein auf diesem Gerät installiertes Zertifikat, um sich zu verbinden.",
+    "bodyUnavailable": "Das für {{host}} gewählte Client-Zertifikat ist auf diesem Gerät nicht mehr verfügbar. Wählen Sie ein anderes, um sich zu verbinden.",
+    "choose": "Zertifikat wählen",
+    "cancel": "Abbrechen",
+    "bodyRefused": "Der Server {{host}} hat das vorgelegte Client-Zertifikat abgelehnt. Wählen Sie ein anderes Zertifikat oder bitten Sie den Serveradministrator, dieses zuzulassen.",
+    "notChosen": "Es wurde kein Zertifikat gewählt. Falls die Liste leer war, installieren Sie zuerst Ihr Zertifikat (eine .p12- oder .pfx-Datei) und wählen Sie es dann aus.",
+    "install": "Zertifikat installieren",
+    "accountTitle": "Client-Zertifikat",
+    "accountHint": "Wird {{host}} vorgelegt, wenn der Server danach fragt.",
+    "change": "Zertifikat ändern",
+    "remove": "Zertifikat entfernen",
+    "removeTitle": "Client-Zertifikat entfernen?",
+    "removeMsg": "Die App legt „{{alias}}“ nicht mehr bei {{host}} vor. Verlangt der Server ein Zertifikat, synchronisiert dieses Konto nicht mehr, bis Sie erneut eines auswählen."
   },
   "cleartext": {
     "title": "Unverschlüsselte Verbindung",

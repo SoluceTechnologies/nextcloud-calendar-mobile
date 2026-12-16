@@ -5,6 +5,7 @@ import { syncCalendars, syncVisibleRange } from '@/database/sync';
 import { scheduleEventAlerts } from '@/features/notifications/scheduleAlerts';
 import { getActiveAccountId, loadAccounts } from '@/services/nextcloud/auth';
 import { pushPinsToNative } from '@/services/shared/certPins';
+import { pushClientCertsToNative } from '@/services/shared/clientCerts';
 
 import {useSettingsStore} from '@/stores/settingsStore';
 import i18n from '@/utils/i18n';
@@ -19,6 +20,7 @@ const WINDOW_DAYS = 7;
 
 export async function runBackgroundWidgetSync(now: Date = new Date()): Promise<void> {
   pushPinsToNative();
+  pushClientCertsToNative();
 
   const accountId = await getActiveAccountId();
   if (!accountId) return;

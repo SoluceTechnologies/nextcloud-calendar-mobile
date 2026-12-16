@@ -12,7 +12,8 @@
     "errorServer": "Lo servidor es temporàriament indisponible. Tornatz ensajar mai tard.",
     "errorRateLimited": "Tròp de requèstas. Esperatz un moment e tornatz ensajar.",
     "errorRateLimitedRetry": "Tròp de requèstas. Tornatz ensajar qu’aquí {{seconds}}s.",
-    "back": "Tornar"
+    "back": "Tornar",
+    "errorClientCert": "Lo servidor exigís un certificat client. Reconnectatz lo compte per ne causir un."
   },
   "tabs": {
     "calendar": "Calendari",
@@ -419,6 +420,22 @@
     "cancel": "Anullar",
     "copyFingerprint": "Copiar l'emprenta",
     "copied": "Copiada"
+  },
+  "clientCert": {
+    "title": "Certificat client requesit",
+    "body": "Lo servidor {{host}} demanda un certificat client. Causissètz-ne un installat sus aqueste aparelh per vos connectar.",
+    "bodyUnavailable": "Lo certificat client causit per {{host}} es pas mai disponible sus aqueste aparelh. Causissètz-ne un autre per vos connectar.",
+    "choose": "Causir un certificat",
+    "cancel": "Anullar",
+    "bodyRefused": "Lo servidor {{host}} a refusat lo certificat client presentat. Causissètz un autre certificat o demandatz a l'administrator del servidor d'autorizar aqueste.",
+    "notChosen": "Cap de certificat es pas estat causit. Se la lista èra voida, installatz d'en primièr vòstre certificat (un fichièr .p12 o .pfx), puèi causissètz-lo.",
+    "install": "Installar un certificat",
+    "accountTitle": "Certificat client",
+    "accountHint": "Presentat a {{host}} quand lo servidor lo demanda.",
+    "change": "Cambiar de certificat",
+    "remove": "Levar lo certificat",
+    "removeTitle": "Levar lo certificat client ?",
+    "removeMsg": "L'aplicacion presentarà pas mai « {{alias}} » a {{host}}. Se lo servidor exigís un certificat, aqueste compte se sincronizarà pas mai fins que ne causiscatz un autre."
   },
   "search": {
     "title": "Recercar",

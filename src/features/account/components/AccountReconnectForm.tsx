@@ -6,13 +6,16 @@ import { Eye, EyeOff, LogIn, QrCode } from 'lucide-react-native';
 import { Button, IconButton, Stack, TextField, Typography } from '@/ui/components';
 import { exchangeOneTimeToken } from '@/services/nextcloud/nextcloud';
 import { describeMutationError, HttpError } from '@/services/shared/errors';
+import { refusedClientCertHost } from '@/services/shared/clientCerts';
 import { useReconnectAccount } from '../hooks/useMutateAccount';
 import { useCertTrust } from '../hooks/useCertTrust';
+import { useClientCert } from '../hooks/useClientCert';
 import { useCleartextConsent } from '../hooks/useCleartextConsent';
 import { AccountFieldError, type FieldErrors } from '../utils/account';
 import { loginWithBrowser } from '../utils/browserLogin';
 import { QrLoginScanner, type NcLoginData } from './QrLoginScanner';
 import { CertTrustSheet } from './CertTrustSheet';
+import { ClientCertSheet } from './ClientCertSheet';
 import { CleartextConsentSheet } from './CleartextConsentSheet';
 import type { Account } from '@/types';
 
@@ -37,6 +40,7 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
   const [browserLoginRunning, setBrowserLoginRunning] = useState(false);
 
   const certTrust = useCertTrust();
+  const clientCert = useClientCert();
   const cleartextConsent = useCleartextConsent();
   const lastAttempt = useRef<() => void>(undefined);
 
@@ -46,12 +50,12 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
     setDone(false);
     lastAttempt.current = () => submit(password, username, ownsAppPassword);
     try {
-      const ok = await cleartextConsent.run(async () =>
+      const ok = await cleartextConsent.run(async () => clientCert.run(async () =>
         certTrust.run(async () => {
           await reconnect.mutateAsync({ appPassword: password, username, ownsAppPassword });
           return true;
         }),
-      );
+      ));
       if (!ok) return;
       setAppPassword('');
       setDone(true);
@@ -62,7 +66,9 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
           setFormError(t(`settings.account.errors.${error.fields.username}`));
         }
       } else {
-        setFormError(describeMutationError(error));
+        const refusedHost = refusedClientCertHost(error, account.baseUrl);
+        if (refusedHost) clientCert.showRefused(refusedHost);
+        else setFormError(describeMutationError(error));
       }
     }
   }
@@ -70,6 +76,10 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
   function handleTrustCert() {
     certTrust.confirm();
     lastAttempt.current?.();
+  }
+
+  async function handleChooseClientCert() {
+    if (await clientCert.choose()) lastAttempt.current?.();
   }
 
   function handleConsentCleartext() {
@@ -84,11 +94,13 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
     setBrowserLoginRunning(true);
     let loginData: NcLoginData | null | undefined;
     try {
-      loginData = await cleartextConsent.run(async () =>
+      loginData = await cleartextConsent.run(async () => clientCert.run(async () =>
         certTrust.run(async () => loginWithBrowser(account.baseUrl)),
-      );
+      ));
     } catch (error) {
-      setFormError(describeMutationError(error));
+      const refusedHost = refusedClientCertHost(error, account.baseUrl);
+      if (refusedHost) clientCert.showRefused(refusedHost);
+      else setFormError(describeMutationError(error));
     }
     if (loginData) await handleLoginData(loginData);
     setBrowserLoginRunning(false);
@@ -194,6 +206,13 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
         onScanned={handleLoginData}
       />
 
+      <ClientCertSheet
+        error={clientCert.pending}
+        notChosen={clientCert.notChosen}
+        onChoose={handleChooseClientCert}
+        onInstall={clientCert.install}
+        onCancel={clientCert.dismiss}
+      />
       <CertTrustSheet
         error={certTrust.pending}
         onTrust={handleTrustCert}

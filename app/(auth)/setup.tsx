@@ -14,11 +14,14 @@ import { QrLoginScanner } from '@/features/account/components/QrLoginScanner';
 import type { NcLoginData } from '@/features/account/components/QrLoginScanner';
 import { CertTrustSheet } from '@/features/account/components/CertTrustSheet';
 import { useCertTrust } from '@/features/account/hooks/useCertTrust';
+import { ClientCertSheet } from '@/features/account/components/ClientCertSheet';
+import { useClientCert } from '@/features/account/hooks/useClientCert';
 import { CleartextConsentSheet } from '@/features/account/components/CleartextConsentSheet';
 import { useCleartextConsent } from '@/features/account/hooks/useCleartextConsent';
 import { loginWithBrowser } from '@/features/account/utils/browserLogin';
 import { normalizeServerUrl, serverKey } from '@/features/account/utils/account';
 import { maybeUpgradeToHttps } from '@/services/shared/httpsProbe';
+import { refusedClientCertHost } from '@/services/shared/clientCerts';
 import type { Account } from '@/types';
 import { useTranslation } from 'react-i18next';
 import { LanguageSheet } from '@/components/LanguageSheet';
@@ -46,6 +49,7 @@ export default function SetupScreen() {
   const [browserLoginRunning, setBrowserLoginRunning] = useState(false);
 
   const certTrust = useCertTrust();
+  const clientCert = useClientCert();
   const cleartextConsent = useCleartextConsent();
   const lastAttempt = useRef<() => void>(undefined);
 
@@ -67,7 +71,7 @@ export default function SetupScreen() {
     const normalizedUrl = normalizeServerUrl(params.baseUrl);
     setLoading(true);
     try {
-      const connected = await cleartextConsent.run(async () =>
+      const connected = await cleartextConsent.run(async () => clientCert.run(async () =>
         certTrust.run(async () => {
           const baseUrl = await maybeUpgradeToHttps(normalizedUrl);
           const { davUserId } = await validateCredentials({
@@ -83,7 +87,7 @@ export default function SetupScreen() {
           });
           return { davUserId, userInfo, baseUrl };
         }),
-      );
+      ));
 
       if (!connected) return;
 
@@ -111,6 +115,11 @@ export default function SetupScreen() {
       await refreshAccounts();
       router.replace('/(tabs)/calendar');
     } catch (e: unknown) {
+      const refusedHost = refusedClientCertHost(e, normalizedUrl);
+      if (refusedHost) {
+        clientCert.showRefused(refusedHost);
+        return;
+      }
       console.error(e);
       setError(describeConnectError(e));
     } finally {
@@ -130,11 +139,13 @@ export default function SetupScreen() {
     setBrowserLoginRunning(true);
     let loginData: NcLoginData | null | undefined;
     try {
-      loginData = await cleartextConsent.run(async () =>
+      loginData = await cleartextConsent.run(async () => clientCert.run(async () =>
         certTrust.run(async () => loginWithBrowser(await maybeUpgradeToHttps(normalizeServerUrl(baseUrl)))),
-      );
+      ));
     } catch (loginError: unknown) {
-      setError(describeConnectError(loginError));
+      const refusedHost = refusedClientCertHost(loginError, normalizeServerUrl(baseUrl));
+      if (refusedHost) clientCert.showRefused(refusedHost);
+      else setError(describeConnectError(loginError));
     } finally {
       setLoading(false);
     }
@@ -145,6 +156,10 @@ export default function SetupScreen() {
   function handleTrustCert() {
     certTrust.confirm();
     lastAttempt.current?.();
+  }
+
+  async function handleChooseClientCert() {
+    if (await clientCert.choose()) lastAttempt.current?.();
   }
 
   function handleConsentCleartext() {
@@ -328,6 +343,14 @@ export default function SetupScreen() {
         error={certTrust.pending}
         onTrust={handleTrustCert}
         onCancel={certTrust.dismiss}
+      />
+
+      <ClientCertSheet
+        error={clientCert.pending}
+        notChosen={clientCert.notChosen}
+        onChoose={handleChooseClientCert}
+        onInstall={clientCert.install}
+        onCancel={clientCert.dismiss}
       />
 
       <CleartextConsentSheet

@@ -12,7 +12,8 @@
     "errorServer": "Serveren er midlertidigt utilgængelig. Prøv igen senere.",
     "errorRateLimited": "For mange forespørgsler. Vent et øjeblik, og prøv igen.",
     "errorRateLimitedRetry": "For mange forespørgsler. Prøv igen om {{seconds}} s.",
-    "back": "Tilbage"
+    "back": "Tilbage",
+    "errorClientCert": "Serveren kræver et klientcertifikat. Forbind kontoen igen for at vælge et."
   },
   "tabs": {
     "calendar": "Kalender",
@@ -432,6 +433,22 @@
     "cancel": "Annuller",
     "copyFingerprint": "Kopiér fingeraftryk",
     "copied": "Kopieret"
+  },
+  "clientCert": {
+    "title": "Klientcertifikat påkrævet",
+    "body": "Serveren {{host}} beder om et klientcertifikat. Vælg et, der er installeret på denne enhed, for at oprette forbindelse.",
+    "bodyUnavailable": "Klientcertifikatet, der er valgt til {{host}}, er ikke længere tilgængeligt på denne enhed. Vælg et andet for at oprette forbindelse.",
+    "choose": "Vælg certifikat",
+    "cancel": "Annuller",
+    "bodyRefused": "Serveren {{host}} afviste det klientcertifikat, der blev vist. Vælg et andet certifikat, eller bed serveradministratoren om at tillade dette.",
+    "notChosen": "Der blev ikke valgt et certifikat. Hvis listen var tom, skal du først installere dit certifikat (en .p12- eller .pfx-fil) og derefter vælge det.",
+    "install": "Installer et certifikat",
+    "accountTitle": "Klientcertifikat",
+    "accountHint": "Vises for {{host}}, når serveren beder om det.",
+    "change": "Skift certifikat",
+    "remove": "Fjern certifikat",
+    "removeTitle": "Fjern klientcertifikat?",
+    "removeMsg": "Appen holder op med at vise “{{alias}}” for {{host}}. Hvis serveren kræver et certifikat, stopper synkroniseringen af denne konto, indtil du vælger et igen."
   },
   "cleartext": {
     "title": "Ukrypteret forbindelse",
