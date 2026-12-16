@@ -34,7 +34,7 @@ export function useMinuteNow() {
   return useSyncExternalStore(subscribe, snapshot);
 }
 
-export function useMinutePast(event: Pick<CalendarEvent, 'dtend'>) {
+export function useMinutePast(event: Pick<CalendarEvent, 'dtend' | 'allDay'>) {
   return useSyncExternalStore(subscribe, () => isPastEvent(event, currentTime));
 }
 

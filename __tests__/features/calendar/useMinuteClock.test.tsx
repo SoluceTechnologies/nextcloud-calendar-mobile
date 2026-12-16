@@ -12,7 +12,7 @@ describe('useMinuteClock', () => {
   });
 
   it('does not rerender a past-state consumer while the boolean is unchanged', () => {
-    const event = { dtend: new Date(2026, 5, 10, 10, 30, 0) };
+    const event = { dtend: new Date(2026, 5, 10, 10, 30, 0), allDay: false };
     let renders = 0;
     const { result } = renderHook(() => {
       renders += 1;
@@ -31,7 +31,7 @@ describe('useMinuteClock', () => {
   });
 
   it('rerenders a past-state consumer when the event end is crossed', () => {
-    const event = { dtend: new Date(2026, 5, 10, 10, 2, 0) };
+    const event = { dtend: new Date(2026, 5, 10, 10, 2, 0), allDay: false };
     let renders = 0;
     const { result } = renderHook(() => {
       renders += 1;
