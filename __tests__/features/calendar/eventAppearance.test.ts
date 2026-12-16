@@ -71,4 +71,25 @@ describe('isPastEvent', () => {
     expect(isPastEvent(event, new Date('2026-12-04T09:30:00Z').getTime())).toBe(false);
     expect(isPastEvent(event, new Date('2026-12-04T10:00:00Z').getTime())).toBe(true);
   });
+
+  it('is not past while an all-day event is still running', () => {
+    const event = makeEvent({
+      allDay: true,
+      dtstart: new Date(2026, 11, 16),
+      dtend: new Date(2026, 11, 16),
+    });
+    expect(isPastEvent(event, new Date(2026, 11, 16, 12, 0).getTime())).toBe(false);
+    expect(isPastEvent(event, new Date(2026, 11, 16, 23, 59).getTime())).toBe(false);
+  });
+
+  it('is past the morning after the last all-day', () => {
+    const event = makeEvent({
+      allDay: true,
+      dtstart: new Date(2026, 11, 14),
+      dtend: new Date(2026, 11, 16),
+    });
+    expect(isPastEvent(event, new Date(2026, 11, 16, 12, 0).getTime())).toBe(false);
+    expect(isPastEvent(event, new Date(2026, 11, 17, 0, 0).getTime())).toBe(true);
+    expect(isPastEvent(event, new Date(2026, 11, 17, 9, 0).getTime())).toBe(true);
+  });
 });
