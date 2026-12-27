@@ -1,11 +1,9 @@
-import { useState } from 'react';
 import { Alert, Platform } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { Button, Stack, Typography } from '@/ui/components';
 import { hostKeyFromUrl } from '@/services/shared/certPins';
-import { getClientCertAlias, removeClientCertAlias, setClientCertAlias } from '@/services/shared/clientCerts';
-import { TlsTrust } from '@/services/shared/nativeTlsTrust';
+import { chooseClientCert, removeClientCertAlias, useClientCertAlias } from '@/services/shared/clientCerts';
 import type { Account } from '@/types';
 
 interface Props {
@@ -16,16 +14,9 @@ interface Props {
 export function AccountClientCertCard({ account, style }: Props) {
   const { t } = useTranslation();
   const host = hostKeyFromUrl(account.baseUrl);
-  const [alias, setAlias] = useState(() => getClientCertAlias(host));
+  const alias = useClientCertAlias(host);
 
   if (Platform.OS !== 'android' || !alias) return null;
-
-  const handleChange = async () => {
-    const chosen = await TlsTrust.chooseClientCertificate(host);
-    if (!chosen) return;
-    setClientCertAlias(host, chosen);
-    setAlias(chosen);
-  };
 
   const handleRemove = () => {
     Alert.alert(
@@ -36,10 +27,7 @@ export function AccountClientCertCard({ account, style }: Props) {
         {
           text: t('common.remove'),
           style: 'destructive',
-          onPress: () => {
-            removeClientCertAlias(host);
-            setAlias(undefined);
-          },
+          onPress: () => removeClientCertAlias(host),
         },
       ],
     );
@@ -54,7 +42,7 @@ export function AccountClientCertCard({ account, style }: Props) {
           {t('clientCert.accountHint', { host })}
         </Typography>
       </Stack>
-      <Button testID="account-client-cert-change" variant="secondary" title={t('clientCert.change')} onPress={handleChange} />
+      <Button testID="account-client-cert-change" variant="secondary" title={t('clientCert.change')} onPress={() => chooseClientCert(host)} />
       <Button
         testID="account-client-cert-remove"
         variant="ghost"

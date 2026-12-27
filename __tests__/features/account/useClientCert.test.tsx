@@ -2,8 +2,7 @@ import { renderHook, act } from '@testing-library/react-native';
 import { useClientCert } from '@/features/account/hooks/useClientCert';
 import { ClientCertRequiredError } from '@/services/shared/trustedFetch';
 import { TlsTrust } from '@/services/shared/nativeTlsTrust';
-import { getClientCertAlias, setClientCertAlias } from '@/services/shared/clientCerts';
-import { HttpError } from '@/services/shared/errors';
+import { getClientCertAlias } from '@/services/shared/clientCerts';
 import { storage } from '@/storage';
 
 const chooser = TlsTrust.chooseClientCertificate as jest.Mock;
@@ -27,7 +26,7 @@ describe('useClientCert', () => {
 
     let outcome: string | undefined;
     await act(async () => {
-      outcome = await result.current.run('https://h', attempt);
+      outcome = await result.current.run(attempt);
     });
     expect(outcome).toBeUndefined();
     expect(result.current.pending).toMatchObject({ host: 'h:443', reason: 'missing' });
@@ -42,7 +41,7 @@ describe('useClientCert', () => {
     expect(result.current.pending).toBeNull();
 
     await act(async () => {
-      outcome = await result.current.run('https://h', attempt);
+      outcome = await result.current.run(attempt);
     });
     expect(outcome).toBe('done');
   });
@@ -51,7 +50,7 @@ describe('useClientCert', () => {
     chooser.mockResolvedValueOnce(null);
     const { result } = renderHook(() => useClientCert());
     await act(async () => {
-      await result.current.run('https://h', async () => {
+      await result.current.run(async () => {
         throw certRequired();
       });
     });
@@ -76,36 +75,41 @@ describe('useClientCert', () => {
     expect(TlsTrust.openCertificateInstaller).toHaveBeenCalledTimes(1);
   });
 
-  it.each([400, 403])('shows a refused certificate when the server answers %i to it', async (status) => {
-    setClientCertAlias('h:443', 'agent');
+  it('retries once when the choose button is pressed twice', async () => {
+    let pick: (alias: string) => void = () => undefined;
+    chooser.mockReturnValueOnce(new Promise((resolve) => { pick = resolve; }));
     const { result } = renderHook(() => useClientCert());
-    let outcome: string | undefined = 'untouched';
     await act(async () => {
-      outcome = await result.current.run('https://h', async () => {
-        throw new HttpError(status, 'validateCredentials');
-      });
+      await result.current.run(async () => { throw certRequired(); });
     });
-    expect(outcome).toBeUndefined();
-    expect(result.current.pending).toMatchObject({ host: 'h:443', reason: 'refused' });
+
+    let outcomes: boolean[] = [];
+    await act(async () => {
+      const presses = Promise.all([result.current.choose(), result.current.choose()]);
+      pick('agent');
+      outcomes = await presses;
+    });
+    expect(chooser).toHaveBeenCalledTimes(1);
+    expect(outcomes).toEqual([true, false]);
+    expect(result.current.pending).toBeNull();
   });
 
-  it('leaves a 403 alone when no certificate is set for the host', async () => {
+  it('treats a system picker that cannot open as nothing chosen', async () => {
+    chooser.mockRejectedValueOnce(new Error('NO_ACTIVITY'));
     const { result } = renderHook(() => useClientCert());
-    await expect(
-      act(async () => {
-        await result.current.run('https://h', async () => {
-          throw new HttpError(403, 'validateCredentials');
-        });
-      }),
-    ).rejects.toThrow('403');
-    expect(result.current.pending).toBeNull();
+    await act(async () => {
+      await result.current.run(async () => { throw certRequired(); });
+    });
+    await act(async () => { await result.current.choose(); });
+    expect(result.current.pending).not.toBeNull();
+    expect(result.current.notChosen).toBe(true);
   });
 
   it('rethrows other errors', async () => {
     const { result } = renderHook(() => useClientCert());
     await expect(
       act(async () => {
-        await result.current.run('https://h', async () => {
+        await result.current.run(async () => {
           throw new Error('boom');
         });
       }),

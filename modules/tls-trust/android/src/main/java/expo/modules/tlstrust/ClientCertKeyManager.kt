@@ -12,6 +12,8 @@ import java.security.Principal
 import java.security.PrivateKey
 import java.security.cert.X509Certificate
 import javax.net.ssl.SSLEngine
+import javax.net.ssl.SSLPeerUnverifiedException
+import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509ExtendedKeyManager
 
 interface ClientKeySource {
@@ -27,15 +29,18 @@ class KeyChainKeySource(private val context: Context) : ClientKeySource {
 enum class ClientCertProblem(val reason: String) {
   MISSING("missing"),
   UNAVAILABLE("unavailable"),
+  REFUSED("refused"),
 }
 
 private val CERTIFICATE_REFUSAL_STATUSES = setOf(400, 403)
 
-private fun isUnreachable(failure: Throwable): Boolean =
+private fun isUnrelated(failure: Throwable): Boolean =
   failure is InterruptedIOException || failure is UnknownHostException ||
-    failure is ConnectException || failure is NoRouteToHostException
+    failure is ConnectException || failure is NoRouteToHostException ||
+    failure is SSLPeerUnverifiedException
 
 class ClientCertKeyManager(
+  private val host: String,
   private val alias: String?,
   private val source: ClientKeySource,
 ) : X509ExtendedKeyManager() {
@@ -47,24 +52,18 @@ class ClientCertKeyManager(
   private var material: Pair<PrivateKey, Array<X509Certificate>>? = null
 
   @Volatile
-  private var worksWithoutCertificate = false
+  private var accepted = false
 
   fun problemAfter(status: Int): ClientCertProblem? {
     if (status in CERTIFICATE_REFUSAL_STATUSES) return problem
-    if (problem != null) {
-      worksWithoutCertificate = true
-      problem = null
-    }
+    if (problem == ClientCertProblem.MISSING || problem == ClientCertProblem.REFUSED) accepted = true
+    problem = null
     return null
   }
 
   fun problemAfter(failure: IOException): ClientCertProblem? {
     val attempts = listOf<Throwable>(failure) + failure.suppressed
-    return if (attempts.all(::isUnreachable)) null else problem
-  }
-
-  private fun report(found: ClientCertProblem) {
-    if (!worksWithoutCertificate) problem = found
+    return if (attempts.all(::isUnrelated)) null else problem
   }
 
   private fun load(name: String): Pair<PrivateKey, Array<X509Certificate>>? = try {
@@ -75,27 +74,28 @@ class ClientCertKeyManager(
     null
   }
 
-  private fun chooseAlias(): String? {
+  private fun chooseAlias(peerHost: String?): String? {
+    if (peerHost != null && !peerHost.equals(host, ignoreCase = true)) return null
     val name = alias
     if (name == null) {
-      report(ClientCertProblem.MISSING)
+      problem = ClientCertProblem.MISSING.takeUnless { accepted }
       return null
     }
     val loaded = load(name)
     if (loaded == null) {
-      report(ClientCertProblem.UNAVAILABLE)
+      problem = ClientCertProblem.UNAVAILABLE
       return null
     }
     material = loaded
-    problem = null
+    problem = ClientCertProblem.REFUSED.takeUnless { accepted }
     return name
   }
 
   override fun chooseClientAlias(keyTypes: Array<out String>?, issuers: Array<out Principal>?, socket: Socket?): String? =
-    chooseAlias()
+    chooseAlias((socket as? SSLSocket)?.handshakeSession?.peerHost)
 
   override fun chooseEngineClientAlias(keyTypes: Array<out String>?, issuers: Array<out Principal>?, engine: SSLEngine?): String? =
-    chooseAlias()
+    chooseAlias(engine?.peerHost)
 
   override fun getClientAliases(keyType: String?, issuers: Array<out Principal>?): Array<String>? =
     alias?.let { arrayOf(it) }

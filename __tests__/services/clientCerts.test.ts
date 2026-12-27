@@ -4,10 +4,8 @@ import {
   setClientCertAlias,
   removeClientCertAlias,
   pushClientCertsToNative,
-  refusedClientCertHost,
 } from '@/services/shared/clientCerts';
 import { Platform } from 'react-native';
-import { HttpError } from '@/services/shared/errors';
 import { storage } from '@/storage';
 import { TlsTrust } from '@/services/shared/nativeTlsTrust';
 
@@ -62,14 +60,5 @@ describe('clientCerts', () => {
     storage.set('client_cert_aliases', JSON.stringify({ 'a:443': 'one' }));
     pushClientCertsToNative();
     expect(TlsTrust.setClientCertAliases).toHaveBeenLastCalledWith({ 'a:443': 'one' });
-  });
-
-  it('treats a 403 as a refused certificate only when one is set for the host', () => {
-    expect(refusedClientCertHost(new HttpError(403, 'validateCredentials'), 'https://cloud.example')).toBeNull();
-    setClientCertAlias('cloud.example:443', 'phone');
-    expect(refusedClientCertHost(new HttpError(403, 'validateCredentials'), 'https://cloud.example')).toBe('cloud.example:443');
-    expect(refusedClientCertHost(new HttpError(401, 'validateCredentials'), 'https://cloud.example')).toBeNull();
-    expect(refusedClientCertHost(new Error('403'), 'https://cloud.example')).toBeNull();
-    expect(refusedClientCertHost(new HttpError(403, 'validateCredentials'), 'https://other.example')).toBeNull();
   });
 });

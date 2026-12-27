@@ -48,6 +48,12 @@ describe('AccountClientCertCard', () => {
     expect(getByTestId('account-client-cert-alias')).toHaveTextContent('phone-2027');
   });
 
+  it('follows a certificate chosen elsewhere on the screen', () => {
+    const { getByTestId } = render(<AccountClientCertCard account={account as never} />, { wrapper });
+    act(() => setClientCertAlias('cloud.example:443', 'phone'));
+    expect(getByTestId('account-client-cert-alias')).toHaveTextContent('phone');
+  });
+
   it('removes the certificate after confirmation', () => {
     setClientCertAlias('cloud.example:443', 'phone');
     const alert = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {

@@ -182,7 +182,7 @@ export async function trustedFetch(url: string, init: Init = {}): Promise<Truste
             }
 
             if (result.type === 'client_cert_required') {
-                throw new ClientCertRequiredError(result);
+                throw new ClientCertRequiredError({...result, host: hostKeyFromUrl(url)});
             }
 
             if (result.type === 'response') {

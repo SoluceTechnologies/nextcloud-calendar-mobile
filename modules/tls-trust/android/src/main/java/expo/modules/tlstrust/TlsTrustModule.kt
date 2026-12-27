@@ -1,5 +1,6 @@
 package expo.modules.tlstrust
 
+import android.content.ActivityNotFoundException
 import android.security.KeyChain
 import android.util.Base64
 import expo.modules.kotlin.Promise
@@ -9,6 +10,7 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -63,6 +65,9 @@ class TlsTrustModule : Module() {
     return "${url.host}:$port"
   }
 
+  private fun normalized(hostKey: String): String =
+    "https://$hostKey".toHttpUrlOrNull()?.let(::hostKey) ?: hostKey
+
   private fun iso(date: java.util.Date): String {
     val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
     fmt.timeZone = TimeZone.getTimeZone("UTC")
@@ -89,7 +94,7 @@ class TlsTrustModule : Module() {
       }
       override fun getAcceptedIssuers(): Array<X509Certificate> = defaultTrust.acceptedIssuers
     }
-    val keyManager = ClientCertKeyManager(clientCertAliases[hostKey], keySource)
+    val keyManager = ClientCertKeyManager(hostKey.substringBeforeLast(':'), clientCertAliases[hostKey], keySource)
     val sslContext = SSLContext.getInstance("TLS")
     sslContext.init(arrayOf<KeyManager>(keyManager), arrayOf<TrustManager>(trustManager), null)
     val http = sharedClient.newBuilder()
@@ -119,9 +124,10 @@ class TlsTrustModule : Module() {
     }
 
     Function("setClientCertAliases") { map: Map<String, String> ->
-      if (map != clientCertAliases) {
+      val aliases = map.mapKeys { normalized(it.key) }
+      if (aliases != clientCertAliases) {
         clientCertAliases.clear()
-        clientCertAliases.putAll(map)
+        clientCertAliases.putAll(aliases)
         clientsByHostKey.clear()
         sharedClient.connectionPool.evictAll()
       }
@@ -142,14 +148,18 @@ class TlsTrustModule : Module() {
         null,
         hostname,
         port,
-        clientCertAliases[host],
+        clientCertAliases[normalized(host)],
       )
     }
 
     Function("openCertificateInstaller") {
       val activity = appContext.currentActivity ?: return@Function false
-      activity.startActivity(KeyChain.createInstallIntent())
-      true
+      try {
+        activity.startActivity(KeyChain.createInstallIntent())
+        true
+      } catch (e: ActivityNotFoundException) {
+        false
+      }
     }
 
     AsyncFunction("request") { params: Map<String, Any?>, promise: Promise ->

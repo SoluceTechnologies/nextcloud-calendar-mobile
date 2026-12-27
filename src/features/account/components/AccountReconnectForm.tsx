@@ -42,19 +42,26 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
   const clientCert = useClientCert();
   const cleartextConsent = useCleartextConsent();
   const lastAttempt = useRef<() => void>(undefined);
+  const attemptWithClientCert = useRef<() => void>(undefined);
+
+  const withServerPrompts = <T,>(attempt: () => Promise<T>) =>
+    cleartextConsent.run(async () => clientCert.run(async () => certTrust.run(attempt)));
+
+  function retryWith(attempt: () => void, withClientCert = attempt) {
+    lastAttempt.current = attempt;
+    attemptWithClientCert.current = withClientCert;
+  }
 
   async function submit(password: string, username?: string, ownsAppPassword = false) {
     setErrors({});
     setFormError(null);
     setDone(false);
-    lastAttempt.current = () => submit(password, username, ownsAppPassword);
+    retryWith(() => submit(password, username, ownsAppPassword));
     try {
-      const ok = await cleartextConsent.run(async () => clientCert.run(account.baseUrl, async () =>
-        certTrust.run(async () => {
-          await reconnect.mutateAsync({ appPassword: password, username, ownsAppPassword });
-          return true;
-        }),
-      ));
+      const ok = await withServerPrompts(async () => {
+        await reconnect.mutateAsync({ appPassword: password, username, ownsAppPassword });
+        return true;
+      });
       if (!ok) return;
       setAppPassword('');
       setDone(true);
@@ -76,7 +83,7 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
   }
 
   async function handleChooseClientCert() {
-    if (await clientCert.choose()) lastAttempt.current?.();
+    if (await clientCert.choose()) attemptWithClientCert.current?.();
   }
 
   function handleConsentCleartext() {
@@ -87,13 +94,11 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
   async function handleBrowserLogin() {
     setFormError(null);
     setDone(false);
-    lastAttempt.current = handleBrowserLogin;
+    retryWith(handleBrowserLogin, () => submit(account.appPassword, undefined, account.ownsAppPassword));
     setBrowserLoginRunning(true);
     let loginData: NcLoginData | null | undefined;
     try {
-      loginData = await cleartextConsent.run(async () => clientCert.run(account.baseUrl, async () =>
-        certTrust.run(async () => loginWithBrowser(account.baseUrl)),
-      ));
+      loginData = await withServerPrompts(() => loginWithBrowser(account.baseUrl));
     } catch (error) {
       setFormError(describeMutationError(error));
     }
@@ -109,14 +114,16 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
     }
 
     setFormError(null);
+    retryWith(() => handleLoginData(data));
     setExchanging(true);
     try {
-      const password = await exchangeOneTimeToken({
+      const password = await withServerPrompts(() => exchangeOneTimeToken({
         baseUrl: data.server,
         username: data.user,
         oneTimeToken: data.password,
-      });
+      }));
       setExchanging(false);
+      if (!password) return;
       await submit(password, data.user, true);
     } catch (error) {
       setExchanging(false);

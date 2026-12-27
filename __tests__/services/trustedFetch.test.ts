@@ -92,6 +92,11 @@ describe('trustedFetch', () => {
     await expect(trustedFetch('https://h/x')).rejects.toMatchObject({ host: 'h:443', sha256: 'AA:BB' });
   });
 
+  it('names the server as the account does, not as the native module does', async () => {
+    req.mockResolvedValue({ type: 'client_cert_required', host: '2001:db8::1:443', reason: 'missing' });
+    await expect(trustedFetch('https://[2001:db8::1]/x')).rejects.toMatchObject({ host: '[2001:db8::1]:443' });
+  });
+
   it('throws ClientCertRequiredError on client_cert_required and does not retry it', async () => {
     req.mockResolvedValue({ type: 'client_cert_required', host: 'h:443', reason: 'unavailable' });
     await expect(trustedFetch('https://h/x', { maxRetries: 3 })).rejects.toBeInstanceOf(ClientCertRequiredError);

@@ -52,6 +52,9 @@ export default function SetupScreen() {
   const cleartextConsent = useCleartextConsent();
   const lastAttempt = useRef<() => void>(undefined);
 
+  const withServerPrompts = <T,>(attempt: () => Promise<T>) =>
+    cleartextConsent.run(async () => clientCert.run(async () => certTrust.run(attempt)));
+
   function describeConnectError(error: unknown): string {
     const status = error instanceof HttpError ? error.status : undefined;
     return status === 401 ? t('setup.errors.invalidCreds')
@@ -70,23 +73,21 @@ export default function SetupScreen() {
     const normalizedUrl = normalizeServerUrl(params.baseUrl);
     setLoading(true);
     try {
-      const connected = await cleartextConsent.run(async () => clientCert.run(normalizedUrl, async () =>
-        certTrust.run(async () => {
-          const baseUrl = await maybeUpgradeToHttps(normalizedUrl);
-          const { davUserId } = await validateCredentials({
-            baseUrl,
-            username: params.username,
-            appPassword: params.appPassword,
-          });
-          const userInfo = await fetchUserInfo({
-            baseUrl,
-            username: params.username,
-            appPassword: params.appPassword,
-            davUserId,
-          });
-          return { davUserId, userInfo, baseUrl };
-        }),
-      ));
+      const connected = await withServerPrompts(async () => {
+        const baseUrl = await maybeUpgradeToHttps(normalizedUrl);
+        const { davUserId } = await validateCredentials({
+          baseUrl,
+          username: params.username,
+          appPassword: params.appPassword,
+        });
+        const userInfo = await fetchUserInfo({
+          baseUrl,
+          username: params.username,
+          appPassword: params.appPassword,
+          davUserId,
+        });
+        return { davUserId, userInfo, baseUrl };
+      });
 
       if (!connected) return;
 
@@ -134,9 +135,7 @@ export default function SetupScreen() {
     const normalizedUrl = normalizeServerUrl(baseUrl);
     let loginData: NcLoginData | null | undefined;
     try {
-      loginData = await cleartextConsent.run(async () => clientCert.run(normalizedUrl, async () =>
-        certTrust.run(async () => loginWithBrowser(await maybeUpgradeToHttps(normalizedUrl))),
-      ));
+      loginData = await withServerPrompts(async () => loginWithBrowser(await maybeUpgradeToHttps(normalizedUrl)));
     } catch (loginError: unknown) {
       setError(describeConnectError(loginError));
     } finally {
@@ -181,14 +180,15 @@ export default function SetupScreen() {
     }
 
     setError(null);
+    lastAttempt.current = () => handleLoginData(data);
     setLoading(true);
-    let appPassword: string;
+    let appPassword: string | undefined;
     try {
-      appPassword = await exchangeOneTimeToken({
+      appPassword = await withServerPrompts(() => exchangeOneTimeToken({
         baseUrl: data.server,
         username: data.user,
         oneTimeToken: data.password,
-      });
+      }));
     } catch (e: unknown) {
       setLoading(false);
       const status = e instanceof HttpError ? e.status : undefined;
@@ -200,6 +200,7 @@ export default function SetupScreen() {
       return;
     }
     setLoading(false);
+    if (!appPassword) return;
     setAppPassword(appPassword);
     await connectWith({ baseUrl: data.server, username: data.user, appPassword, ownsAppPassword: true });
   }

@@ -24,6 +24,7 @@ import java.security.PrivateKey
 import java.security.cert.X509Certificate
 import javax.net.ssl.KeyManager
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLPeerUnverifiedException
 import javax.net.ssl.TrustManager
 
 class ClientCertKeyManagerTest {
@@ -77,10 +78,9 @@ class ClientCertKeyManagerTest {
   fun presentsTheChosenCertificateWhenTheServerRequiresOne() {
     server.requireClientAuth()
     server.enqueue(MockResponse().setBody("ok"))
-    val keyManager = ClientCertKeyManager("agent", FakeKeySource(clientCertificate))
+    val keyManager = ClientCertKeyManager("localhost", "agent", FakeKeySource(clientCertificate))
 
-    assertEquals(200, get(clientWith(keyManager)))
-    assertNull(keyManager.problem)
+    assertNull(keyManager.problemAfter(get(clientWith(keyManager))))
     val presented = server.takeRequest().handshake!!.peerCertificates.first() as X509Certificate
     assertEquals(clientCertificate.certificate, presented)
   }
@@ -89,7 +89,7 @@ class ClientCertKeyManagerTest {
   fun reportsMissingWhenNoCertificateIsChosen() {
     server.requireClientAuth()
     server.enqueue(MockResponse().setBody("ok"))
-    val keyManager = ClientCertKeyManager(null, FakeKeySource(clientCertificate))
+    val keyManager = ClientCertKeyManager("localhost", null, FakeKeySource(clientCertificate))
 
     assertFails(clientWith(keyManager))
     assertEquals(ClientCertProblem.MISSING, keyManager.problem)
@@ -99,7 +99,7 @@ class ClientCertKeyManagerTest {
   fun reportsUnavailableWhenTheChosenKeyIsGone() {
     server.requireClientAuth()
     server.enqueue(MockResponse().setBody("ok"))
-    val keyManager = ClientCertKeyManager("agent", FakeKeySource(null, IllegalStateException("removed from KeyChain")))
+    val keyManager = ClientCertKeyManager("localhost", "agent", FakeKeySource(null, IllegalStateException("removed from KeyChain")))
 
     assertFails(clientWith(keyManager))
     assertEquals(ClientCertProblem.UNAVAILABLE, keyManager.problem)
@@ -108,7 +108,7 @@ class ClientCertKeyManagerTest {
   @Test
   fun leavesServersThatDoNotAskForACertificateAlone() {
     server.enqueue(MockResponse().setBody("ok"))
-    val keyManager = ClientCertKeyManager(null, FakeKeySource(null))
+    val keyManager = ClientCertKeyManager("localhost", null, FakeKeySource(null))
 
     assertEquals(200, get(clientWith(keyManager)))
     assertNull(keyManager.problem)
@@ -128,7 +128,7 @@ class ClientCertKeyManagerTest {
   fun blamesTheMissingCertificateWhenTheServerCutsTheConnection() {
     server.requireClientAuth()
     server.enqueue(MockResponse().setBody("ok"))
-    val keyManager = ClientCertKeyManager(null, FakeKeySource(null))
+    val keyManager = ClientCertKeyManager("localhost", null, FakeKeySource(null))
 
     val failure = failureOf(clientWith(keyManager))
 
@@ -140,7 +140,7 @@ class ClientCertKeyManagerTest {
     server.requestClientAuth()
     server.enqueue(MockResponse().setResponseCode(400))
     server.enqueue(MockResponse().setResponseCode(403))
-    val keyManager = ClientCertKeyManager(null, FakeKeySource(null))
+    val keyManager = ClientCertKeyManager("localhost", null, FakeKeySource(null))
     val client = clientWith(keyManager)
 
     assertEquals(ClientCertProblem.MISSING, keyManager.problemAfter(get(client)))
@@ -154,7 +154,7 @@ class ClientCertKeyManagerTest {
     server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
     server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
     server.enqueue(MockResponse().setResponseCode(403))
-    val keyManager = ClientCertKeyManager(null, FakeKeySource(null))
+    val keyManager = ClientCertKeyManager("localhost", null, FakeKeySource(null))
     val client = clientWith(keyManager).newBuilder().retryOnConnectionFailure(false).build()
 
     assertNull(keyManager.problemAfter(get(client)))
@@ -167,7 +167,7 @@ class ClientCertKeyManagerTest {
   fun neverBlamesTheCertificateForAnUnreachableOrSlowServer() {
     server.requireClientAuth()
     server.enqueue(MockResponse().setBody("ok"))
-    val keyManager = ClientCertKeyManager(null, FakeKeySource(null))
+    val keyManager = ClientCertKeyManager("localhost", null, FakeKeySource(null))
     failureOf(clientWith(keyManager))
 
     assertNull(keyManager.problemAfter(SocketTimeoutException("timeout")))
@@ -175,17 +175,75 @@ class ClientCertKeyManagerTest {
     assertNull(keyManager.problemAfter(UnknownHostException("cloud.example.com")))
     assertNull(keyManager.problemAfter(ConnectException("refused")))
     assertNull(keyManager.problemAfter(NoRouteToHostException("offline")))
+    assertNull(keyManager.problemAfter(SSLPeerUnverifiedException("hostname mismatch")))
   }
 
   @Test
   fun readsTheRefusalHiddenBehindALaterUnreachableAddress() {
     server.requireClientAuth()
     server.enqueue(MockResponse().setBody("ok"))
-    val keyManager = ClientCertKeyManager(null, FakeKeySource(null))
+    val keyManager = ClientCertKeyManager("localhost", null, FakeKeySource(null))
     failureOf(clientWith(keyManager))
 
     val lastAttempt = ConnectException("refused").apply { addSuppressed(IOException("connection reset")) }
 
     assertEquals(ClientCertProblem.MISSING, keyManager.problemAfter(lastAttempt))
+  }
+
+  private val strangerCertificate = HeldCertificate.Builder().commonName("stranger").build()
+
+  @Test
+  fun reportsTheChosenCertificateAsRefusedWhenTheServerCutsTheConnection() {
+    server.requireClientAuth()
+    server.enqueue(MockResponse().setBody("ok"))
+    val keyManager = ClientCertKeyManager("localhost", "stranger", FakeKeySource(strangerCertificate))
+
+    assertEquals(ClientCertProblem.REFUSED, keyManager.problemAfter(failureOf(clientWith(keyManager))))
+  }
+
+  @Test
+  fun reportsTheChosenCertificateAsRefusedWhenTheServerSaysSo() {
+    server.requestClientAuth()
+    server.enqueue(MockResponse().setResponseCode(400))
+    val keyManager = ClientCertKeyManager("localhost", "agent", FakeKeySource(clientCertificate))
+
+    assertEquals(ClientCertProblem.REFUSED, keyManager.problemAfter(get(clientWith(keyManager))))
+  }
+
+  @Test
+  fun neverCallsAnAcceptedCertificateRefused() {
+    server.requireClientAuth()
+    server.enqueue(MockResponse().setBody("ok").setHeader("Connection", "close"))
+    server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+    server.enqueue(MockResponse().setResponseCode(403))
+    val keyManager = ClientCertKeyManager("localhost", "agent", FakeKeySource(clientCertificate))
+    val client = clientWith(keyManager).newBuilder().retryOnConnectionFailure(false).build()
+
+    assertNull(keyManager.problemAfter(get(client)))
+    assertNull(keyManager.problemAfter(failureOf(client)))
+    assertNull(keyManager.problemAfter(get(client)))
+  }
+
+  @Test
+  fun stillReportsAKeyRemovedWhileAnOlderConnectionKeepsAnswering() {
+    server.requireClientAuth()
+    server.enqueue(MockResponse().setBody("ok"))
+    val keyManager = ClientCertKeyManager("localhost", "agent", FakeKeySource(null))
+
+    failureOf(clientWith(keyManager))
+    assertNull(keyManager.problemAfter(200))
+
+    assertEquals(ClientCertProblem.UNAVAILABLE, keyManager.problemAfter(failureOf(clientWith(keyManager))))
+  }
+
+  @Test
+  fun keepsTheCertificateToTheServerItWasChosenFor() {
+    server.requestClientAuth()
+    server.enqueue(MockResponse().setBody("ok"))
+    val keyManager = ClientCertKeyManager("cloud.example.com", "agent", FakeKeySource(clientCertificate))
+
+    assertEquals(200, get(clientWith(keyManager)))
+    assertNull(keyManager.problem)
+    assertTrue(server.takeRequest().handshake!!.peerCertificates.isEmpty())
   }
 }
