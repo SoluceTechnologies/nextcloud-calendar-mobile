@@ -9,6 +9,7 @@
     "errorGeneric": "Qualcosa è andato storto. Riprova.",
     "errorAuth": "Autenticazione non riuscita. Accedi di nuovo.",
     "errorNotFound": "Questo elemento non esiste più sul server.",
+    "errorConflict": "Nel frattempo questo evento è stato modificato altrove, quindi non è stato salvato nulla. Riprovando, quella modifica verrà sostituita.",
     "errorServer": "Il server è temporaneamente non disponibile. Riprova più tardi.",
     "errorRateLimited": "Troppe richieste. Attendi un momento e riprova.",
     "errorRateLimitedRetry": "Troppe richieste. Riprova tra {{seconds}} s.",

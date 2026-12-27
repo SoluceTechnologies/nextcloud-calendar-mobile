@@ -9,6 +9,7 @@
     "errorGeneric": "Noget gik galt. Prøv igen.",
     "errorAuth": "Godkendelsen mislykkedes. Log ind igen.",
     "errorNotFound": "Elementet findes ikke længere på serveren.",
+    "errorConflict": "Begivenheden er i mellemtiden blevet ændret et andet sted, så intet blev gemt. Hvis du prøver igen, erstattes den ændring.",
     "errorServer": "Serveren er midlertidigt utilgængelig. Prøv igen senere.",
     "errorRateLimited": "For mange forespørgsler. Vent et øjeblik, og prøv igen.",
     "errorRateLimitedRetry": "For mange forespørgsler. Prøv igen om {{seconds}} s.",

@@ -130,6 +130,26 @@ describe('trustedFetch', () => {
     expect(req).toHaveBeenCalledTimes(3);
   });
 
+  it('does not retry a conditional write after an ambiguous network failure', async () => {
+    req.mockClear();
+    req.mockRejectedValue(new Error('timeout'));
+    await expect(
+      trustedFetch('https://h/x', { method: 'PUT', headers: { 'If-Match': '"v1"' }, maxRetries: 2 }),
+    ).rejects.toThrow('Network request failed');
+    expect(req).toHaveBeenCalledTimes(1);
+    req.mockReset();
+  });
+
+  it('does not retry a conditional write the server may have applied', async () => {
+    mockSequence([
+      { type: 'response', status: 504, headers: {}, bodyBase64: '' },
+      { type: 'response', status: 412, headers: {}, bodyBase64: '' },
+    ]);
+    const res = await trustedFetch('https://h/x', { method: 'PUT', headers: { 'If-Match': '"v1"' }, maxRetries: 2 });
+    expect(res.status).toBe(504);
+    expect(req).toHaveBeenCalledTimes(1);
+  });
+
   it('does not retry 4xx errors', async () => {
     mockSequence([
       { type: 'response', status: 401, headers: {}, bodyBase64: '' },

@@ -9,6 +9,7 @@
     "errorGeneric": "Eppes ass schifgaangen. Probéier et wgl. nach eng Kéier.",
     "errorAuth": "Authentifikatioun feelgeschloen. Mell dech wgl. nach eng Kéier un.",
     "errorNotFound": "Dëst Element existéiert net méi um Server.",
+    "errorConflict": "Dëst Evenement gouf an der Tëschenzäit soss anzwousch geännert, dofir gouf näischt gespäichert. Wann s du et nach eng Kéier probéiers, gëtt déi Ännerung ersat.",
     "errorServer": "De Server ass momentan net erreechbar. Probéier et wgl. méi spéit nach eng Kéier.",
     "errorRateLimited": "Ze vill Ufroen. Waart wgl. e Moment a probéier et nach eng Kéier.",
     "errorRateLimitedRetry": "Ze vill Ufroen. Probéier et wgl. a(n) {{seconds}} s nach eng Kéier.",

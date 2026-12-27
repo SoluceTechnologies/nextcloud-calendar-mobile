@@ -9,6 +9,7 @@
     "errorGeneric": "Something went wrong. Please try again.",
     "errorAuth": "Authentication failed. Please sign in again.",
     "errorNotFound": "This item no longer exists on the server.",
+    "errorConflict": "This event was changed elsewhere in the meantime, so nothing was saved. Trying again will replace that change.",
     "errorServer": "The server is temporarily unavailable. Please try again later.",
     "errorRateLimited": "Too many requests. Please wait a moment and try again.",
     "errorRateLimitedRetry": "Too many requests. Please try again in {{seconds}}s.",

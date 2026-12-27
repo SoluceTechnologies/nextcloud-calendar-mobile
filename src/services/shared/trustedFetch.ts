@@ -83,6 +83,10 @@ function toRecord(h?: Record<string, string> | Headers): Record<string, string> 
     return h as Record<string, string>;
 }
 
+function wasNotProcessed(status: number): boolean {
+    return status === 429 || status === 503;
+}
+
 function isRetryableStatus(status: number): boolean {
     return status === 429 || [500, 502, 503, 504].includes(status);
 }
@@ -154,6 +158,7 @@ export async function trustedFetch(url: string, init: Init = {}): Promise<Truste
     }
 
     const maxRetries = init.maxRetries ?? 0;
+    const isConditionalWrite = 'If-Match' in toRecord(init.headers);
     let lastError: unknown;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -165,7 +170,7 @@ export async function trustedFetch(url: string, init: Init = {}): Promise<Truste
             }
 
             if (result.type === 'response') {
-                if (isRetryableStatus(result.status)) {
+                if (isRetryableStatus(result.status) && (!isConditionalWrite || wasNotProcessed(result.status))) {
                     if (attempt < maxRetries) {
                         const retryAfter = parseRetryAfter(result.headers['retry-after'] ?? null);
                         const delayMs = result.status === 429 && retryAfter != null
@@ -185,7 +190,7 @@ export async function trustedFetch(url: string, init: Init = {}): Promise<Truste
 
             lastError = e;
 
-            if (attempt < maxRetries && isRetryableError(e)) {
+            if (attempt < maxRetries && isRetryableError(e) && !isConditionalWrite) {
                 await sleep(clampedBackoffMs(attempt));
                 continue;
             }

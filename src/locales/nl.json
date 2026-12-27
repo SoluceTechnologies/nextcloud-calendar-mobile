@@ -9,6 +9,7 @@
     "errorGeneric": "Er is iets misgegaan. Probeer het opnieuw.",
     "errorAuth": "Verificatie mislukt. Meld je opnieuw aan.",
     "errorNotFound": "Dit item bestaat niet meer op de server.",
+    "errorConflict": "Deze afspraak is intussen ergens anders gewijzigd, dus er is niets opgeslagen. Als je het opnieuw probeert, wordt die wijziging vervangen.",
     "errorServer": "De server is tijdelijk niet beschikbaar. Probeer het later opnieuw.",
     "errorRateLimited": "Te veel verzoeken. Wacht even en probeer het opnieuw.",
     "errorRateLimitedRetry": "Te veel verzoeken. Probeer het opnieuw over {{seconds}}s.",
