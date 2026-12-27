@@ -21,7 +21,6 @@ import { useCleartextConsent } from '@/features/account/hooks/useCleartextConsen
 import { loginWithBrowser } from '@/features/account/utils/browserLogin';
 import { normalizeServerUrl, serverKey } from '@/features/account/utils/account';
 import { maybeUpgradeToHttps } from '@/services/shared/httpsProbe';
-import { refusedClientCertHost } from '@/services/shared/clientCerts';
 import type { Account } from '@/types';
 import { useTranslation } from 'react-i18next';
 import { LanguageSheet } from '@/components/LanguageSheet';
@@ -71,7 +70,7 @@ export default function SetupScreen() {
     const normalizedUrl = normalizeServerUrl(params.baseUrl);
     setLoading(true);
     try {
-      const connected = await cleartextConsent.run(async () => clientCert.run(async () =>
+      const connected = await cleartextConsent.run(async () => clientCert.run(normalizedUrl, async () =>
         certTrust.run(async () => {
           const baseUrl = await maybeUpgradeToHttps(normalizedUrl);
           const { davUserId } = await validateCredentials({
@@ -115,11 +114,6 @@ export default function SetupScreen() {
       await refreshAccounts();
       router.replace('/(tabs)/calendar');
     } catch (e: unknown) {
-      const refusedHost = refusedClientCertHost(e, normalizedUrl);
-      if (refusedHost) {
-        clientCert.showRefused(refusedHost);
-        return;
-      }
       console.error(e);
       setError(describeConnectError(e));
     } finally {
@@ -137,15 +131,14 @@ export default function SetupScreen() {
     lastAttempt.current = handleBrowserLogin;
     setLoading(true);
     setBrowserLoginRunning(true);
+    const normalizedUrl = normalizeServerUrl(baseUrl);
     let loginData: NcLoginData | null | undefined;
     try {
-      loginData = await cleartextConsent.run(async () => clientCert.run(async () =>
-        certTrust.run(async () => loginWithBrowser(await maybeUpgradeToHttps(normalizeServerUrl(baseUrl)))),
+      loginData = await cleartextConsent.run(async () => clientCert.run(normalizedUrl, async () =>
+        certTrust.run(async () => loginWithBrowser(await maybeUpgradeToHttps(normalizedUrl))),
       ));
     } catch (loginError: unknown) {
-      const refusedHost = refusedClientCertHost(loginError, normalizeServerUrl(baseUrl));
-      if (refusedHost) clientCert.showRefused(refusedHost);
-      else setError(describeConnectError(loginError));
+      setError(describeConnectError(loginError));
     } finally {
       setLoading(false);
     }

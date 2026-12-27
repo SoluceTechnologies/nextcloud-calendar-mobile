@@ -2,7 +2,12 @@ package expo.modules.tlstrust
 
 import android.content.Context
 import android.security.KeyChain
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
 import java.net.Socket
+import java.net.UnknownHostException
 import java.security.Principal
 import java.security.PrivateKey
 import java.security.cert.X509Certificate
@@ -24,6 +29,12 @@ enum class ClientCertProblem(val reason: String) {
   UNAVAILABLE("unavailable"),
 }
 
+private val CERTIFICATE_REFUSAL_STATUSES = setOf(400, 403)
+
+private fun isUnreachable(failure: Throwable): Boolean =
+  failure is InterruptedIOException || failure is UnknownHostException ||
+    failure is ConnectException || failure is NoRouteToHostException
+
 class ClientCertKeyManager(
   private val alias: String?,
   private val source: ClientKeySource,
@@ -34,6 +45,27 @@ class ClientCertKeyManager(
 
   @Volatile
   private var material: Pair<PrivateKey, Array<X509Certificate>>? = null
+
+  @Volatile
+  private var worksWithoutCertificate = false
+
+  fun problemAfter(status: Int): ClientCertProblem? {
+    if (status in CERTIFICATE_REFUSAL_STATUSES) return problem
+    if (problem != null) {
+      worksWithoutCertificate = true
+      problem = null
+    }
+    return null
+  }
+
+  fun problemAfter(failure: IOException): ClientCertProblem? {
+    val attempts = listOf<Throwable>(failure) + failure.suppressed
+    return if (attempts.all(::isUnreachable)) null else problem
+  }
+
+  private fun report(found: ClientCertProblem) {
+    if (!worksWithoutCertificate) problem = found
+  }
 
   private fun load(name: String): Pair<PrivateKey, Array<X509Certificate>>? = try {
     val key = source.privateKey(name)
@@ -46,12 +78,12 @@ class ClientCertKeyManager(
   private fun chooseAlias(): String? {
     val name = alias
     if (name == null) {
-      problem = ClientCertProblem.MISSING
+      report(ClientCertProblem.MISSING)
       return null
     }
     val loaded = load(name)
     if (loaded == null) {
-      problem = ClientCertProblem.UNAVAILABLE
+      report(ClientCertProblem.UNAVAILABLE)
       return null
     }
     material = loaded

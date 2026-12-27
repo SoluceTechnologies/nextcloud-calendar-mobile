@@ -4,6 +4,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.After
@@ -14,6 +15,11 @@ import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.security.PrivateKey
 import java.security.cert.X509Certificate
 import javax.net.ssl.KeyManager
@@ -107,5 +113,79 @@ class ClientCertKeyManagerTest {
     assertEquals(200, get(clientWith(keyManager)))
     assertNull(keyManager.problem)
     assertTrue(server.takeRequest().handshake!!.peerCertificates.isEmpty())
+  }
+
+  private fun failureOf(client: OkHttpClient): IOException {
+    try {
+      get(client)
+    } catch (failure: IOException) {
+      return failure
+    }
+    throw AssertionError("request without an accepted client certificate succeeded")
+  }
+
+  @Test
+  fun blamesTheMissingCertificateWhenTheServerCutsTheConnection() {
+    server.requireClientAuth()
+    server.enqueue(MockResponse().setBody("ok"))
+    val keyManager = ClientCertKeyManager(null, FakeKeySource(null))
+
+    val failure = failureOf(clientWith(keyManager))
+
+    assertEquals(ClientCertProblem.MISSING, keyManager.problemAfter(failure))
+  }
+
+  @Test
+  fun blamesTheMissingCertificateWhenTheServerAnswersThatItIsRequired() {
+    server.requestClientAuth()
+    server.enqueue(MockResponse().setResponseCode(400))
+    server.enqueue(MockResponse().setResponseCode(403))
+    val keyManager = ClientCertKeyManager(null, FakeKeySource(null))
+    val client = clientWith(keyManager)
+
+    assertEquals(ClientCertProblem.MISSING, keyManager.problemAfter(get(client)))
+    assertEquals(ClientCertProblem.MISSING, keyManager.problemAfter(get(client)))
+  }
+
+  @Test
+  fun neverBlamesTheCertificateOnceTheServerAnsweredWithoutOne() {
+    server.requestClientAuth()
+    server.enqueue(MockResponse().setBody("ok").setHeader("Connection", "close"))
+    server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+    server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+    server.enqueue(MockResponse().setResponseCode(403))
+    val keyManager = ClientCertKeyManager(null, FakeKeySource(null))
+    val client = clientWith(keyManager).newBuilder().retryOnConnectionFailure(false).build()
+
+    assertNull(keyManager.problemAfter(get(client)))
+    assertNull(keyManager.problemAfter(failureOf(client)))
+    assertNull(keyManager.problemAfter(failureOf(client)))
+    assertNull(keyManager.problemAfter(get(client)))
+  }
+
+  @Test
+  fun neverBlamesTheCertificateForAnUnreachableOrSlowServer() {
+    server.requireClientAuth()
+    server.enqueue(MockResponse().setBody("ok"))
+    val keyManager = ClientCertKeyManager(null, FakeKeySource(null))
+    failureOf(clientWith(keyManager))
+
+    assertNull(keyManager.problemAfter(SocketTimeoutException("timeout")))
+    assertNull(keyManager.problemAfter(InterruptedIOException("timeout")))
+    assertNull(keyManager.problemAfter(UnknownHostException("cloud.example.com")))
+    assertNull(keyManager.problemAfter(ConnectException("refused")))
+    assertNull(keyManager.problemAfter(NoRouteToHostException("offline")))
+  }
+
+  @Test
+  fun readsTheRefusalHiddenBehindALaterUnreachableAddress() {
+    server.requireClientAuth()
+    server.enqueue(MockResponse().setBody("ok"))
+    val keyManager = ClientCertKeyManager(null, FakeKeySource(null))
+    failureOf(clientWith(keyManager))
+
+    val lastAttempt = ConnectException("refused").apply { addSuppressed(IOException("connection reset")) }
+
+    assertEquals(ClientCertProblem.MISSING, keyManager.problemAfter(lastAttempt))
   }
 }

@@ -1,32 +1,26 @@
 import { useCallback, useState } from 'react';
 import { ClientCertRequiredError } from '@/services/shared/trustedFetch';
 import { TlsTrust } from '@/services/shared/nativeTlsTrust';
-import { setClientCertAlias } from '@/services/shared/clientCerts';
+import { refusedClientCertHost, setClientCertAlias } from '@/services/shared/clientCerts';
 
 export function useClientCert() {
   const [pending, setPending] = useState<ClientCertRequiredError | null>(null);
   const [notChosen, setNotChosen] = useState(false);
 
-  const show = useCallback((error: ClientCertRequiredError) => {
-    setNotChosen(false);
-    setPending(error);
-  }, []);
-
-  const run = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
+  const run = useCallback(async <T,>(baseUrl: string, fn: () => Promise<T>): Promise<T | undefined> => {
     try {
       return await fn();
-    } catch (e) {
-      if (e instanceof ClientCertRequiredError) {
-        show(e);
-        return undefined;
-      }
-      throw e;
+    } catch (error) {
+      const refusedHost = refusedClientCertHost(error, baseUrl);
+      const certError = refusedHost
+        ? new ClientCertRequiredError({ type: 'client_cert_required', host: refusedHost, reason: 'refused' })
+        : error;
+      if (!(certError instanceof ClientCertRequiredError)) throw error;
+      setNotChosen(false);
+      setPending(certError);
+      return undefined;
     }
-  }, [show]);
-
-  const showRefused = useCallback((host: string) => {
-    show(new ClientCertRequiredError({ type: 'client_cert_required', host, reason: 'refused' }));
-  }, [show]);
+  }, []);
 
   const choose = useCallback(async (): Promise<boolean> => {
     if (!pending) return false;
@@ -51,5 +45,5 @@ export function useClientCert() {
     setPending(null);
   }, []);
 
-  return { pending, notChosen, run, showRefused, choose, install, dismiss };
+  return { pending, notChosen, run, choose, install, dismiss };
 }

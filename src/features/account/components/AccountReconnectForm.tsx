@@ -6,7 +6,6 @@ import { Eye, EyeOff, LogIn, QrCode } from 'lucide-react-native';
 import { Button, IconButton, Stack, TextField, Typography } from '@/ui/components';
 import { exchangeOneTimeToken } from '@/services/nextcloud/nextcloud';
 import { describeMutationError, HttpError } from '@/services/shared/errors';
-import { refusedClientCertHost } from '@/services/shared/clientCerts';
 import { useReconnectAccount } from '../hooks/useMutateAccount';
 import { useCertTrust } from '../hooks/useCertTrust';
 import { useClientCert } from '../hooks/useClientCert';
@@ -50,7 +49,7 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
     setDone(false);
     lastAttempt.current = () => submit(password, username, ownsAppPassword);
     try {
-      const ok = await cleartextConsent.run(async () => clientCert.run(async () =>
+      const ok = await cleartextConsent.run(async () => clientCert.run(account.baseUrl, async () =>
         certTrust.run(async () => {
           await reconnect.mutateAsync({ appPassword: password, username, ownsAppPassword });
           return true;
@@ -66,9 +65,7 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
           setFormError(t(`settings.account.errors.${error.fields.username}`));
         }
       } else {
-        const refusedHost = refusedClientCertHost(error, account.baseUrl);
-        if (refusedHost) clientCert.showRefused(refusedHost);
-        else setFormError(describeMutationError(error));
+        setFormError(describeMutationError(error));
       }
     }
   }
@@ -94,13 +91,11 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
     setBrowserLoginRunning(true);
     let loginData: NcLoginData | null | undefined;
     try {
-      loginData = await cleartextConsent.run(async () => clientCert.run(async () =>
+      loginData = await cleartextConsent.run(async () => clientCert.run(account.baseUrl, async () =>
         certTrust.run(async () => loginWithBrowser(account.baseUrl)),
       ));
     } catch (error) {
-      const refusedHost = refusedClientCertHost(error, account.baseUrl);
-      if (refusedHost) clientCert.showRefused(refusedHost);
-      else setFormError(describeMutationError(error));
+      setFormError(describeMutationError(error));
     }
     if (loginData) await handleLoginData(loginData);
     setBrowserLoginRunning(false);

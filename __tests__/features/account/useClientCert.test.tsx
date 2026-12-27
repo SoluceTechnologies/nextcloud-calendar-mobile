@@ -2,7 +2,8 @@ import { renderHook, act } from '@testing-library/react-native';
 import { useClientCert } from '@/features/account/hooks/useClientCert';
 import { ClientCertRequiredError } from '@/services/shared/trustedFetch';
 import { TlsTrust } from '@/services/shared/nativeTlsTrust';
-import { getClientCertAlias } from '@/services/shared/clientCerts';
+import { getClientCertAlias, setClientCertAlias } from '@/services/shared/clientCerts';
+import { HttpError } from '@/services/shared/errors';
 import { storage } from '@/storage';
 
 const chooser = TlsTrust.chooseClientCertificate as jest.Mock;
@@ -26,7 +27,7 @@ describe('useClientCert', () => {
 
     let outcome: string | undefined;
     await act(async () => {
-      outcome = await result.current.run(attempt);
+      outcome = await result.current.run('https://h', attempt);
     });
     expect(outcome).toBeUndefined();
     expect(result.current.pending).toMatchObject({ host: 'h:443', reason: 'missing' });
@@ -41,7 +42,7 @@ describe('useClientCert', () => {
     expect(result.current.pending).toBeNull();
 
     await act(async () => {
-      outcome = await result.current.run(attempt);
+      outcome = await result.current.run('https://h', attempt);
     });
     expect(outcome).toBe('done');
   });
@@ -50,7 +51,7 @@ describe('useClientCert', () => {
     chooser.mockResolvedValueOnce(null);
     const { result } = renderHook(() => useClientCert());
     await act(async () => {
-      await result.current.run(async () => {
+      await result.current.run('https://h', async () => {
         throw certRequired();
       });
     });
@@ -75,18 +76,36 @@ describe('useClientCert', () => {
     expect(TlsTrust.openCertificateInstaller).toHaveBeenCalledTimes(1);
   });
 
-  it('shows a refused certificate as its own reason', () => {
+  it.each([400, 403])('shows a refused certificate when the server answers %i to it', async (status) => {
+    setClientCertAlias('h:443', 'agent');
     const { result } = renderHook(() => useClientCert());
-    act(() => result.current.showRefused('h:443'));
+    let outcome: string | undefined = 'untouched';
+    await act(async () => {
+      outcome = await result.current.run('https://h', async () => {
+        throw new HttpError(status, 'validateCredentials');
+      });
+    });
+    expect(outcome).toBeUndefined();
     expect(result.current.pending).toMatchObject({ host: 'h:443', reason: 'refused' });
-    expect(result.current.notChosen).toBe(false);
+  });
+
+  it('leaves a 403 alone when no certificate is set for the host', async () => {
+    const { result } = renderHook(() => useClientCert());
+    await expect(
+      act(async () => {
+        await result.current.run('https://h', async () => {
+          throw new HttpError(403, 'validateCredentials');
+        });
+      }),
+    ).rejects.toThrow('403');
+    expect(result.current.pending).toBeNull();
   });
 
   it('rethrows other errors', async () => {
     const { result } = renderHook(() => useClientCert());
     await expect(
       act(async () => {
-        await result.current.run(async () => {
+        await result.current.run('https://h', async () => {
           throw new Error('boom');
         });
       }),

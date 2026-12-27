@@ -41,9 +41,8 @@ internal fun shouldSkipHostnameVerification(pinned: Set<String>, leafSha256: Str
 class TlsTrustModule : Module() {
   private val pins = ConcurrentHashMap<String, Set<String>>()
   private val sharedClient: OkHttpClient by lazy { OkHttpClient.Builder().build() }
-  private val clientsByHostKey = ConcurrentHashMap<String, OkHttpClient>()
+  private val clientsByHostKey = ConcurrentHashMap<String, HostClient>()
   private val clientCertAliases = ConcurrentHashMap<String, String>()
-  private val keyManagersByHostKey = ConcurrentHashMap<String, ClientCertKeyManager>()
   private val keySource: ClientKeySource by lazy {
     KeyChainKeySource(requireNotNull(appContext.reactContext).applicationContext)
   }
@@ -59,11 +58,6 @@ class TlsTrustModule : Module() {
     return digest.joinToString(":") { "%02X".format(it) }
   }
 
-  private fun forgetClients() {
-    clientsByHostKey.clear()
-    keyManagersByHostKey.clear()
-  }
-
   private fun hostKey(url: HttpUrl): String {
     val port = if (url.port != -1) url.port else if (url.scheme == "https") 443 else 80
     return "${url.host}:$port"
@@ -75,10 +69,12 @@ class TlsTrustModule : Module() {
     return fmt.format(date)
   }
 
-  private fun clientFor(hostKey: String): OkHttpClient =
+  private class HostClient(val http: OkHttpClient, val keyManager: ClientCertKeyManager)
+
+  private fun clientFor(hostKey: String): HostClient =
     clientsByHostKey.getOrPut(hostKey) { buildClient(hostKey) }
 
-  private fun buildClient(hostKey: String): OkHttpClient {
+  private fun buildClient(hostKey: String): HostClient {
     val pinned = pins[hostKey] ?: emptySet()
     val trustManager = object : X509TrustManager {
       override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
@@ -94,10 +90,9 @@ class TlsTrustModule : Module() {
       override fun getAcceptedIssuers(): Array<X509Certificate> = defaultTrust.acceptedIssuers
     }
     val keyManager = ClientCertKeyManager(clientCertAliases[hostKey], keySource)
-    keyManagersByHostKey[hostKey] = keyManager
     val sslContext = SSLContext.getInstance("TLS")
     sslContext.init(arrayOf<KeyManager>(keyManager), arrayOf<TrustManager>(trustManager), null)
-    return sharedClient.newBuilder()
+    val http = sharedClient.newBuilder()
       .sslSocketFactory(sslContext.socketFactory, trustManager)
       .hostnameVerifier(
         HostnameVerifier { hostname, session ->
@@ -111,6 +106,7 @@ class TlsTrustModule : Module() {
         }
       )
       .build()
+    return HostClient(http, keyManager)
   }
 
   override fun definition() = ModuleDefinition {
@@ -119,14 +115,16 @@ class TlsTrustModule : Module() {
     Function("setPins") { map: Map<String, List<String>> ->
       pins.clear()
       map.forEach { (host, list) -> pins[host] = list.map { it.uppercase() }.toSet() }
-      forgetClients()
+      clientsByHostKey.clear()
     }
 
     Function("setClientCertAliases") { map: Map<String, String> ->
-      clientCertAliases.clear()
-      clientCertAliases.putAll(map)
-      forgetClients()
-      sharedClient.connectionPool.evictAll()
+      if (map != clientCertAliases) {
+        clientCertAliases.clear()
+        clientCertAliases.putAll(map)
+        clientsByHostKey.clear()
+        sharedClient.connectionPool.evictAll()
+      }
     }
 
     AsyncFunction("chooseClientCertificate") { host: String, promise: Promise ->
@@ -169,16 +167,22 @@ class TlsTrustModule : Module() {
         val builder = Request.Builder().url(httpUrl).method(method, body)
         headers.forEach { (k, v) -> builder.addHeader(k, v) }
 
-        val call = clientFor(hostKey(httpUrl)).newCall(builder.build())
+        val host = clientFor(hostKey(httpUrl))
+        val call = host.http.newCall(builder.build())
         call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
         call.enqueue(object : Callback {
           override fun onFailure(call: Call, e: IOException) {
-            rejectRequest(e, urlStr, promise)
+            rejectRequest(e, urlStr, promise, host.keyManager.problemAfter(e))
           }
 
           override fun onResponse(call: Call, response: Response) {
             try {
-              response.use { promise.resolve(responseResult(it, maxBodyBytes)) }
+              response.use {
+                val problem = host.keyManager.problemAfter(it.code)
+                promise.resolve(
+                  if (problem == null) responseResult(it, maxBodyBytes) else clientCertRequired(httpUrl, problem)
+                )
+              }
             } catch (e: Exception) {
               rejectRequest(e, urlStr, promise)
             }
@@ -221,11 +225,20 @@ class TlsTrustModule : Module() {
     )
   }
 
-  private fun rejectRequest(e: Exception, urlStr: String, promise: Promise) {
+  private fun clientCertRequired(url: HttpUrl, problem: ClientCertProblem): Map<String, Any> = mapOf(
+    "type" to "client_cert_required",
+    "host" to hostKey(url),
+    "reason" to problem.reason,
+  )
+
+  private fun rejectRequest(
+    e: Exception,
+    urlStr: String,
+    promise: Promise,
+    clientCertProblem: ClientCertProblem? = null,
+  ) {
     val untrusted = generateSequence(e as Throwable?) { it.cause }
       .firstOrNull { it is UntrustedCertException } as? UntrustedCertException
-    val hostKey = try { hostKey(urlStr.toHttpUrl()) } catch (ignored: Exception) { null }
-    val clientCertProblem = hostKey?.let { keyManagersByHostKey[it]?.problem }
     if (untrusted != null) {
       val cert = untrusted.cert
       promise.resolve(
@@ -240,13 +253,7 @@ class TlsTrustModule : Module() {
         )
       )
     } else if (clientCertProblem != null) {
-      promise.resolve(
-        mapOf(
-          "type" to "client_cert_required",
-          "host" to hostKey,
-          "reason" to clientCertProblem.reason,
-        )
-      )
+      promise.resolve(clientCertRequired(urlStr.toHttpUrl(), clientCertProblem))
     } else if (e is BodyTooLargeException) {
       promise.reject("RESPONSE_TOO_LARGE", "response body exceeds limit", e)
     } else {

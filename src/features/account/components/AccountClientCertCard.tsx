@@ -1,4 +1,4 @@
-import { useReducer } from 'react';
+import { useState } from 'react';
 import { Alert, Platform } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
@@ -16,8 +16,7 @@ interface Props {
 export function AccountClientCertCard({ account, style }: Props) {
   const { t } = useTranslation();
   const host = hostKeyFromUrl(account.baseUrl);
-  const [, rerender] = useReducer((count: number) => count + 1, 0);
-  const alias = getClientCertAlias(host);
+  const [alias, setAlias] = useState(() => getClientCertAlias(host));
 
   if (Platform.OS !== 'android' || !alias) return null;
 
@@ -25,7 +24,7 @@ export function AccountClientCertCard({ account, style }: Props) {
     const chosen = await TlsTrust.chooseClientCertificate(host);
     if (!chosen) return;
     setClientCertAlias(host, chosen);
-    rerender();
+    setAlias(chosen);
   };
 
   const handleRemove = () => {
@@ -39,7 +38,7 @@ export function AccountClientCertCard({ account, style }: Props) {
           style: 'destructive',
           onPress: () => {
             removeClientCertAlias(host);
-            rerender();
+            setAlias(undefined);
           },
         },
       ],

@@ -5,6 +5,7 @@ import { HttpError } from './errors';
 import { hostKeyFromUrl } from './certPins';
 
 const KEY = 'client_cert_aliases';
+const REFUSAL_STATUSES = [400, 403];
 type AliasMap = Record<string, string>;
 
 export function getClientCertAliases(): AliasMap {
@@ -42,7 +43,7 @@ export function pushClientCertsToNative(): void {
 }
 
 export function refusedClientCertHost(error: unknown, baseUrl: string): string | null {
-  if (!(error instanceof HttpError) || error.status !== 403) return null;
+  if (!(error instanceof HttpError) || !REFUSAL_STATUSES.includes(error.status)) return null;
   let host: string;
   try {
     host = hostKeyFromUrl(baseUrl);
