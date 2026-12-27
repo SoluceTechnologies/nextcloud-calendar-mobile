@@ -7,8 +7,8 @@ jest.mock('expo-localization', () => ({
 
 describe('languages catalog', () => {
     it('exposes the supported language codes', () => {
-        expect(SUPPORTED).toEqual(['en', 'fr', 'de', 'es', 'ru', 'it', 'pt', 'lb', 'nl', 'oc', 'da', 'ja']);
-        expect(LANGUAGES.map((l) => l.code)).toEqual(['en', 'fr', 'de', 'es', 'ru', 'it', 'pt', 'lb', 'nl', 'oc', 'da', 'ja']);
+        expect(SUPPORTED).toEqual(['en', 'fr', 'de', 'es', 'ru', 'it', 'pt', 'lb', 'nl', 'oc', 'da', 'ja', 'uk']);
+        expect(LANGUAGES.map((l) => l.code)).toEqual(['en', 'fr', 'de', 'es', 'ru', 'it', 'pt', 'lb', 'nl', 'oc', 'da', 'ja', 'uk']);
     });
 
     it('every language has a non-empty native label', () => {

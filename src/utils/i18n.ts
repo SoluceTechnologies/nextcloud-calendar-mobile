@@ -12,6 +12,7 @@ import 'dayjs/locale/nl';
 import 'dayjs/locale/oc-lnc';
 import 'dayjs/locale/da';
 import 'dayjs/locale/ja';
+import 'dayjs/locale/uk';
 import en from '@/locales/en.json';
 import fr from '@/locales/fr.json';
 import de from '@/locales/de.json';
@@ -24,6 +25,7 @@ import nl from '@/locales/nl.json';
 import oc from '@/locales/oc.json';
 import da from '@/locales/da.json';
 import ja from '@/locales/ja.json';
+import uk from '@/locales/uk.json';
 
 export const LANGUAGES = [
   { code: 'en', label: 'English', region: 'GB' },
@@ -38,6 +40,7 @@ export const LANGUAGES = [
   { code: 'oc', label: 'Occitan', region: 'FR' },
   { code: 'da', label: 'Dansk', region: 'DK' },
   { code: 'ja', label: '日本語', region: 'JP' },
+  { code: 'uk', label: 'Українська', region: 'UA' },
 ] as const;
 
 export type AppLanguage = (typeof LANGUAGES)[number]['code'];
@@ -110,9 +113,10 @@ i18n.use(initReactI18next).init({
     pt: { translation: pt },
     lb: { translation: lb },
     nl: { translation: nl },
-    oc: { translation: oc },    
+    oc: { translation: oc },
     da: { translation: da },
     ja: { translation: ja },
+    uk: { translation: uk },
   },
   lng: 'en',
   fallbackLng: 'en',

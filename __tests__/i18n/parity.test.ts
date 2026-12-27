@@ -7,6 +7,7 @@ import ru from '../../src/locales/ru.json';
 import da from '../../src/locales/da.json';
 import lb from '../../src/locales/lb.json';
 import ja from '../../src/locales/ja.json';
+import uk from '../../src/locales/uk.json';
 
 function keyPaths(obj: Record<string, unknown>, prefix = ''): string[] {
   return Object.entries(obj).flatMap(([k, v]) => {
@@ -19,6 +20,9 @@ function keyPaths(obj: Record<string, unknown>, prefix = ''): string[] {
 
 describe('locale parity', () => {
   const base = keyPaths(en).sort();
+  const isExtraPluralForm = (path: string) =>
+    /_(few|many)$/.test(path) && base.includes(path.replace(/_(few|many)$/, '_other'));
+
   it.each([
     ['fr', fr],
     ['de', de],
@@ -28,7 +32,10 @@ describe('locale parity', () => {
     ['da', da],
     ['lb', lb],
     ['ja', ja],
+    ['uk', uk],
   ])('%s has exactly the same keys as en', (_name, locale) => {
-    expect(keyPaths(locale as Record<string, unknown>).sort()).toEqual(base);
+    const localePaths = keyPaths(locale as Record<string, unknown>)
+      .filter((path) => !isExtraPluralForm(path));
+    expect(localePaths.sort()).toEqual(base);
   });
 });
