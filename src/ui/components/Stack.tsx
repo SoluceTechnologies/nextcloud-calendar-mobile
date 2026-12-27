@@ -69,7 +69,7 @@ function Stack({
 }: StackProps) {
   const { colors, radius: rTokens } = useTheme();
 
-  const resolvedHAlign = hAlign ?? (direction === 'vertical' ? 'stretch' : 'start');
+  const resolvedHAlign = hAlign ?? (direction === 'vertical' ? 'stretch' : vAlign);
 
   const dynamic: ViewStyle = {
     flexDirection: direction === 'vertical' ? 'column' : 'row',
