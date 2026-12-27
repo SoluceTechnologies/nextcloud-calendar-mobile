@@ -15,6 +15,19 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
-      - uses: getplumber/plumber@7ad9d267ee5a00163cec9e5c749a088d5f565167 # v0.4.26
+      - name: Analyze
+        id: analyze
+        uses: getplumber/plumber@7ad9d267ee5a00163cec9e5c749a088d5f565167 # v0.4.26
         with:
           score-push: true
+          soft-fail: true
+      - name: Wait before the second try
+        if: steps.analyze.outputs.passed != 'true'
+        run: sleep 120
+      - name: Analyze again
+        if: steps.analyze.outputs.passed != 'true'
+        uses: getplumber/plumber@7ad9d267ee5a00163cec9e5c749a088d5f565167 # v0.4.26
+        with:
+          score-push: true
+          upload-sarif: false
+          upload-artifacts: false
