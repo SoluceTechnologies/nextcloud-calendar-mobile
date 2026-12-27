@@ -1,4 +1,4 @@
-import { deleteEvent, moveEvent, syncCollection, fetchEvents, fetchEventsByHrefs, fetchCalendars, putEvent, validateCredentials, MULTIGET_BATCH, buildEventHref, findFileHrefById } from '../../src/services/nextcloud/caldav';
+import { deleteEvent, fetchEventResource, moveEvent, updateEvent, syncCollection, fetchEvents, fetchEventsByHrefs, fetchCalendars, putEvent, validateCredentials, MULTIGET_BATCH, buildEventHref, findFileHrefById } from '../../src/services/nextcloud/caldav';
 import type { Account, CalendarMeta } from '../../src/types';
 import { clearSubscriptionFeedCache } from '../../src/services/nextcloud/subscriptionFeedCache';
 
@@ -1197,5 +1197,33 @@ describe('findFileHrefById', () => {
       text: () => Promise.resolve('<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"/>'),
     });
     await expect(findFileHrefById(account, '12')).resolves.toBeUndefined();
+  });
+});
+
+describe('conditional event writes', () => {
+  const href = 'https://cloud.example.com/remote.php/dav/calendars/john/personal/lunch.ics';
+  const headersOf = (headers: Record<string, string>) => new Map(Object.entries(headers));
+
+  it.each([
+    ['a strong ETag', '"v1"', '"v1"'],
+    ['a weak ETag', 'W/"v1"', undefined],
+    ['no ETag', undefined, undefined],
+  ])('reads an event with %s', async (_name, etag, expected) => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true, status: 200, text: async () => 'BEGIN:VCALENDAR', headers: headersOf(etag ? { etag } : {}),
+    });
+
+    await expect(fetchEventResource(account, href)).resolves.toEqual({ ics: 'BEGIN:VCALENDAR', etag: expected });
+    expect(mockFetch.mock.calls.at(-1)![1].headers['Accept-Encoding']).toBe('identity');
+  });
+
+  it('sends If-Match only when an ETag is known', async () => {
+    mockFetch.mockResolvedValue({ ok: true, status: 204, text: async () => '', headers: headersOf({}) });
+
+    await updateEvent(account, href, 'ICS', '"v1"');
+    expect(mockFetch.mock.calls.at(-1)![1].headers['If-Match']).toBe('"v1"');
+
+    await updateEvent(account, href, 'ICS');
+    expect(mockFetch.mock.calls.at(-1)![1].headers).not.toHaveProperty('If-Match');
   });
 });

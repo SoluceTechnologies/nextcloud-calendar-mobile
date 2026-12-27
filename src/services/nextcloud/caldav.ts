@@ -475,13 +475,21 @@ export async function fetchEventsForCalendars(
   };
 }
 
-export async function fetchEventIcs(account: Account, href: string): Promise<string> {
+export async function fetchEventResource(
+  account: Account,
+  href: string,
+): Promise<{ ics: string; etag?: string }> {
   const res = await davFetch(href, account, {
     method: 'GET',
-    headers: { Accept: 'text/calendar' },
+    headers: { Accept: 'text/calendar', 'Accept-Encoding': 'identity' },
   });
-  if (!res.ok) throw new Error(`fetchEventIcs HTTP ${res.status}`);
-  return res.text();
+  if (!res.ok) throw httpErrorFrom(res, 'fetchEventResource');
+  const etag = res.headers.get('etag');
+  return { ics: await res.text(), etag: etag?.startsWith('"') ? etag : undefined };
+}
+
+export async function fetchEventIcs(account: Account, href: string): Promise<string> {
+  return (await fetchEventResource(account, href)).ics;
 }
 
 export async function findFileHrefById(
@@ -531,11 +539,12 @@ export async function putEvent(
 export async function updateEvent(
   account: Account,
   href: string,
-  ics: string
+  ics: string,
+  etag?: string,
 ): Promise<void> {
   const res = await davFetch(href, account, {
     method: 'PUT',
-    headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
+    headers: { 'Content-Type': 'text/calendar; charset=utf-8', ...(etag && { 'If-Match': etag }) },
     body: ics,
   });
   if (!res.ok) {
