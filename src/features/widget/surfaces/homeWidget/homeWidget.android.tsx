@@ -10,7 +10,7 @@ import {
 
 import type { AgendaEventItem, AgendaSnapshot, AgendaTimelineEntry, MonthWidgetDay, MonthWidgetEvent, MonthWidgetSegment, MonthWidgetSnapshot, MonthWidgetWeek, WidgetSurface } from '../../core/types';
 import { type AgendaGroup, agendaGroups, agendaHeader, agendaPalette, compactEvents, emptyLabel } from '../../core/agendaView';
-import { onEventColor, widgetPalette, widgetRadius, widgetSpacing, widgetType } from '../../core/theme';
+import { onEventColor, withAlpha, widgetPalette, widgetRadius, widgetSpacing, widgetType } from '../../core/theme';
 import {
   cacheMonthWidgetSnapshot,
   readAgendaSnapshot,
@@ -53,19 +53,25 @@ function localDate(dateIso: string): Date | null {
 }
 
 function EventBlock({ event }: { event: AgendaEventItem }) {
+  const done = !!event.taskCompleted;
   const fg = onEventColor(event.color);
+  const ink = done ? withAlpha(fg, 0.55) : fg;
   return (
     <FlexWidget
       style={{
         width: 'match_parent',
         flexDirection: 'column',
-        backgroundColor: event.color as `#${string}`,
+        backgroundColor: done ? withAlpha(event.color, 0.55) : event.color as `#${string}`,
         borderRadius: widgetRadius.sm,
         padding: 10,
       }}
     >
-      <TextWidget text={event.title} maxLines={1} style={{ fontSize: widgetType.body, fontWeight: '500', color: fg }} />
-      <TextWidget text={event.timeLabel} maxLines={1} style={{ fontSize: widgetType.time, color: fg, marginTop: 2 }} />
+      <TextWidget
+        text={event.title}
+        maxLines={1}
+        style={{ fontSize: widgetType.body, fontWeight: '500', color: ink, ...(done ? { strikeThrough: true } : {}) }}
+      />
+      <TextWidget text={event.timeLabel} maxLines={1} style={{ fontSize: widgetType.time, color: ink, marginTop: 2 }} />
     </FlexWidget>
   );
 }
