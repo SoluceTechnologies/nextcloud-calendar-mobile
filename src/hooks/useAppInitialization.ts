@@ -19,6 +19,7 @@ import { syncCalendars } from '@/database/sync';
 import { migrateFromAsyncStorage } from '@/storage';
 import { yieldToUI } from '@/utils/scheduling';
 import { pushPinsToNative } from '@/services/shared/certPins';
+import { pushClientCertsToNative } from '@/services/shared/clientCerts';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -46,6 +47,7 @@ export function useAppInitialization() {
       try {
         await migrateFromAsyncStorage();
         pushPinsToNative();
+        pushClientCertsToNative();
         await Promise.all([
           useAccountStore.persist.rehydrate(),
           useCalendarStore.persist.rehydrate(),

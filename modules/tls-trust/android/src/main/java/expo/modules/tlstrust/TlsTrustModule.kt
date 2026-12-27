@@ -1,5 +1,6 @@
 package expo.modules.tlstrust
 
+import android.security.KeyChain
 import android.util.Base64
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
@@ -24,6 +25,7 @@ import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.KeyManager
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
 import javax.net.ssl.TrustManagerFactory
@@ -40,6 +42,11 @@ class TlsTrustModule : Module() {
   private val pins = ConcurrentHashMap<String, Set<String>>()
   private val sharedClient: OkHttpClient by lazy { OkHttpClient.Builder().build() }
   private val clientsByHostKey = ConcurrentHashMap<String, OkHttpClient>()
+  private val clientCertAliases = ConcurrentHashMap<String, String>()
+  private val keyManagersByHostKey = ConcurrentHashMap<String, ClientCertKeyManager>()
+  private val keySource: ClientKeySource by lazy {
+    KeyChainKeySource(requireNotNull(appContext.reactContext).applicationContext)
+  }
 
   private val defaultTrust: X509TrustManager by lazy {
     val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
@@ -50,6 +57,11 @@ class TlsTrustModule : Module() {
   private fun sha256Hex(cert: X509Certificate): String {
     val digest = MessageDigest.getInstance("SHA-256").digest(cert.encoded)
     return digest.joinToString(":") { "%02X".format(it) }
+  }
+
+  private fun forgetClients() {
+    clientsByHostKey.clear()
+    keyManagersByHostKey.clear()
   }
 
   private fun hostKey(url: HttpUrl): String {
@@ -81,8 +93,10 @@ class TlsTrustModule : Module() {
       }
       override fun getAcceptedIssuers(): Array<X509Certificate> = defaultTrust.acceptedIssuers
     }
+    val keyManager = ClientCertKeyManager(clientCertAliases[hostKey], keySource)
+    keyManagersByHostKey[hostKey] = keyManager
     val sslContext = SSLContext.getInstance("TLS")
-    sslContext.init(null, arrayOf<TrustManager>(trustManager), null)
+    sslContext.init(arrayOf<KeyManager>(keyManager), arrayOf<TrustManager>(trustManager), null)
     return sharedClient.newBuilder()
       .sslSocketFactory(sslContext.socketFactory, trustManager)
       .hostnameVerifier(
@@ -105,7 +119,39 @@ class TlsTrustModule : Module() {
     Function("setPins") { map: Map<String, List<String>> ->
       pins.clear()
       map.forEach { (host, list) -> pins[host] = list.map { it.uppercase() }.toSet() }
-      clientsByHostKey.clear()
+      forgetClients()
+    }
+
+    Function("setClientCertAliases") { map: Map<String, String> ->
+      clientCertAliases.clear()
+      clientCertAliases.putAll(map)
+      forgetClients()
+      sharedClient.connectionPool.evictAll()
+    }
+
+    AsyncFunction("chooseClientCertificate") { host: String, promise: Promise ->
+      val activity = appContext.currentActivity
+      if (activity == null) {
+        promise.reject("NO_ACTIVITY", "no foreground activity to show the certificate picker", null)
+        return@AsyncFunction
+      }
+      val hostname = host.substringBeforeLast(':').removePrefix("[").removeSuffix("]")
+      val port = host.substringAfterLast(':').toIntOrNull() ?: 443
+      KeyChain.choosePrivateKeyAlias(
+        activity,
+        { alias -> promise.resolve(alias) },
+        arrayOf("RSA", "EC"),
+        null,
+        hostname,
+        port,
+        clientCertAliases[host],
+      )
+    }
+
+    Function("openCertificateInstaller") {
+      val activity = appContext.currentActivity ?: return@Function false
+      activity.startActivity(KeyChain.createInstallIntent())
+      true
     }
 
     AsyncFunction("request") { params: Map<String, Any?>, promise: Promise ->
@@ -178,6 +224,8 @@ class TlsTrustModule : Module() {
   private fun rejectRequest(e: Exception, urlStr: String, promise: Promise) {
     val untrusted = generateSequence(e as Throwable?) { it.cause }
       .firstOrNull { it is UntrustedCertException } as? UntrustedCertException
+    val hostKey = try { hostKey(urlStr.toHttpUrl()) } catch (ignored: Exception) { null }
+    val clientCertProblem = hostKey?.let { keyManagersByHostKey[it]?.problem }
     if (untrusted != null) {
       val cert = untrusted.cert
       promise.resolve(
@@ -189,6 +237,14 @@ class TlsTrustModule : Module() {
           "issuer" to cert.issuerDN.name,
           "notBefore" to iso(cert.notBefore),
           "notAfter" to iso(cert.notAfter),
+        )
+      )
+    } else if (clientCertProblem != null) {
+      promise.resolve(
+        mapOf(
+          "type" to "client_cert_required",
+          "host" to hostKey,
+          "reason" to clientCertProblem.reason,
         )
       )
     } else if (e is BodyTooLargeException) {
