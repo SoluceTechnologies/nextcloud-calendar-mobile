@@ -18,20 +18,7 @@ import {
   account, agenda, agendaOf, CalendarServer, calendarNamed, clearDatabase, component, localEvents, runAction, vcalendar,
 } from '../helpers/calendarServer';
 
-jest.mock('@/database/DatabaseProvider', () => {
-  const { Database } = require('@nozbe/watermelondb');
-  const LokiJSAdapter = require('@nozbe/watermelondb/adapters/lokijs').default;
-  const { mySchema } = require('@/database/schema');
-  const adapter = new LokiJSAdapter({
-    schema: mySchema, useWebWorker: false, useIncrementalIndexedDB: false, dbName: 'writes',
-    extraLokiOptions: { autosave: false },
-  });
-  const database = new Database({
-    adapter,
-    modelClasses: [require('@/database/models/Event').default, require('@/database/models/Calendar').default],
-  });
-  return { getDatabaseInstance: () => database, useDatabase: () => database };
-});
+jest.mock('@/database/DatabaseProvider', () => require('../helpers/memoryDatabase').databaseProvider());
 
 jest.mock('@/services/nextcloud/talk', () => ({ createTalkRoom: jest.fn() }));
 jest.mock('expo-crypto', () => ({ randomUUID: () => `uid-${Math.random().toString(36).slice(2)}` }));

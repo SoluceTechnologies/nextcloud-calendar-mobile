@@ -140,6 +140,7 @@ const tokenRow = () => ({ syncToken: 'tok', expandedCenter: Date.now(), prepareU
 beforeEach(() => {
   jest.clearAllMocks();
   storage.clearAll();
+  storage.set(`expansion_zone|${account.id}|${calendar.id}`, Intl.DateTimeFormat().resolvedOptions().timeZone);
   while (pendingKeys().size > 0) releasePending([...pendingKeys()]);
 });
 

@@ -11,6 +11,7 @@ import {
 import type {Account, CalendarEvent, CalendarMeta} from '@/types';
 import type {SyncCollectionResult} from '@/services/nextcloud/caldav';
 import {expansionHorizon, needsHorizonReset} from '@/features/calendar/utils/horizon';
+import {storage} from '@/storage';
 import {settleAll} from '@/utils/settle';
 
 import {getDatabaseInstance} from './DatabaseProvider';
@@ -520,7 +521,12 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
     )[0];
     const storedToken = row?.syncToken;
     const rereadRequest = fullRereadRequest(account.id, calendar.id);
-    const forceFull = full || rereadRequest !== undefined || needsHorizonReset(row?.expandedCenter, now);
+    const zoneKey = `expansion_zone|${account.id}|${calendar.id}`;
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const forceFull = full
+        || rereadRequest !== undefined
+        || needsHorizonReset(row?.expandedCenter, now)
+        || storage.getString(zoneKey) !== zone;
 
     let result: SyncCollectionResult = await syncCollection(
         account, calendar, forceFull ? '' : storedToken,
@@ -569,10 +575,11 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
                     ops.push(prepareCreateEvent(events, remoteEvent));
                 }
             }
-            pushSyncTokenOp(ops, calendars, row, calendar, account, result.newToken, now);
+            pushSyncTokenOp(ops, calendars, row, calendar, account, result.newToken, now.getTime());
             if (ops.length > 0) await db.batch(ops);
         }, 30000, 'syncCalendarDelta');
         confirmFullReread(account.id, calendar.id, rereadRequest);
+        storage.set(zoneKey, zone);
         return;
     }
 
@@ -624,7 +631,7 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
                 ops.push(prepareCreateEvent(events, ev));
             }
         }
-        pushSyncTokenOp(ops, calendars, row, calendar, account, result.newToken, now);
+        pushSyncTokenOp(ops, calendars, row, calendar, account, result.newToken, row?.expandedCenter);
 
         if (ops.length > 0) await db.batch(ops);
     }, 30000, 'syncCalendarDelta');
@@ -637,18 +644,18 @@ function pushSyncTokenOp(
     calendar: CalendarMeta,
     account: Account,
     newToken: string | undefined,
-    now: Date,
+    expandedCenter: number | undefined,
 ): void {
     if (row) {
         ops.push(row.prepareUpdate((r: Calendar) => {
             r.syncToken = newToken ?? r.syncToken;
-            r.expandedCenter = now.getTime();
+            r.expandedCenter = expandedCenter;
         }));
     } else {
         ops.push(calendars.prepareCreate((r: Calendar) => {
             writeCalendar(r, calendar, account.id);
             r.syncToken = newToken ?? undefined;
-            r.expandedCenter = now.getTime();
+            r.expandedCenter = expandedCenter;
         }));
     }
 }
