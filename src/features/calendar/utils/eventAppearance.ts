@@ -27,6 +27,8 @@ export function eventAppearance(event: CalendarEvent, ownAddress: string | undef
   };
 }
 
-export function isPastEvent(event: Pick<CalendarEvent, 'dtend'>, now: number): boolean {
-  return event.dtend.getTime() <= now;
+export function isPastEvent(event: Pick<CalendarEvent, 'dtend' | 'allDay'>, now: number): boolean {
+  if (!event.allDay) return event.dtend.getTime() <= now;
+  const last = event.dtend;
+  return new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1).getTime() <= now;
 }

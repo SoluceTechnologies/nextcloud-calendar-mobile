@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { useEventByUid } from '@/database/useEventByUid';
 import { parseRrule } from '@/features/calendar/utils/parseRrule';
 import { formatRecurrenceRule } from '@/features/event/utils/recurrencePattern';
+import { isDetachedOccurrence } from '@/features/event/occurrenceTarget';
 import { useCalendars } from '@/hooks/useCalendars';
 import { useAccounts } from '@/hooks/useAccounts';
 import { useDeleteEvent, useDuplicateEvent } from '@/features/event/hooks/useMutateEvent';
@@ -95,7 +96,8 @@ export default function EventDetailScreen() {
   const respondMutation = useRespondToEvent(activeAccount!);
   const ownAddress = useOwnAddress();
 
-  const canEdit = !calendar?.isReadOnly && !calendar?.isSubscribed && !event?.isTask;
+  const canEdit = !calendar?.isReadOnly && !calendar?.isSubscribed && !event?.isTask
+    && !(event && isDetachedOccurrence(event));
   const canToggleTask = !!event?.isTask && !event?.isRecurring && !calendar?.isReadOnly && !calendar?.isSubscribed;
   const respondingAttendee = event && !calendar?.isReadOnly && !calendar?.isSubscribed
     ? ownAttendeeOf(event, ownAddress)

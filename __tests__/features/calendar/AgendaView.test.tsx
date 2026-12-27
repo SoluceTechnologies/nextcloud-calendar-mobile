@@ -36,6 +36,13 @@ const scrollEventAt = (y: number, contentHeight = 10_000, viewportHeight = 800) 
   },
 });
 
+const userScrollTo = (list: unknown, y: number) => {
+  const props = (list as { props: Record<string, (arg?: unknown) => void> }).props;
+  props.onScrollBeginDrag();
+  props.onScroll(scrollEventAt(y));
+  props.onScrollEndDrag();
+};
+
 describe('AgendaView scrollToToday', () => {
   let scrollSpy: jest.SpyInstance;
 
@@ -47,9 +54,28 @@ describe('AgendaView scrollToToday', () => {
     scrollSpy.mockRestore();
   });
 
-  it('collapses a double-press into a single scroll (#348)', () => {
+  it('is a no-op when the list already shows today (#348)', () => {
     const { ref } = renderAgenda();
 
+    ref.current!.scrollToToday();
+
+    expect(scrollSpy).not.toHaveBeenCalled();
+  });
+
+  it('jumps back to today when the list is elsewhere', () => {
+    const { ref, list } = renderAgenda();
+
+    userScrollTo(list, 4000);
+    ref.current!.scrollToToday();
+
+    expect(scrollSpy).toHaveBeenCalledTimes(1);
+    expect(scrollSpy).toHaveBeenCalledWith({ offset: expect.any(Number), animated: false });
+  });
+
+  it('collapses a double-press into a single scroll (#348)', () => {
+    const { ref, list } = renderAgenda();
+
+    userScrollTo(list, 4000);
     ref.current!.scrollToToday();
     ref.current!.scrollToToday();
 
@@ -57,15 +83,60 @@ describe('AgendaView scrollToToday', () => {
     expect(scrollSpy).toHaveBeenCalledWith({ offset: expect.any(Number), animated: false });
   });
 
-  it('scrolls again once the guard window has passed', () => {
-    const { ref } = renderAgenda();
+  it('ignores a redundant press once the jump has landed (#348)', () => {
+    const { ref, list } = renderAgenda();
     const nowSpy = jest.spyOn(Date, 'now');
     let now = 1_000_000;
     nowSpy.mockImplementation(() => now);
     try {
+      userScrollTo(list, 4000);
       ref.current!.scrollToToday();
+      expect(scrollSpy).toHaveBeenCalledTimes(1);
+      const targetY = scrollSpy.mock.calls[0][0].offset;
+
+      list.props.onScroll(scrollEventAt(targetY));
       now += 600;
       ref.current!.scrollToToday();
+
+      expect(scrollSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it('ignores a press while a jump to today is already in flight (#348)', () => {
+    const { ref, list } = renderAgenda();
+    const nowSpy = jest.spyOn(Date, 'now');
+    let now = 1_000_000;
+    nowSpy.mockImplementation(() => now);
+    try {
+      userScrollTo(list, 4000);
+      ref.current!.scrollToToday();
+      expect(scrollSpy).toHaveBeenCalledTimes(1);
+      now += 600;
+      ref.current!.scrollToToday();
+      expect(scrollSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it('jumps again once the guard window has passed when genuinely away from today', () => {
+    const { ref, list } = renderAgenda();
+    const nowSpy = jest.spyOn(Date, 'now');
+    let now = 1_000_000;
+    nowSpy.mockImplementation(() => now);
+    try {
+      userScrollTo(list, 4000);
+      ref.current!.scrollToToday();
+      expect(scrollSpy).toHaveBeenCalledTimes(1);
+      const targetY = scrollSpy.mock.calls[0][0].offset;
+
+      list.props.onScroll(scrollEventAt(targetY));
+      userScrollTo(list, targetY + 3000);
+      now += 600;
+      ref.current!.scrollToToday();
+
       expect(scrollSpy).toHaveBeenCalledTimes(2);
     } finally {
       nowSpy.mockRestore();
@@ -75,6 +146,7 @@ describe('AgendaView scrollToToday', () => {
   it('re-issues the jump while the reported position is off-target (#348)', () => {
     const { ref, list } = renderAgenda();
 
+    userScrollTo(list, 4000);
     ref.current!.scrollToToday();
     expect(scrollSpy).toHaveBeenCalledTimes(1);
 
@@ -90,6 +162,7 @@ describe('AgendaView scrollToToday', () => {
   it('stops re-issuing once the target offset is reached', () => {
     const { ref, list } = renderAgenda();
 
+    userScrollTo(list, 4000);
     ref.current!.scrollToToday();
     const targetY = scrollSpy.mock.calls[0][0].offset;
 
@@ -105,6 +178,7 @@ describe('AgendaView scrollToToday', () => {
   it('yields to the user when they grab the list mid-jump', () => {
     const { ref, list } = renderAgenda();
 
+    userScrollTo(list, 4000);
     ref.current!.scrollToToday();
     expect(scrollSpy).toHaveBeenCalledTimes(1);
 
@@ -118,6 +192,7 @@ describe('AgendaView scrollToToday', () => {
   it('re-issues the jump when the list (re)measures its content', () => {
     const { ref, list } = renderAgenda();
 
+    userScrollTo(list, 4000);
     ref.current!.scrollToToday();
     expect(scrollSpy).toHaveBeenCalledTimes(1);
 
@@ -131,6 +206,7 @@ describe('AgendaView scrollToToday', () => {
   it('ignores leftover momentum events while a jump is pending (#348)', () => {
     const { ref, list } = renderAgenda();
 
+    userScrollTo(list, 4000);
     ref.current!.scrollToToday();
     expect(scrollSpy).toHaveBeenCalledTimes(1);
 
@@ -313,5 +389,46 @@ describe('AgendaView incremental window', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('honours a press while the list re-anchors below the start of today', () => {
+    const ref = createRef<AgendaViewHandle>();
+    const props = {
+      date: new Date(),
+      onPressEvent: jest.fn(),
+      onPressCell: jest.fn(),
+    };
+    const screen = render(<AgendaView ref={ref} events={[]} {...props} />);
+    const list = screen.UNSAFE_getByType(FlatList);
+    const { data, getItemLayout, initialScrollIndex } = list.props;
+    userScrollTo(list, getItemLayout(data, initialScrollIndex).offset + 40);
+
+    const start = new Date();
+    start.setDate(start.getDate() - 10);
+    start.setHours(10, 0, 0, 0);
+    const end = new Date(start);
+    end.setHours(11, 0, 0, 0);
+    const event: CalendarEvent = {
+      uid: 'late-event',
+      href: 'https://example.test/late-event.ics',
+      calendarId: 'calendar',
+      accountId: 'account',
+      summary: 'Late event',
+      dtstart: start,
+      dtend: end,
+      allDay: false,
+      color: '#0082c9',
+      attendees: [],
+      isRecurring: false,
+    };
+    scrollSpy.mockClear();
+    screen.rerender(<AgendaView ref={ref} events={[event]} {...props} />);
+    expect(scrollSpy).toHaveBeenCalledTimes(1);
+    const anchoredOffset = scrollSpy.mock.calls[0][0].offset;
+
+    ref.current!.scrollToToday();
+
+    expect(scrollSpy).toHaveBeenCalledTimes(2);
+    expect(scrollSpy.mock.calls[1][0].offset).toBe(anchoredOffset - 40);
   });
 });

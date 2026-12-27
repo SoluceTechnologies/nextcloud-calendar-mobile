@@ -151,4 +151,22 @@ describe('useCalendarData loading overlay', () => {
     const [accountId] = (useEventsForRange as jest.Mock).mock.calls[1];
     expect(accountId).toBe('');
   });
+
+  it('locks a single occurrence whose series the calendar does not hold', () => {
+    const occurrence = {
+      uid: 'team_occ_1765098000',
+      calendarId: cal.id,
+      dtstart: new Date('2026-06-15T10:00:00Z'),
+      dtend: new Date('2026-06-15T11:00:00Z'),
+      recurrenceId: new Date('2026-06-15T10:00:00Z'),
+      isRecurring: false,
+    };
+    (useEventsForRange as jest.Mock).mockReturnValue([
+      occurrence,
+      { ...occurrence, uid: 'known_occ_1765098000', isRecurring: true },
+    ]);
+    const { result } = renderHook(() => useCalendarData(new Date('2026-06-15T12:00:00Z'), null));
+
+    expect(result.current.allEvents.map((event) => !!event.readOnly)).toEqual([true, false]);
+  });
 });
