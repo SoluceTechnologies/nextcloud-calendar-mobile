@@ -24,6 +24,10 @@ import {
 import { buildFreshTimeline } from '../../core/buildTimeline';
 import { buildMonthWidgetSnapshot } from '../../core/monthSnapshot';
 import { fitMonthWeeks } from '../../core/monthLanes';
+import { database } from '@/database';
+import { dayKey } from '@/features/calendar/utils/grid';
+import { useAccountStore } from '@/stores/accountStore';
+import { useCalendarStore } from '@/stores/calendarStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import i18n from '@/utils/i18n';
 
@@ -710,32 +714,72 @@ export const widgetTaskHandler = async (props: WidgetTaskHandlerProps) => {
   }
 };
 
+let databaseVersion = 0;
+let observingDatabase = false;
+let lastMonthWindowKey: string | null = null;
+let lastPushedAgenda: string | null = null;
+
+function observeDatabase(): void {
+  if (observingDatabase) return;
+  observingDatabase = true;
+  database.withChangesForTables(['events']).subscribe(() => {
+    databaseVersion += 1;
+  });
+}
+
+function monthWindowKey(monthOffset: number, now: Date): string {
+  const { language, weekStartsOn } = useSettingsStore.getState();
+  const { hiddenCalendarIds, widgetDisabledCalendarIds, showCompletedTasks } = useCalendarStore.getState();
+  return JSON.stringify([
+    databaseVersion,
+    useAccountStore.getState().activeAccountId,
+    monthOffset,
+    dayKey(now),
+    language,
+    weekStartsOn,
+    hiddenCalendarIds,
+    widgetDisabledCalendarIds,
+    showCompletedTasks,
+  ]);
+}
+
 export const homeWidget: WidgetSurface<AgendaTimelineEntry[]> = {
   id: 'homeWidget',
   isSupported: () => true,
   update: async (entries) => {
-    const currentOffset = readMonthSelection() ?? readMonthWidgetSnapshot()?.monthOffset ?? 0;
+    observeDatabase();
+    const storedMonthSnapshot = readMonthWidgetSnapshot();
+    const currentOffset = readMonthSelection() ?? storedMonthSnapshot?.monthOffset ?? 0;
     const now = new Date();
-    const monthWindow = await Promise.all(
-      Array.from(
-        { length: MONTH_NATIVE_CACHE_RADIUS * 2 + 1 },
-        (_, index) => buildMonthWidgetSnapshot(
-          now,
-          currentOffset + index - MONTH_NATIVE_CACHE_RADIUS,
+    const windowKey = monthWindowKey(currentOffset, now);
+    const rebuildsMonths = windowKey !== lastMonthWindowKey || storedMonthSnapshot?.monthOffset !== currentOffset;
+    const monthWindow = rebuildsMonths
+      ? await Promise.all(
+        Array.from(
+          { length: MONTH_NATIVE_CACHE_RADIUS * 2 + 1 },
+          (_, index) => buildMonthWidgetSnapshot(
+            now,
+            currentOffset + index - MONTH_NATIVE_CACHE_RADIUS,
+          ),
         ),
-      ),
-    );
-    const monthSnapshot = monthWindow[MONTH_NATIVE_CACHE_RADIUS];
-    for (const snapshotToCache of monthWindow) {
-      cacheMonthWidgetSnapshot(snapshotToCache);
+      )
+      : [];
+    const monthSnapshot = rebuildsMonths ? monthWindow[MONTH_NATIVE_CACHE_RADIUS] : storedMonthSnapshot;
+    if (rebuildsMonths) {
+      for (const snapshotToCache of monthWindow) {
+        cacheMonthWidgetSnapshot(snapshotToCache);
+      }
+      writeMonthWidgetSnapshot(monthSnapshot);
     }
-    writeMonthWidgetSnapshot(monthSnapshot);
 
     let snapshot = readAgendaSnapshot();
     if (entries.length > 0) {
       writeAgendaTimeline(entries);
       snapshot = entries[0].snapshot;
     }
+    const agenda = JSON.stringify({ ...snapshot, generatedAtIso: undefined });
+    if (!rebuildsMonths && agenda === lastPushedAgenda) return;
+
     for (const adjacentSnapshot of monthWindow) {
       if (adjacentSnapshot && adjacentSnapshot.monthOffset !== currentOffset) {
         await requestWidgetUpdate({
@@ -757,8 +801,12 @@ export const homeWidget: WidgetSurface<AgendaTimelineEntry[]> = {
         }),
       ),
     );
+    lastMonthWindowKey = windowKey;
+    lastPushedAgenda = agenda;
   },
   clear: async () => {
+    lastMonthWindowKey = null;
+    lastPushedAgenda = null;
     writeAgendaTimeline([]);
     writeMonthWidgetSnapshot(null);
     await Promise.all(

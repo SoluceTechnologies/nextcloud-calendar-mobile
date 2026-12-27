@@ -16,6 +16,20 @@ jest.mock('@/features/widget/storage/widgetStore', () => ({
   writeAgendaTimeline: jest.fn(),
   readMonthWidgetSnapshot: jest.fn(() => null),
   writeMonthWidgetSnapshot: jest.fn(),
+  readMonthSelection: jest.fn(() => null),
+}));
+
+const mockTableListeners: Array<() => void> = [];
+jest.mock('@/database', () => ({
+  database: {
+    withChangesForTables: () => ({
+      subscribe: (listener: () => void) => {
+        mockTableListeners.push(listener);
+        listener();
+        return { unsubscribe: jest.fn() };
+      },
+    }),
+  },
 }));
 
 const mockBuildFreshTimeline = jest.fn();
@@ -434,5 +448,116 @@ describe('completed tasks in agenda widgets', () => {
       expect(titles[0].props.style?.strikeThrough).toBeFalsy();
       expect(String(titles[0].props.style?.color)).not.toContain('0.55');
     }
+  });
+});
+
+describe('homeWidget.update redundant work (android)', () => {
+  let monthTitles: Record<number, string>;
+
+  beforeEach(() => {
+    jest.resetModules();
+    mockTableListeners.length = 0;
+    monthTitles = {};
+    mockBuildMonthWidgetSnapshot.mockReset();
+    mockBuildMonthWidgetSnapshot.mockImplementation((_now: Date, monthOffset: number) =>
+      Promise.resolve({ monthOffset, days: [], weeks: [], monthLabel: monthTitles[monthOffset] ?? 'same' }),
+    );
+    const store = require('@/features/widget/storage/widgetStore');
+    let storedMonthSnapshot: unknown = null;
+    store.readAgendaSnapshot.mockReset();
+    store.readAgendaSnapshot.mockReturnValue(null);
+    store.readMonthSelection.mockReset();
+    store.readMonthSelection.mockReturnValue(null);
+    store.writeMonthWidgetSnapshot.mockReset();
+    store.writeMonthWidgetSnapshot.mockImplementation((snapshot: unknown) => { storedMonthSnapshot = snapshot; });
+    store.readMonthWidgetSnapshot.mockReset();
+    store.readMonthWidgetSnapshot.mockImplementation(() => storedMonthSnapshot);
+    require('react-native-android-widget').requestWidgetUpdate.mockReset();
+  });
+
+  function loadWidget() {
+    return require('@/features/widget/surfaces/homeWidget/homeWidget.android').homeWidget;
+  }
+
+  function pushCount(): number {
+    return require('react-native-android-widget').requestWidgetUpdate.mock.calls.length;
+  }
+
+  function writeToDatabase() {
+    mockTableListeners.forEach((listener) => listener());
+  }
+
+  it('does not rebuild or redraw anything when nothing changed', async () => {
+    const homeWidget = loadWidget();
+    await homeWidget.update(makeTimeline('26'));
+    expect(mockBuildMonthWidgetSnapshot).toHaveBeenCalledTimes(7);
+    const firstPushes = pushCount();
+    expect(firstPushes).toBeGreaterThan(0);
+
+    const laterTimeline = makeTimeline('26');
+    laterTimeline[0].snapshot.generatedAtIso = '2026-08-26T09:01:00.000Z';
+    await homeWidget.update(laterTimeline);
+
+    expect(mockBuildMonthWidgetSnapshot).toHaveBeenCalledTimes(7);
+    expect(pushCount()).toBe(firstPushes);
+  });
+
+  it('redraws without rebuilding the months when only the agenda changed', async () => {
+    const homeWidget = loadWidget();
+    await homeWidget.update(makeTimeline('26'));
+    const firstPushes = pushCount();
+
+    await homeWidget.update(makeTimeline('27'));
+
+    expect(mockBuildMonthWidgetSnapshot).toHaveBeenCalledTimes(7);
+    expect(pushCount()).toBeGreaterThan(firstPushes);
+  });
+
+  it('redraws the cached next month when an event of that month changed', async () => {
+    const homeWidget = loadWidget();
+    await homeWidget.update(makeTimeline('26'));
+    const firstPushes = pushCount();
+
+    monthTitles[1] = 'changed';
+    writeToDatabase();
+    await homeWidget.update(makeTimeline('26'));
+
+    expect(mockBuildMonthWidgetSnapshot).toHaveBeenCalledTimes(14);
+    expect(pushCount()).toBe(firstPushes * 2);
+  });
+
+  it('rebuilds the months when another account becomes active', async () => {
+    const homeWidget = loadWidget();
+    const { useAccountStore } = require('@/stores/accountStore');
+    useAccountStore.setState({ activeAccountId: 'first' });
+    await homeWidget.update(makeTimeline('26'));
+
+    useAccountStore.setState({ activeAccountId: 'second' });
+    await homeWidget.update(makeTimeline('26'));
+
+    expect(mockBuildMonthWidgetSnapshot).toHaveBeenCalledTimes(14);
+  });
+
+  it('redraws again after a failed push', async () => {
+    const homeWidget = loadWidget();
+    const { requestWidgetUpdate } = require('react-native-android-widget');
+    requestWidgetUpdate.mockRejectedValueOnce(new Error('launcher gone'));
+    await expect(homeWidget.update(makeTimeline('26'))).rejects.toThrow('launcher gone');
+    const failedPushes = pushCount();
+
+    await homeWidget.update(makeTimeline('26'));
+
+    expect(pushCount()).toBeGreaterThan(failedPushes + 6);
+  });
+
+  it('redraws after the widgets were cleared', async () => {
+    const homeWidget = loadWidget();
+    await homeWidget.update(makeTimeline('26'));
+    await homeWidget.clear();
+    const clearedPushes = pushCount();
+
+    await homeWidget.update(makeTimeline('26'));
+
+    expect(pushCount()).toBeGreaterThan(clearedPushes);
   });
 });
