@@ -9,6 +9,8 @@ export interface AgendaEventItem {
   color: string;
   timeLabel: string;
   deepLink: string;
+  isTask?: boolean;
+  taskCompleted?: boolean;
 }
 
 export interface AgendaDaySection {

@@ -49,6 +49,11 @@ export function onEventColor(color: string): Hex {
   return luminance > 0.6 ? '#1a1a1a' : '#ffffff';
 }
 
+export function withAlpha(color: string, alpha: number): `rgba(${number}, ${number}, ${number}, ${number})` {
+  const [r, g, b] = parseHex(color);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 export const widgetRadius = { sm: 8, md: 12, lg: 16 } as const;
 export const widgetSpacing = { xs: 4, sm: 8, md: 12, lg: 16 } as const;
 export const widgetType = { time: 12, caption: 13, body: 15, title: 17, heading: 22 } as const;
