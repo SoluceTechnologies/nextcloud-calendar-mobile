@@ -5,6 +5,8 @@ import { useAccountAuthStatus } from '@/features/account/hooks/useAccountAuthSta
 import { validateCredentials } from '@/services/nextcloud/caldav';
 import { useIsOnline } from '@/services/shared/network';
 import { HttpError } from '@/services/shared/errors';
+import { ClientCertRequiredError } from '@/services/shared/trustedFetch';
+import { removeClientCertAlias, setClientCertAlias } from '@/services/shared/clientCerts';
 
 jest.mock('@/services/nextcloud/caldav', () => ({ validateCredentials: jest.fn() }));
 jest.mock('@/services/shared/network', () => ({ useIsOnline: jest.fn() }));
@@ -34,6 +36,23 @@ describe('useAccountAuthStatus', () => {
     const { result } = renderHook(() => useAccountAuthStatus(account as never));
     await waitFor(() => expect(result.current).toBe('lost'));
     expect(mockValidate).toHaveBeenCalledTimes(1);
+  });
+
+  it('classifies a missing client certificate as lost', async () => {
+    mockValidate.mockRejectedValue(new ClientCertRequiredError({ type: 'client_cert_required', host: 'x:443', reason: 'missing' }));
+    const { result } = renderHook(() => useAccountAuthStatus(account as never));
+    await waitFor(() => expect(result.current).toBe('lost'));
+  });
+
+  it('re-probes when the client certificate of the server changes', async () => {
+    setClientCertAlias('x:443', 'phone');
+    mockValidate.mockResolvedValue({ davUserId: 'u' });
+    const { result } = renderHook(() => useAccountAuthStatus(account as never));
+    await waitFor(() => expect(result.current).toBe('valid'));
+
+    mockValidate.mockRejectedValue(new ClientCertRequiredError({ type: 'client_cert_required', host: 'x:443', reason: 'missing' }));
+    await act(async () => { removeClientCertAlias('x:443'); });
+    await waitFor(() => expect(result.current).toBe('lost'));
   });
 
   it('re-probes when the app returns to the foreground', async () => {

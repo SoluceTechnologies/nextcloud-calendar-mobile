@@ -8,11 +8,13 @@ import { exchangeOneTimeToken } from '@/services/nextcloud/nextcloud';
 import { describeMutationError, HttpError } from '@/services/shared/errors';
 import { useReconnectAccount } from '../hooks/useMutateAccount';
 import { useCertTrust } from '../hooks/useCertTrust';
+import { useClientCert } from '../hooks/useClientCert';
 import { useCleartextConsent } from '../hooks/useCleartextConsent';
 import { AccountFieldError, type FieldErrors } from '../utils/account';
 import { loginWithBrowser } from '../utils/browserLogin';
 import { QrLoginScanner, type NcLoginData } from './QrLoginScanner';
 import { CertTrustSheet } from './CertTrustSheet';
+import { ClientCertSheet } from './ClientCertSheet';
 import { CleartextConsentSheet } from './CleartextConsentSheet';
 import type { Account } from '@/types';
 
@@ -37,21 +39,29 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
   const [browserLoginRunning, setBrowserLoginRunning] = useState(false);
 
   const certTrust = useCertTrust();
+  const clientCert = useClientCert();
   const cleartextConsent = useCleartextConsent();
   const lastAttempt = useRef<() => void>(undefined);
+  const attemptWithClientCert = useRef<() => void>(undefined);
+
+  const withServerPrompts = <T,>(attempt: () => Promise<T>) =>
+    cleartextConsent.run(async () => clientCert.run(async () => certTrust.run(attempt)));
+
+  function retryWith(attempt: () => void, withClientCert = attempt) {
+    lastAttempt.current = attempt;
+    attemptWithClientCert.current = withClientCert;
+  }
 
   async function submit(password: string, username?: string, ownsAppPassword = false) {
     setErrors({});
     setFormError(null);
     setDone(false);
-    lastAttempt.current = () => submit(password, username, ownsAppPassword);
+    retryWith(() => submit(password, username, ownsAppPassword));
     try {
-      const ok = await cleartextConsent.run(async () =>
-        certTrust.run(async () => {
-          await reconnect.mutateAsync({ appPassword: password, username, ownsAppPassword });
-          return true;
-        }),
-      );
+      const ok = await withServerPrompts(async () => {
+        await reconnect.mutateAsync({ appPassword: password, username, ownsAppPassword });
+        return true;
+      });
       if (!ok) return;
       setAppPassword('');
       setDone(true);
@@ -72,6 +82,10 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
     lastAttempt.current?.();
   }
 
+  async function handleChooseClientCert() {
+    if (await clientCert.choose()) attemptWithClientCert.current?.();
+  }
+
   function handleConsentCleartext() {
     cleartextConsent.confirm();
     lastAttempt.current?.();
@@ -80,13 +94,11 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
   async function handleBrowserLogin() {
     setFormError(null);
     setDone(false);
-    lastAttempt.current = handleBrowserLogin;
+    retryWith(handleBrowserLogin, () => submit(account.appPassword, undefined, account.ownsAppPassword));
     setBrowserLoginRunning(true);
     let loginData: NcLoginData | null | undefined;
     try {
-      loginData = await cleartextConsent.run(async () =>
-        certTrust.run(async () => loginWithBrowser(account.baseUrl)),
-      );
+      loginData = await withServerPrompts(() => loginWithBrowser(account.baseUrl));
     } catch (error) {
       setFormError(describeMutationError(error));
     }
@@ -102,14 +114,16 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
     }
 
     setFormError(null);
+    retryWith(() => handleLoginData(data));
     setExchanging(true);
     try {
-      const password = await exchangeOneTimeToken({
+      const password = await withServerPrompts(() => exchangeOneTimeToken({
         baseUrl: data.server,
         username: data.user,
         oneTimeToken: data.password,
-      });
+      }));
       setExchanging(false);
+      if (!password) return;
       await submit(password, data.user, true);
     } catch (error) {
       setExchanging(false);
@@ -194,6 +208,13 @@ export function AccountReconnectForm({ account, lost, style }: Props) {
         onScanned={handleLoginData}
       />
 
+      <ClientCertSheet
+        error={clientCert.pending}
+        notChosen={clientCert.notChosen}
+        onChoose={handleChooseClientCert}
+        onInstall={clientCert.install}
+        onCancel={clientCert.dismiss}
+      />
       <CertTrustSheet
         error={certTrust.pending}
         onTrust={handleTrustCert}

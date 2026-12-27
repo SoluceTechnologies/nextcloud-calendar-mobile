@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { validateCredentials } from '@/services/nextcloud/caldav';
+import { hostKeyFromUrl } from '@/services/shared/certPins';
+import { useClientCertAlias } from '@/services/shared/clientCerts';
 import { HttpError } from '@/services/shared/errors';
+import { ClientCertRequiredError } from '@/services/shared/trustedFetch';
 import { useIsOnline } from '@/services/shared/network';
 import type { Account } from '@/types';
 
@@ -13,6 +16,7 @@ export function useAccountAuthStatus(account: Account | undefined): AccountAuthS
   const baseUrl = account?.baseUrl;
   const username = account?.username;
   const appPassword = account?.appPassword;
+  const clientCertAlias = useClientCertAlias(baseUrl && hostKeyFromUrl(baseUrl));
 
   const [probeGeneration, setProbeGeneration] = useState(0);
   const online = useIsOnline();
@@ -46,7 +50,7 @@ export function useAccountAuthStatus(account: Account | undefined): AccountAuthS
       .catch((error: unknown) => {
         if (cancelled) return;
         const httpStatus = error instanceof HttpError ? error.status : undefined;
-        if (httpStatus === 401 || httpStatus === 403) {
+        if (httpStatus === 401 || httpStatus === 403 || error instanceof ClientCertRequiredError) {
           lostKeyRef.current = tupleKey;
           setStatus('lost');
           return;
@@ -56,7 +60,7 @@ export function useAccountAuthStatus(account: Account | undefined): AccountAuthS
       });
 
     return () => { cancelled = true; };
-  }, [baseUrl, username, appPassword, probeGeneration]);
+  }, [baseUrl, username, appPassword, clientCertAlias, probeGeneration]);
 
   return status;
 }

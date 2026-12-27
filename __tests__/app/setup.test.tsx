@@ -6,13 +6,16 @@ import { lightTheme } from '../../src/theme';
 import SetupScreen from '../../app/(auth)/setup';
 import { useSettingsStore } from '../../src/stores/settingsStore';
 import i18n from '../../src/utils/i18n';
-import { UntrustedCertError } from '../../src/services/shared/trustedFetch';
+import { ClientCertRequiredError, UntrustedCertError } from '../../src/services/shared/trustedFetch';
+import { TlsTrust } from '../../src/services/shared/nativeTlsTrust';
 import type { Account } from '../../src/types';
 
 const mockReplace = jest.fn();
 const mockLoginWithBrowser = jest.fn();
 const mockValidateCredentials = jest.fn();
 const mockSaveAccount = jest.fn();
+const mockExchangeOneTimeToken = jest.fn();
+let mockScanCode: (data: unknown) => void = () => undefined;
 let mockAccounts: Account[] = [];
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -28,11 +31,17 @@ jest.mock('@/services/nextcloud/caldav', () => ({
 }));
 jest.mock('@/services/nextcloud/nextcloud', () => ({
   fetchUserInfo: async () => ({ timezone: '', email: '', displayName: 'Alice' }),
-  exchangeOneTimeToken: jest.fn(),
+  exchangeOneTimeToken: (params: unknown) => mockExchangeOneTimeToken(params),
 }));
 jest.mock('@/services/nextcloud/auth', () => ({
   saveAccount: (account: unknown) => mockSaveAccount(account),
   setActiveAccountId: async () => undefined,
+}));
+jest.mock('@/features/account/components/QrLoginScanner', () => ({
+  QrLoginScanner: ({ onScanned }: { onScanned: (data: unknown) => void }) => {
+    mockScanCode = onScanned;
+    return null;
+  },
 }));
 jest.mock('@/hooks/useAccounts', () => ({
   useAccounts: () => mockAccounts,
@@ -233,5 +242,19 @@ describe('SetupScreen browser login', () => {
 
     expect(getByTestId('setup-error')).toHaveTextContent(i18n.t('setup.errors.required'));
     expect(mockLoginWithBrowser).not.toHaveBeenCalled();
+  });
+
+  it('offers the client certificate on a first login by QR code', async () => {
+    mockExchangeOneTimeToken
+      .mockRejectedValueOnce(new ClientCertRequiredError({ type: 'client_cert_required', host: 'cloud.example.com:443', reason: 'missing' }))
+      .mockResolvedValueOnce('app-pw');
+    (TlsTrust.chooseClientCertificate as jest.Mock).mockResolvedValueOnce('phone');
+    const { getByTestId } = render(<SetupScreen />, { wrapper });
+
+    await act(async () => { mockScanCode({ ...browserLogin, password: 'one-time', oneTime: true }); });
+    await act(async () => { fireEvent.press(getByTestId('client-cert-choose')); });
+
+    expect(mockExchangeOneTimeToken).toHaveBeenCalledTimes(2);
+    expect(mockSaveAccount).toHaveBeenCalledWith(expect.objectContaining({ appPassword: 'app-pw' }));
   });
 });
