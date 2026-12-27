@@ -3,7 +3,7 @@ import { processColor } from 'react-native';
 import type { CalendarEvent, Attendee, EventAttachment, EventStatus, EventTransp } from '@/types';
 import { taskIsCompleted } from '@/utils/vtodo';
 import { yieldToUI } from '@/utils/scheduling';
-import { isValidTimeZone, zonedWallTimeToUtc } from '@/utils/timezone';
+import { getTimezoneOffsetMinutes, isValidTimeZone, zonedWallTimeToUtc } from '@/utils/timezone';
 import { NO_ALARM_PROP, triggerToMinutes } from '@/features/notifications/alerts';
 
 interface ParseCalMeta {
@@ -313,12 +313,7 @@ function occurrenceTzid(item: ICAL.Event | undefined, fallback: string | undefin
   return eventTzid(comp);
 }
 
-function isOverridden(slot: ICAL.Time, overrideIds: Set<string>): boolean {
-  if (overrideIds.has(slot.toString())) return true;
-  return overrideIds.has(slot.convertToZone(ICAL.Timezone.utcTimezone).toString());
-}
-
-function resolveInstant(t: ICAL.Time, tzid: string | undefined, isEnd = false): Date {
+export function resolveInstant(t: ICAL.Time, tzid: string | undefined, isEnd = false): Date {
   if (t.isDate) {
     return isEnd
       ? new Date(t.year, t.month - 1, t.day - 1)
@@ -328,6 +323,20 @@ function resolveInstant(t: ICAL.Time, tzid: string | undefined, isEnd = false): 
     return zonedWallTimeToUtc(t.year, t.month, t.day, t.hour, t.minute, t.second, tzid);
   }
   return t.toJSDate();
+}
+
+export function wallTimeIn(tzid: string, instant: Date): ICAL.Time {
+  const shifted = new Date(instant.getTime() + getTimezoneOffsetMinutes(tzid, instant) * 60_000);
+  const wall = ICAL.Time.fromJSDate(shifted, true);
+  wall.zone = ICAL.Timezone.localTimezone;
+  return wall;
+}
+
+export function alignUntilWithStart(rule: ICAL.Recur, start: ICAL.Time, tzid: string | undefined): void {
+  const { until } = rule;
+  if (!until || until.isDate || until.zone !== ICAL.Timezone.utcTimezone || start.zone !== ICAL.Timezone.localTimezone) return;
+  const instant = until.toJSDate();
+  rule.until = tzid ? wallTimeIn(tzid, instant) : ICAL.Time.fromJSDate(instant, false);
 }
 
 function excludedInstants(vevent: ICAL.Component, fallbackTzid: string | undefined): Set<number> {
@@ -555,14 +564,19 @@ function* parseIcsItemGen(
         const rangeEndMs = rangeEnd?.getTime() ?? Infinity;
 
         const overrides: ICAL.Event[] = Object.values(icalEvent.exceptions ?? {});
-        const overrideIds = new Set(overrides.map((ex) => ex.recurrenceId.toString()));
+        const overriddenSlots = new Map(overrides.map((override) => {
+          const slot = propTime(override.component.getFirstProperty('recurrence-id'))!;
+          const isUtc = slot.time.zone === ICAL.Timezone.utcTimezone;
+          return [override, resolveInstant(slot.time, isUtc ? undefined : slot.tzid ?? tzid)];
+        }));
+        const overriddenTimes = new Set([...overriddenSlots.values()].map((instant) => instant.getTime()));
         const excluded = excludedInstants(vevent, tzid);
         const canPrefilter = icalEvent.rangeExceptions.length === 0;
 
         const inRange = (start: Date, end: Date) =>
           start.getTime() < rangeEndMs && end.getTime() > rangeStartMs;
 
-        const pushOccurrence = (slot: ICAL.Time, item: ICAL.Event | undefined, startDate: ICAL.Time, endDate: ICAL.Time) => {
+        const pushOccurrence = (slot: ICAL.Time, slotStart: Date, item: ICAL.Event | undefined, startDate: ICAL.Time, endDate: ICAL.Time) => {
           const occTzid = occurrenceTzid(item, tzid);
           const occStart = resolveInstant(startDate, occTzid);
           const override = item && item.component !== vevent ? item.component : undefined;
@@ -583,7 +597,7 @@ function* parseIcsItemGen(
             attachments: occAttachments,
             uid: `${icalEvent.uid}_occ_${slot.toUnixTime()}`,
             href,
-            recurrenceId: resolveInstant(slot, tzid),
+            recurrenceId: slotStart,
             dtstart: occStart,
             dtend: occEnd,
             allDay: startDate.isDate,
@@ -591,6 +605,8 @@ function* parseIcsItemGen(
           return true;
         };
 
+        const rule = rruleProp.getFirstValue();
+        if (rule instanceof ICAL.Recur) alignUntilWithStart(rule, icalEvent.startDate, tzid);
         const iter = icalEvent.iterator();
         let emitted = 0;
         let iterations = 0;
@@ -610,17 +626,17 @@ function* parseIcsItemGen(
 
           if (excluded.has(slotMs)) continue;
 
-          if (overrideIds.size > 0 && isOverridden(nextTime, overrideIds)) continue;
+          if (overriddenTimes.has(slotMs)) continue;
 
           if (canPrefilter && slotMs + durationMs <= rangeStartMs) continue;
 
           if (noExceptions) {
             const endTime = nextTime.clone();
             endTime.addDuration(seriesDuration);
-            if (pushOccurrence(nextTime, undefined, nextTime, endTime)) emitted++;
+            if (pushOccurrence(nextTime, slotStart, undefined, nextTime, endTime)) emitted++;
           } else {
             const details = icalEvent.getOccurrenceDetails(nextTime);
-            if (pushOccurrence(nextTime, details.item, details.startDate, details.endDate)) emitted++;
+            if (pushOccurrence(nextTime, slotStart, details.item, details.startDate, details.endDate)) emitted++;
           }
 
           if ((iterations & (CHECKPOINT_EVERY_ITERATIONS - 1)) === 0
@@ -630,10 +646,10 @@ function* parseIcsItemGen(
           }
         }
 
-        for (const ex of overrides) {
+        for (const [override, slotStart] of overriddenSlots) {
           if (emitted >= MAX_OCCURRENCES) break;
-          if (excluded.has(resolveInstant(ex.recurrenceId, tzid).getTime())) continue;
-          if (pushOccurrence(ex.recurrenceId, ex, ex.startDate, ex.endDate)) emitted++;
+          if (excluded.has(slotStart.getTime())) continue;
+          if (pushOccurrence(override.recurrenceId, slotStart, override, override.startDate, override.endDate)) emitted++;
         }
       } else {
         const start = resolveInstant(icalEvent.startDate, tzid);

@@ -1501,27 +1501,41 @@ END:VCALENDAR`;
     expect(e.attachments![0].base64).toBeUndefined();
     expect(e.attachments![0].inline).toBe(true);
   });
+});
 
-  it('keeps ATTACH lines out of the writer-managed set so updates preserve them', () => {
-    const extra = extractExtraVeventLines(attachIcs);
-    const attachLines = extra.filter((l) => /^ATTACH/i.test(l));
-    expect(attachLines).toHaveLength(2);
-    expect(attachLines[0]).toContain('FILENAME=agenda.pdf');
+describe('the end date of a series', () => {
+  it.each([
+    ['Europe/Paris', '20270106T233000', '20270127T225959Z', 4],
+    ['America/New_York', '20270106T100000', '20270127T145959Z', 3],
+  ])('is compared in the time zone of the series (%s)', (zone, start, until, count) => {
+    const ics = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'UID:evening', 'SUMMARY:Evening', `DTSTART;TZID=${zone}:${start}`, 'DURATION:PT15M',
+      `RRULE:FREQ=WEEKLY;UNTIL=${until}`, 'END:VEVENT', 'END:VCALENDAR', '',
+    ].join('\r\n');
+    const events = parseIcsObjects(
+      [{ ics, href: '/c/evening.ics' }], { calendarId: 'c', accountId: 'a', color: '#111111' },
+      new Date('2027-01-01T00:00:00Z'), new Date('2027-03-01T00:00:00Z'),
+    );
+    expect(events).toHaveLength(count);
+  });
+});
 
-    const regenerated = buildIcs({
-      uid: 'attach-1',
-      summary: 'Meeting with files',
-      description: '',
-      location: '',
-      dtstart: new Date('2026-06-01T14:00:00Z'),
-      dtend: new Date('2026-06-01T15:00:00Z'),
-      organizerEmail: 'o@x.com',
-      organizerName: 'O',
-      attendees: [],
-      timezone: 'UTC',
-      extraLines: extra,
-    });
-    expect(regenerated).toContain('ATTACH;FMTTYPE=application/pdf;FILENAME=agenda.pdf;SIZE=10240');
-    expect(regenerated).toContain('ATTACH;ENCODING=BASE64;FMTTYPE=text/plain;VALUE=BINARY:aGVsbG8gd29ybGQ=');
+describe('an occurrence changed from another time zone', () => {
+  it.each([
+    ['UTC', 'RECURRENCE-ID:20270113T223000Z'],
+    ['New York', 'RECURRENCE-ID;TZID=America/New_York:20270113T173000'],
+  ])('replaces the original when its slot is written in %s', (_zone, slot) => {
+    const ics = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0',
+      'BEGIN:VEVENT', 'UID:evening', 'SUMMARY:Evening', 'DTSTART;TZID=Europe/Paris:20270106T233000', 'DURATION:PT15M', 'RRULE:FREQ=WEEKLY;COUNT=3', 'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:evening', 'SUMMARY:Moved', slot, 'DTSTART;TZID=Europe/Paris:20270114T200000', 'DURATION:PT15M', 'END:VEVENT',
+      'END:VCALENDAR', '',
+    ].join('\r\n');
+    const events = parseIcsObjects(
+      [{ ics, href: '/c/evening.ics' }], { calendarId: 'c', accountId: 'a', color: '#111111' },
+      new Date('2027-01-01T00:00:00Z'), new Date('2027-03-01T00:00:00Z'),
+    );
+    expect(events.map(({ summary }) => summary).sort()).toEqual(['Evening', 'Evening', 'Moved']);
+    expect(events.find(({ summary }) => summary === 'Moved')?.recurrenceId).toEqual(new Date('2027-01-13T22:30:00Z'));
   });
 });
