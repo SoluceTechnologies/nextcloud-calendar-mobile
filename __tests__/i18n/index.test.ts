@@ -14,6 +14,11 @@ describe('i18n instance', () => {
     expect(i18n.t('setup.connect')).toBe('Se connecter');
   });
 
+  it('switches to Japanese when changeLanguage is called', async () => {
+    await i18n.changeLanguage('ja');
+    expect(i18n.t('setup.connect')).toBe('接続');
+  });
+
   it('interpolates variables', async () => {
     await i18n.changeLanguage('en');
     expect(i18n.t('setup.errors.connect', { msg: 'timeout' })).toBe('Could not connect: timeout');
