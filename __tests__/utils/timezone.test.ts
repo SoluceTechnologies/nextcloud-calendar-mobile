@@ -1,4 +1,4 @@
-import { zonedWallTimeToUtc, getTimezoneOffsetMinutes } from '@/utils/timezone';
+import { zonedWallTimeToUtc, getTimezoneOffsetMinutes, isValidTimeZone } from '@/utils/timezone';
 import { buildIcs } from '@/utils/ics';
 import { parseIcsItem } from '@/utils/caldav-parse';
 import type { Attendee } from '../../src/types';
@@ -115,6 +115,21 @@ describe('round-trip: write then read', () => {
     expect(new Set(spans).size).toBe(1);
     for (let i = 1; i < occ.length; i++) {
       expect(occ[i].dtstart.getTime() - occ[i - 1].dtstart.getTime()).toBe(7 * 86_400_000);
+    }
+  });
+});
+
+describe('isValidTimeZone cost', () => {
+  it('asks Intl only once per zone', () => {
+    const formatter = jest.spyOn(Intl, 'DateTimeFormat');
+    try {
+      for (let call = 0; call < 5; call++) {
+        expect(isValidTimeZone('Antarctica/Troll')).toBe(true);
+        expect(isValidTimeZone('Not/AZone')).toBe(false);
+      }
+      expect(formatter).toHaveBeenCalledTimes(2);
+    } finally {
+      formatter.mockRestore();
     }
   });
 });
