@@ -1444,6 +1444,24 @@ describe('the end date of a series', () => {
   });
 });
 
+describe('extra occurrences', () => {
+  it.each([
+    ['a rule', ['RRULE:FREQ=WEEKLY;COUNT=2'], ['01-06', '01-08', '01-13']],
+    ['no rule', [], ['01-06', '01-08']],
+  ])('are shown at their own time in a series with %s', (_name, rule, days) => {
+    const ics = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'UID:extra', 'SUMMARY:Extra', 'DTSTART;TZID=Europe/Paris:20270106T100000',
+      'DURATION:PT1H', ...rule, 'RDATE:20270108T160000Z', 'END:VEVENT', 'END:VCALENDAR', '',
+    ].join('\r\n');
+    const events = parseIcsObjects(
+      [{ ics, href: '/c/extra.ics' }], { calendarId: 'c', accountId: 'a', color: '#111111' },
+      new Date('2027-01-01T00:00:00Z'), new Date('2027-03-01T00:00:00Z'),
+    );
+    expect(events.map(({ dtstart }) => dtstart.toISOString().slice(5, 10))).toEqual(days);
+    expect(events[1].dtstart).toEqual(new Date('2027-01-08T16:00:00Z'));
+  });
+});
+
 describe('an occurrence changed from another time zone', () => {
   it.each([
     ['UTC', 'RECURRENCE-ID:20270113T223000Z'],

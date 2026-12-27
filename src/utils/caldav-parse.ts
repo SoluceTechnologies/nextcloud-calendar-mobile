@@ -319,7 +319,7 @@ export function resolveInstant(t: ICAL.Time, tzid: string | undefined, isEnd = f
       ? new Date(t.year, t.month - 1, t.day - 1)
       : new Date(t.year, t.month - 1, t.day);
   }
-  if (tzid) {
+  if (tzid && t.zone !== ICAL.Timezone.utcTimezone) {
     return zonedWallTimeToUtc(t.year, t.month, t.day, t.hour, t.minute, t.second, tzid);
   }
   return t.toJSDate();
@@ -527,7 +527,7 @@ function* parseIcsItemGen(
       );
 
       const rruleProp = vevent.getFirstProperty('rrule');
-      const isRecurring = !!rruleProp;
+      const isRecurring = icalEvent.isRecurring();
       const rruleStr: string | undefined = rruleProp
         ? rruleProp.toICALString()
         : undefined;
@@ -605,9 +605,15 @@ function* parseIcsItemGen(
           return true;
         };
 
-        const rule = rruleProp.getFirstValue();
+        const rule = rruleProp?.getFirstValue();
         if (rule instanceof ICAL.Recur) alignUntilWithStart(rule, icalEvent.startDate, tzid);
         const iter = icalEvent.iterator();
+        let startOfDateList = rruleProp ? undefined : icalEvent.startDate;
+        const nextSlot = (): ICAL.Time => {
+          const slot = startOfDateList ?? iter.next();
+          startOfDateList = undefined;
+          return slot;
+        };
         let emitted = 0;
         let iterations = 0;
         let nextTime: ICAL.Time;
@@ -616,7 +622,7 @@ function* parseIcsItemGen(
         const seriesDuration = icalEvent.duration;
 
         let checkpointAt = Date.now();
-        while ((nextTime = iter.next()) && emitted < MAX_OCCURRENCES && iterations++ < MAX_ITERATIONS) {
+        while ((nextTime = nextSlot()) && emitted < MAX_OCCURRENCES && iterations++ < MAX_ITERATIONS) {
           const slotStart = resolveInstant(nextTime, tzid);
           const slotMs = slotStart.getTime();
 
