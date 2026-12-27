@@ -5,7 +5,7 @@ import { useUpdateEvent } from '@/features/event/hooks/useMutateEvent';
 import { fetchEventResource, updateEvent } from '@/services/nextcloud/caldav';
 import { createTalkRoom } from '@/services/nextcloud/talk';
 import { HttpError } from '@/services/shared/errors';
-import { insertEvents, patchByUid, restoreSeries } from '@/database/eventWrites';
+import { insertEvents, patchEvent, restoreSeries } from '@/database/eventWrites';
 import { syncCalendarDelta } from '@/database/sync';
 import type { Account, CalendarEvent, CalendarMeta, CreateEventInput } from '@/types';
 
@@ -16,9 +16,8 @@ jest.mock('@/services/nextcloud/caldav', () => ({
 jest.mock('@/services/nextcloud/talk', () => ({ createTalkRoom: jest.fn() }));
 jest.mock('@/database/sync', () => ({ eventKey: jest.fn(), syncCalendarDelta: jest.fn(() => Promise.resolve()) }));
 jest.mock('@/database/eventWrites', () => ({
-  seriesBaseUid: (uid: string) => uid.split('_occ_')[0],
-  snapshotByBase: jest.fn(() => Promise.resolve([])),
-  patchByUid: jest.fn(() => Promise.resolve([])),
+  snapshotSeries: jest.fn(() => Promise.resolve([])),
+  patchEvent: jest.fn(() => Promise.resolve([])),
   restoreSeries: jest.fn(() => Promise.resolve()),
   insertEvents: jest.fn(() => Promise.resolve([])),
 }));
@@ -96,7 +95,7 @@ describe('useUpdateEvent', () => {
     expect(restoreSeries).toHaveBeenCalled();
     expect(insertEvents).toHaveBeenCalledWith([expect.objectContaining({ uid: 'lunch', summary: 'Lunch with Bob' })], { trackPending: false });
     expect(alert).toHaveBeenCalledTimes(1);
-    expect(syncCalendarDelta).toHaveBeenCalledWith(account, calendar, true);
+    expect(syncCalendarDelta).toHaveBeenCalledWith(account, calendar);
   });
 
   it.each([
@@ -156,13 +155,13 @@ describe('useUpdateEvent', () => {
         datesOnly: true,
       });
       await new Promise((resolve) => setTimeout(resolve, 0));
-      expect(patchByUid).toHaveBeenCalledTimes(2);
+      expect(patchEvent).toHaveBeenCalledTimes(2);
       expect(fetchResource).toHaveBeenCalledTimes(1);
       finishFirstWrite();
       outcomes = await Promise.all([first, second]);
     });
 
     expect(outcomes).toEqual(['saved', 'saved']);
-    expect(putResource.mock.calls[1][2]).toContain('DTSTART;TZID=Europe/Paris:20261228T160000');
+    expect(putResource.mock.calls[1][2]).toContain('DTSTART:20261228T150000Z');
   });
 });

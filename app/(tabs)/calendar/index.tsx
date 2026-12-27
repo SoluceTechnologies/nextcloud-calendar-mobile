@@ -107,15 +107,15 @@ export default function CalendarScreen() {
 
   const navGuard = useRef(createNavigationGuard()).current;
 
-  const handlePressGridEvent = useCallback(
-    (event: { _event: CalendarEvent }) => {
-      navGuard(() => router.push(`/event/${encodeURIComponent(event._event.uid)}`));
+  const handlePressEventFromMonth = useCallback(
+    ({ uid, calendarId }: CalendarEvent) => {
+      navGuard(() => router.push({ pathname: '/event/[uid]', params: { uid, calendar: calendarId } }));
     },
     [router, navGuard]
   );
-  const handlePressEventFromMonth = useCallback(
-    (event: CalendarEvent) => { navGuard(() => router.push(`/event/${encodeURIComponent(event.uid)}`)); },
-    [router, navGuard]
+  const handlePressGridEvent = useCallback(
+    (event: { _event: CalendarEvent }) => handlePressEventFromMonth(event._event),
+    [handlePressEventFromMonth]
   );
   const handlePressCell = useCallback(
     (d: Date) => { navGuard(() => router.push({ pathname: '/event/new', params: { date: d.toISOString() } })); },

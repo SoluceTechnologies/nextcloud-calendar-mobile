@@ -62,7 +62,7 @@ const RESPONSES: { value: ParticipationResponse; labelKey: string }[] = [
 ];
 
 export default function EventDetailScreen() {
-  const { uid } = useLocalSearchParams<{ uid: string }>();
+  const { uid, calendar: calendarParam } = useLocalSearchParams<{ uid: string; calendar?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const theme = useTheme();
@@ -72,7 +72,7 @@ export default function EventDetailScreen() {
   const activeAccount = accounts.find((a) => a.id === activeAccountId) ?? null;
   const { data: calendars = [] } = useCalendars(activeAccount);
 
-  const event = useEventByUid(activeAccountId, uid);
+  const event = useEventByUid(activeAccountId, uid, calendarParam);
   const talkOpenMode = useSettingsStore((s) => s.talkOpenMode);
   const { formatTime } = useTimeFormat();
 
@@ -135,18 +135,13 @@ export default function EventDetailScreen() {
 
   function handleEdit() {
     if (!event) return;
-    const decision = decideMoveEventScope(event);
-    if (decision.kind === 'commit') {
-      if (decision.scope === 'this') {
-        router.push({ pathname: `/event/edit/${uid}`, params: { scope: 'this' } });
-      } else {
-        router.push(`/event/edit/${uid}`);
-      }
-      return;
-    }
-    askRecurrenceScope(t('event.editEvent'), recurrenceScopeStrings, (scope) => {
-      router.push({ pathname: `/event/edit/${uid}`, params: { scope } });
+    const openForm = (scope: RecurrenceEditScope) => router.push({
+      pathname: '/event/edit/[uid]',
+      params: { uid: event.uid, calendar: event.calendarId, scope },
     });
+    const decision = decideMoveEventScope(event);
+    if (decision.kind === 'commit') openForm(decision.scope);
+    else askRecurrenceScope(t('event.editEvent'), recurrenceScopeStrings, openForm);
   }
 
   function handleDelete() {

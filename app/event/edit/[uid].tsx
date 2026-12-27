@@ -19,7 +19,7 @@ import { goBackOrHome } from '@/utils/navigationGuard';
 import type { CalendarEvent, CreateEventInput, RecurrenceEditScope } from '@/types';
 
 export default function EditEventScreen() {
-  const { uid, scope: scopeParam } = useLocalSearchParams<{ uid: string; scope?: string }>();
+  const { uid, calendar, scope: scopeParam } = useLocalSearchParams<{ uid: string; calendar?: string; scope?: string }>();
   const router = useRouter();
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -28,7 +28,7 @@ export default function EditEventScreen() {
   const activeAccount = accounts.find((a) => a.id === activeAccountId) ?? null;
   const { data: calendars = [] } = useCalendars(activeAccount);
 
-  const event = useEventByUid(activeAccountId, uid);
+  const event = useEventByUid(activeAccountId, uid, calendar);
 
   const eventsLoading = event === undefined;
 

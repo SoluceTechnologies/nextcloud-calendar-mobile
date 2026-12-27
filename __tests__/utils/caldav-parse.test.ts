@@ -1,4 +1,4 @@
-import { parseIcsObjects, parseIcsObjectsAsync, extractDtstartDtend, extractExtraVeventLines, dropLocationBoundLines, base64Fingerprint } from '@/utils/caldav-parse';
+import { parseIcsObjects, parseIcsObjectsAsync, base64Fingerprint } from '@/utils/caldav-parse';
 import { buildAllDayIcs, buildIcs } from '@/utils/ics';
 
 const sampleIcs = `BEGIN:VCALENDAR
@@ -554,53 +554,6 @@ function ics(lines: string[]): string {
   ].join('\r\n');
 }
 
-describe('extractDtstartDtend', () => {
-  it('reads a UTC date-time pair', () => {
-    const b = extractDtstartDtend(ics(['DTSTART:20260803T070000Z', 'DTEND:20260803T080000Z']));
-    expect(b?.dtstart.toISOString()).toBe('2026-08-03T07:00:00.000Z');
-    expect(b?.dtend.toISOString()).toBe('2026-08-03T08:00:00.000Z');
-  });
-
-  it('resolves a TZID date-time to the right instant', () => {
-    const b = extractDtstartDtend(
-      ics(['DTSTART;TZID=Europe/Paris:20260803T090000', 'DTEND;TZID=Europe/Paris:20260803T100000'])
-    );
-    expect(b?.dtstart.toISOString()).toBe('2026-08-03T07:00:00.000Z');
-  });
-
-  it('reads a date-only pair', () => {
-    const b = extractDtstartDtend(ics(['DTSTART;VALUE=DATE:20260803', 'DTEND;VALUE=DATE:20260804']));
-    expect(b?.dtstart.getFullYear()).toBe(2026);
-    expect(b?.dtstart.getMonth()).toBe(7);
-    expect(b?.dtstart.getDate()).toBe(3);
-  });
-
-  it('ignores an exception VEVENT and reads the master', () => {
-    const withException = [
-      'BEGIN:VCALENDAR', 'VERSION:2.0',
-      'BEGIN:VEVENT', 'UID:s', 'RECURRENCE-ID:20260810T070000Z',
-      'DTSTART:20260810T090000Z', 'DTEND:20260810T100000Z', 'END:VEVENT',
-      'BEGIN:VEVENT', 'UID:s',
-      'DTSTART:20260803T070000Z', 'DTEND:20260803T080000Z', 'END:VEVENT',
-      'END:VCALENDAR',
-    ].join('\r\n');
-    expect(extractDtstartDtend(withException)?.dtstart.toISOString()).toBe('2026-08-03T07:00:00.000Z');
-  });
-
-  it('returns undefined for unparseable input rather than guessing', () => {
-    expect(extractDtstartDtend('not an ics')).toBeUndefined();
-    expect(extractDtstartDtend('')).toBeUndefined();
-  });
-
-  it('reads the end in its own time zone when it differs from the start', () => {
-    const bounds = extractDtstartDtend(
-      ics(['DTSTART;TZID=Europe/Paris:20260710T100000', 'DTEND;TZID=America/New_York:20260710T123000']),
-    );
-    expect(bounds?.dtstart.toISOString()).toBe('2026-07-10T08:00:00.000Z');
-    expect(bounds?.dtend.toISOString()).toBe('2026-07-10T16:30:00.000Z');
-  });
-});
-
 describe('VALARM parsing — alarms', () => {
   const calMeta = { calendarId: 'cal-1', accountId: 'acc-1', color: '#0082c9' };
 
@@ -1140,12 +1093,6 @@ describe('TRANSP/STATUS parsing', () => {
     expect(plain.transp).toBe('opaque');
     expect(plain.status).toBe('confirmed');
   });
-
-  it('does not preserve server STATUS/TRANSP as extra lines on rewrite', () => {
-    const extras = extractExtraVeventLines(withProps('TRANSP:TRANSPARENT\nSTATUS:CANCELLED'));
-    expect(extras.join('\n')).not.toContain('TRANSP');
-    expect(extras.join('\n')).not.toContain('STATUS');
-  });
 });
 
 describe('per-event COLOR', () => {
@@ -1314,30 +1261,6 @@ END:VCALENDAR`;
   });
 });
 
-describe('dropLocationBoundLines', () => {
-  it('drops GEO and X-APPLE location-bound properties, keeps the rest', () => {
-    const lines = [
-      'GEO:48.8;2.35',
-      'X-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-TITLE="Maison":geo:48.8,2.35',
-      'X-APPLE-AB-TRAVELTIME:PT15M',
-      'X-APPLE-ABLABEL:Maison',
-      'X-CUSTOM-FIELD:keep-me',
-      'URL:https://example.com',
-    ];
-    const kept = dropLocationBoundLines(lines);
-    expect(kept).toEqual(['X-CUSTOM-FIELD:keep-me', 'URL:https://example.com']);
-  });
-
-  it('matches property names case-insensitively and before parameters', () => {
-    const kept = dropLocationBoundLines([
-      'geo:48.8;2.35',
-      'Geo:48.8;2.35',
-      'X-APPLE-STRUCTURED-LOCATION:geo:1,1',
-    ]);
-    expect(kept).toEqual([]);
-  });
-});
-
 describe('ATTACH parsing — event attachments', () => {
   const calMeta = { calendarId: 'cal-1', accountId: 'acc-1', color: '#0082c9' };
 
@@ -1501,6 +1424,7 @@ END:VCALENDAR`;
     expect(e.attachments![0].base64).toBeUndefined();
     expect(e.attachments![0].inline).toBe(true);
   });
+
 });
 
 describe('the end date of a series', () => {

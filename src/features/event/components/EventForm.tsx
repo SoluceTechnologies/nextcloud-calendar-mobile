@@ -16,7 +16,7 @@ import { AlertPicker } from './AlertPicker';
 import { RecurrencePicker } from './RecurrencePicker';
 import { Stack, Typography, TextField, DateField, Chip, Toggle, Select } from '@/ui/components';
 import type { SelectOption } from '@/ui/components';
-import type { CalendarMeta, Attendee, CreateEventInput, RecurrenceRule, TalkRoomType, Account, EventTransp, EventStatus } from '@/types';
+import type { CalendarMeta, Attendee, CreateEventInput, RecurrenceRule, TalkRoomType, Account, EventTransp, EventStatus, ImportedEvent } from '@/types';
 
 dayjs.extend(localizedFormat);
 
@@ -32,7 +32,7 @@ export interface InitialValues {
   rrule?: RecurrenceRule;
   alarms?: number[];
   uid?: string;
-  extraLines?: string[];
+  imported?: ImportedEvent;
   transp?: EventTransp;
   status?: EventStatus;
 }
@@ -218,7 +218,7 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
       description, location, attendees, withTalkRoom, talkRoomType,
       organizerEmail, organizerName, rrule, alarms, transp, status,
       uid: initialValues?.uid,
-      extraLines: initialValues?.extraLines,
+      imported: initialValues?.imported,
     });
   }
 

@@ -1,6 +1,6 @@
-import { buildIcs, buildAllDayIcs, buildExceptionIcs, cloneEventIcs, setAttendeePartstat, shiftIcsDates, injectExdate, truncateRruleUntil, upsertOverride } from '@/utils/ics';
+import { buildIcs, buildAllDayIcs, cloneEventIcs } from '@/utils/ics';
 import { parseRrule } from '@/features/calendar/utils/parseRrule';
-import { parseIcsObjects, extractExtraVeventLines } from '@/utils/caldav-parse';
+import { parseIcsObjects } from '@/utils/caldav-parse';
 import type { Attendee } from '../../src/types';
 
 const base = {
@@ -230,270 +230,6 @@ describe('rruleLine end conditions', () => {
   });
 });
 
-const VTIMEZONE_PARIS = [
-  'BEGIN:VTIMEZONE',
-  'TZID:Europe/Paris',
-  'BEGIN:DAYLIGHT',
-  'TZOFFSETFROM:+0100',
-  'TZOFFSETTO:+0200',
-  'TZNAME:CEST',
-  'DTSTART:19700329T020000',
-  'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU',
-  'END:DAYLIGHT',
-  'BEGIN:STANDARD',
-  'TZOFFSETFROM:+0200',
-  'TZOFFSETTO:+0100',
-  'TZNAME:CET',
-  'DTSTART:19701025T030000',
-  'RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU',
-  'END:STANDARD',
-  'END:VTIMEZONE',
-].join('\r\n');
-
-describe('shiftIcsDates', () => {
-  const serverIcs = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//Nextcloud//EN',
-    'BEGIN:VEVENT',
-    'UID:evt-1',
-    'DTSTAMP:20260101T090000Z',
-    'SEQUENCE:2',
-    'DTSTART;TZID=Europe/Paris:20260810T120000',
-    'DTEND;TZID=Europe/Paris:20260810T130000',
-    'SUMMARY:Jkjkjkjkjkj',
-    'DESCRIPTION:Talk: https://cloud.example.com/call/atapii4b',
-    'LOCATION:https://cloud.example.com/call/atapii4b',
-    'X-NEXTCLOUD-TALK:atapii4b',
-    'END:VEVENT',
-    'END:VCALENDAR',
-  ].join('\r\n');
-
-  it('moves DTSTART/DTEND and bumps SEQUENCE while keeping every other property', () => {
-    const out = shiftIcsDates(
-      serverIcs,
-      new Date('2026-08-10T07:45:00Z'),
-      new Date('2026-08-10T08:45:00Z'),
-      'Europe/Paris',
-      false,
-      3,
-    );
-
-    expect(out).toContain('DTSTART;TZID=Europe/Paris:20260810T094500');
-    expect(out).toContain('DTEND;TZID=Europe/Paris:20260810T104500');
-    expect(out).toContain('SEQUENCE:3');
-    expect(out).not.toContain('SEQUENCE:2');
-    // Untouched properties survive the move — this is the drag-loses-data fix.
-    expect(out).toContain('SUMMARY:Jkjkjkjkjkj');
-    expect(out).toContain('DESCRIPTION:Talk: https://cloud.example.com/call/atapii4b');
-    expect(out).toContain('LOCATION:https://cloud.example.com/call/atapii4b');
-    expect(out).toContain('X-NEXTCLOUD-TALK:atapii4b');
-    // Each date property replaced exactly once.
-    expect(out.match(/DTSTART/g)).toHaveLength(1);
-    expect(out.match(/DTEND/g)).toHaveLength(1);
-  });
-
-  it('writes all-day dates with an exclusive end', () => {
-    const allDayServer = serverIcs
-      .replace('DTSTART;TZID=Europe/Paris:20260810T120000', 'DTSTART;VALUE=DATE:20260810')
-      .replace('DTEND;TZID=Europe/Paris:20260810T130000', 'DTEND;VALUE=DATE:20260811');
-
-    const out = shiftIcsDates(
-      allDayServer,
-      new Date(2026, 7, 12),
-      new Date(2026, 7, 12),
-      'Europe/Paris',
-      true,
-      3,
-    );
-
-    expect(out).toContain('DTSTART;VALUE=DATE:20260812');
-    expect(out).toContain('DTEND;VALUE=DATE:20260813');
-    expect(out).toContain('LOCATION:https://cloud.example.com/call/atapii4b');
-  });
-
-  it('shifts the VEVENT, not the VTIMEZONE transition rules', () => {
-    const withTz = serverIcs.replace('BEGIN:VEVENT', `${VTIMEZONE_PARIS}\r\nBEGIN:VEVENT`);
-
-    const out = shiftIcsDates(
-      withTz,
-      new Date('2026-08-10T07:45:00Z'),
-      new Date('2026-08-10T08:45:00Z'),
-      'Europe/Paris',
-      false,
-      3,
-    );
-
-    expect(out).toContain('DTSTART;TZID=Europe/Paris:20260810T094500');
-    expect(out).toContain('DTEND;TZID=Europe/Paris:20260810T104500');
-    expect(out).toContain('DTSTART:19700329T020000');
-    expect(out).toContain('DTSTART:19701025T030000');
-    expect(out).not.toContain('20260810T120000');
-  });
-});
-
-describe('injectExdate', () => {
-  const master = `BEGIN:VEVENT\r
-UID:weekly-1\r
-DTSTART;TZID=Europe/Paris:20260805T140000\r
-DTEND;TZID=Europe/Paris:20260805T150000\r
-RRULE:FREQ=WEEKLY;BYDAY=WE\r
-SUMMARY:Weekly 14h\r
-END:VEVENT`;
-
-  const override = `BEGIN:VEVENT\r
-UID:weekly-1\r
-RECURRENCE-ID;TZID=Europe/Paris:20260902T140000\r
-DTSTART;TZID=Europe/Paris:20260902T160000\r
-DTEND;TZID=Europe/Paris:20260902T170000\r
-SUMMARY:Moved\r
-END:VEVENT`;
-
-  const wrap = (...bodies: string[]) =>
-    `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${bodies.join('\r\n')}\r\nEND:VCALENDAR`;
-
-  const slot = new Date('2026-08-26T12:00:00Z');
-
-  it('writes the EXDATE on the master even when an override comes first', () => {
-    const out = injectExdate(wrap(override, master), slot, 'Europe/Paris');
-    const blocks = out.match(/BEGIN:VEVENT[\s\S]*?END:VEVENT/g) ?? [];
-
-    expect(blocks).toHaveLength(2);
-    expect(blocks[0]).not.toContain('EXDATE');
-    expect(blocks[1]).toContain('EXDATE;TZID=Europe/Paris:20260826T140000');
-  });
-
-  it('writes a single EXDATE on the master when it comes first', () => {
-    const out = injectExdate(wrap(master, override), slot, 'Europe/Paris');
-    const blocks = out.match(/BEGIN:VEVENT[\s\S]*?END:VEVENT/g) ?? [];
-
-    expect(blocks[0]).toContain('EXDATE;TZID=Europe/Paris:20260826T140000');
-    expect(blocks[1]).not.toContain('EXDATE');
-    expect(out.match(/EXDATE/g)).toHaveLength(1);
-  });
-});
-
-describe('upsertOverride', () => {
-  const master = `BEGIN:VEVENT\r
-UID:weekly-1\r
-DTSTART;TZID=Europe/Paris:20260805T140000\r
-DTEND;TZID=Europe/Paris:20260805T150000\r
-RRULE:FREQ=WEEKLY;BYDAY=WE\r
-SUMMARY:Weekly 14h\r
-END:VEVENT`;
-  const wrap = (...bodies: string[]) =>
-    `BEGIN:VCALENDAR\r\nVERSION:2.0\r\n${bodies.join('\r\n')}\r\nEND:VCALENDAR\r\n`;
-  const override = (summary: string) => buildExceptionIcs({
-    ...base,
-    uid: 'weekly-1',
-    summary,
-    timezone: 'Europe/Paris',
-    recurrenceId: new Date('2026-08-26T12:00:00Z'),
-    dtstart: new Date('2026-08-26T14:00:00Z'),
-    dtend: new Date('2026-08-26T15:00:00Z'),
-  });
-  const vevents = (ics: string) => ics.match(/BEGIN:VEVENT[\s\S]*?END:VEVENT/g) ?? [];
-
-  // CalDAV keeps a series and its overrides in one resource: a second resource with the same UID
-  // is refused (409 no-uid-conflict).
-  it('adds the override to the master resource, without excluding the occurrence', () => {
-    const out = upsertOverride(wrap(master), override('Moved'));
-
-    expect(vevents(out)).toHaveLength(2);
-    expect(vevents(out)[1]).toContain('RECURRENCE-ID;TZID=Europe/Paris:20260826T140000');
-    expect(vevents(out)[1]).toContain('SUMMARY:Moved');
-    expect(out).not.toContain('EXDATE');
-    expect(out.match(/BEGIN:VCALENDAR/g)).toHaveLength(1);
-    expect(out.trimEnd().endsWith('END:VCALENDAR')).toBe(true);
-  });
-
-  it('replaces an existing override of the same occurrence', () => {
-    const out = upsertOverride(upsertOverride(wrap(master), override('First')), override('Second'));
-
-    expect(vevents(out)).toHaveLength(2);
-    expect(out).toContain('SUMMARY:Second');
-    expect(out).not.toContain('SUMMARY:First');
-  });
-});
-
-describe('buildExceptionIcs', () => {
-  it('writes date values for an all-day occurrence, matching an all-day master', () => {
-    const ics = buildExceptionIcs({
-      ...base,
-      timezone: 'Europe/Paris',
-      allDay: true,
-      recurrenceId: new Date(2026, 9, 9),
-      dtstart: new Date(2026, 9, 9),
-      dtend: new Date(2026, 9, 9),
-    });
-
-    expect(ics).toContain('RECURRENCE-ID;VALUE=DATE:20261009');
-    expect(ics).toContain('DTSTART;VALUE=DATE:20261009');
-    expect(ics).toContain('DTEND;VALUE=DATE:20261010');
-  });
-
-  it('emits explicit STATUS/TRANSP, including RFC defaults, so an occurrence can override a non-default master', () => {
-    const ics = buildExceptionIcs({
-      ...base,
-      timezone: 'Europe/Paris',
-      recurrenceId: new Date(2026, 9, 9),
-      status: 'confirmed',
-      transp: 'opaque',
-    });
-
-    expect(ics).toContain('STATUS:CONFIRMED\r\n');
-    expect(ics).toContain('TRANSP:OPAQUE\r\n');
-  });
-
-  it('emits non-default STATUS/TRANSP explicitly', () => {
-    const ics = buildExceptionIcs({
-      ...base,
-      timezone: 'Europe/Paris',
-      recurrenceId: new Date(2026, 9, 9),
-      status: 'cancelled',
-      transp: 'transparent',
-    });
-
-    expect(ics).toContain('STATUS:CANCELLED\r\n');
-    expect(ics).toContain('TRANSP:TRANSPARENT\r\n');
-  });
-
-  it('omits STATUS/TRANSP when unset, keeping master inheritance', () => {
-    const ics = buildExceptionIcs({
-      ...base,
-      timezone: 'Europe/Paris',
-      recurrenceId: new Date(2026, 9, 9),
-    });
-
-    expect(ics).not.toContain('STATUS:');
-    expect(ics).not.toContain('TRANSP:');
-  });
-});
-
-describe('truncateRruleUntil', () => {
-  it('caps the VEVENT RRULE, not the VTIMEZONE transition rules', () => {
-    const ics = [
-      'BEGIN:VCALENDAR',
-      'VERSION:2.0',
-      VTIMEZONE_PARIS,
-      'BEGIN:VEVENT',
-      'UID:weekly-1',
-      'DTSTART;TZID=Europe/Paris:20260805T140000',
-      'DTEND;TZID=Europe/Paris:20260805T150000',
-      'RRULE:FREQ=WEEKLY;BYDAY=WE;COUNT=10',
-      'END:VEVENT',
-      'END:VCALENDAR',
-    ].join('\r\n');
-
-    const out = truncateRruleUntil(ics, new Date('2026-08-25T21:59:59Z'));
-
-    expect(out).toContain('RRULE:FREQ=WEEKLY;BYDAY=WE;UNTIL=20260825T215959Z');
-    expect(out).toContain('RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\r\n');
-    expect(out).toContain('RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=-1SU\r\n');
-    expect(out.match(/UNTIL=/g)).toHaveLength(1);
-  });
-});
-
 describe('ATTENDEE parameter preservation', () => {
   const invitedIcs = [
     'BEGIN:VCALENDAR',
@@ -605,11 +341,6 @@ describe('VALARM generation', () => {
     expect(event.alarms).toEqual([]);
   });
 
-  it('keeps the marker out of preserved extra lines on rewrite', () => {
-    const ics = buildIcs({ ...base, alarms: [] });
-    const extras = extractExtraVeventLines(ics);
-    expect(extras.join('\n')).not.toContain('X-NCM-ALARM-NONE');
-  });
 });
 
 describe('STATUS/TRANSP emission', () => {
@@ -634,18 +365,6 @@ describe('STATUS/TRANSP emission', () => {
       expect(ics).not.toContain('STATUS');
       expect(ics).not.toContain('TRANSP');
     }
-  });
-
-  it('writes them on exception VEVENTs', () => {
-    const ics = buildExceptionIcs({
-      ...base,
-      timezone: 'Europe/Paris',
-      recurrenceId: new Date('2026-08-26T12:00:00Z'),
-      status: 'cancelled',
-      transp: 'transparent',
-    });
-    expect(ics).toContain('STATUS:CANCELLED\r\n');
-    expect(ics).toContain('TRANSP:TRANSPARENT\r\n');
   });
 
   it('round-trips status/transp through the CalDAV parser', () => {
@@ -771,15 +490,9 @@ describe('GEO emission', () => {
     expect(ics).toContain('GEO:48.8566;2.3522\r\n');
   });
 
-  it('writes GEO in all-day and exception ICS too', () => {
+  it('writes GEO in all-day ICS too', () => {
     const allDay = buildAllDayIcs({ ...allDayBase, geo: { lat: 48.8566, lon: 2.3522 } });
     expect(allDay).toContain('GEO:48.8566;2.3522\r\n');
-    const ex = buildExceptionIcs({
-      ...base,
-      geo: { lat: 48.8566, lon: 2.3522 },
-      recurrenceId: new Date('2026-06-08T14:00:00Z'),
-    });
-    expect(ex).toContain('GEO:48.8566;2.3522\r\n');
   });
 
   it('round-trips GEO through the CalDAV parser', () => {
@@ -867,51 +580,6 @@ describe('series surgery with ICS keywords inside user text', () => {
     });
   }
 
-  it('shiftIcsDates keeps exactly one well-formed master block', () => {
-    const master = buildSeriesIcs();
-    const shifted = shiftIcsDates(
-      master,
-      new Date('2026-06-02T14:00:00Z'),
-      new Date('2026-06-02T15:00:00Z'),
-      'UTC',
-      false,
-      1,
-    );
-    const flat = unfold(shifted);
-    expect((flat.match(/^BEGIN:VEVENT/gm) ?? []).length).toBe(1);
-    expect((flat.match(/^END:VEVENT/gm) ?? []).length).toBe(1);
-    expect(flat).toContain('END:VEVENT more text');
-    const events = parseIcsObjects(
-      [{ ics: shifted, href: '/cal/e.ics' }],
-      { calendarId: 'c1', accountId: 'a1', color: '#000' },
-      new Date('2026-06-01T00:00:00Z'),
-      new Date('2026-07-01T00:00:00Z'),
-    );
-    expect(events.length).toBeGreaterThan(0);
-    expect(events[0].description).toBe(trickyDescription);
-  });
-
-  it('injectExdate does not truncate the master block at keyword text', () => {
-    const master = buildSeriesIcs();
-    const out = injectExdate(master, new Date('2026-06-08T14:00:00Z'), 'UTC');
-    const flat = unfold(out);
-    expect((flat.match(/^BEGIN:VEVENT/gm) ?? []).length).toBe(1);
-    expect(flat).toContain('EXDATE');
-    expect(flat).toContain('RRULE:FREQ=WEEKLY');
-    expect(flat).toContain('END:VEVENT more text');
-    const events = parseIcsObjects(
-      [{ ics: out, href: '/cal/e.ics' }],
-      { calendarId: 'c1', accountId: 'a1', color: '#000' },
-      new Date('2026-06-01T00:00:00Z'),
-      new Date('2026-07-01T00:00:00Z'),
-    );
-    expect(events.length).toBeGreaterThan(0);
-    expect(events[0].description).toBe(trickyDescription);
-    const starts = events.map((e) => e.dtstart.getTime());
-    expect(starts).not.toContain(new Date('2026-06-08T14:00:00Z').getTime());
-    expect(starts).toContain(new Date('2026-06-15T14:00:00Z').getTime());
-  });
-
   it('cloneEventIcs preserves structure with keyword-laden descriptions', () => {
     const master = buildSeriesIcs();
     const cloned = cloneEventIcs(master, 'new-uid-456');
@@ -930,37 +598,6 @@ describe('series surgery with ICS keywords inside user text', () => {
     expect(events[0].description).toBe(trickyDescription);
   });
 
-  it('upsertOverride does not drop content when the master carries keyword text', () => {
-    const master = buildSeriesIcs();
-    const override = buildExceptionIcs({
-      ...base,
-      description: 'override text',
-      recurrenceId: new Date('2026-06-08T14:00:00Z'),
-    });
-    const merged = upsertOverride(master, override);
-    const flat = unfold(merged);
-    expect(flat).toContain('END:VEVENT more text');
-    expect(flat).toContain('RECURRENCE-ID');
-    expect((flat.match(/^BEGIN:VEVENT/gm) ?? []).length).toBe(2);
-    expect((flat.match(/^END:VEVENT/gm) ?? []).length).toBe(2);
-    const events = parseIcsObjects(
-      [{ ics: merged, href: '/cal/e.ics' }],
-      { calendarId: 'c1', accountId: 'a1', color: '#000' },
-      new Date('2026-06-01T00:00:00Z'),
-      new Date('2026-07-01T00:00:00Z'),
-    );
-    expect(events.length).toBeGreaterThan(0);
-    const masters = events.filter((e) => e.description === trickyDescription);
-    expect(masters.length).toBeGreaterThan(0);
-  });
-
-  it('truncateRruleUntil still finds the RRULE when description carries keywords', () => {
-    const master = buildSeriesIcs();
-    const out = truncateRruleUntil(master, new Date(Date.UTC(2026, 5, 20)));
-    const flat = unfold(out);
-    expect(flat).toMatch(/RRULE:FREQ=WEEKLY;UNTIL=20260620T000000Z/);
-    expect((flat.match(/^BEGIN:VEVENT/gm) ?? []).length).toBe(1);
-  });
 });
 
 describe('parameter value injection', () => {
@@ -991,62 +628,5 @@ describe('parameter value injection', () => {
     );
     const att = event.attendees?.find((a) => a.email.includes('a@example.com'));
     expect(att?.displayName).toBe('Doe, John; Senior');
-  });
-});
-
-describe('setAttendeePartstat', () => {
-  const invitation = [
-    'BEGIN:VCALENDAR',
-    'BEGIN:VEVENT',
-    'UID:standup',
-    'ORGANIZER;CN=Bob:mailto:bob@example.org',
-    'ATTENDEE;CN=Bob;PARTSTAT=ACCEPTED:mailto:bob@example.org',
-    'ATTENDEE;CN="Alice; Ops";ROLE=REQ-PARTICIPANT;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:Alice@Example.org',
-    'BEGIN:VALARM',
-    'ACTION:EMAIL',
-    'ATTENDEE:mailto:alice@example.org',
-    'END:VALARM',
-    'END:VEVENT',
-    'BEGIN:VEVENT',
-    'UID:standup',
-    'RECURRENCE-ID:20261207T090000Z',
-    'ATTENDEE:mailto:alice@example.org',
-    'END:VEVENT',
-    'END:VCALENDAR',
-    '',
-  ].join('\r\n');
-
-  it('sets the PARTSTAT of the own attendee in every component and nothing else', () => {
-    const lines = setAttendeePartstat(invitation, 'alice@example.org', 'ACCEPTED').replace(/\r\n[ \t]/g, '').split('\r\n');
-    expect(lines).toContain('ATTENDEE;CN="Alice; Ops";ROLE=REQ-PARTICIPANT;RSVP=TRUE;PARTSTAT=ACCEPTED:mailto:Alice@Example.org');
-    expect(lines).toContain('ATTENDEE;PARTSTAT=ACCEPTED:mailto:alice@example.org');
-    expect(lines).toContain('ATTENDEE;CN=Bob;PARTSTAT=ACCEPTED:mailto:bob@example.org');
-    expect(lines.slice(lines.indexOf('BEGIN:VALARM'), lines.indexOf('END:VALARM'))).toContain('ATTENDEE:mailto:alice@example.org');
-    expect(lines[lines.length - 1]).toBe('');
-  });
-
-  it('replaces a declined answer with another one', () => {
-    const declined = setAttendeePartstat(invitation, 'alice@example.org', 'DECLINED');
-    const tentative = setAttendeePartstat(declined, 'alice@example.org', 'TENTATIVE');
-    expect(tentative).not.toContain('DECLINED');
-    expect(tentative.match(/PARTSTAT=TENTATIVE/g)).toHaveLength(2);
-  });
-
-  it('unfolds the attendee line and folds it again at 75 octets', () => {
-    const folded = [
-      'BEGIN:VEVENT',
-      'ATTENDEE;CN=Alice Wonderland from the Operations Team;ROLE=REQ-PARTICIPANT;PA',
-      ' RTSTAT=NEEDS-ACTION:mailto:alice@example.org',
-      'DESCRIPTION:A description the server folded',
-      ' on its own',
-      'END:VEVENT',
-    ].join('\r\n');
-    const result = setAttendeePartstat(folded, 'alice@example.org', 'ACCEPTED');
-    const unfolded = result.replace(/\r\n[ \t]/g, '');
-    expect(unfolded).toContain(
-      'ATTENDEE;CN=Alice Wonderland from the Operations Team;ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED:mailto:alice@example.org',
-    );
-    expect(result.split('\r\n').every((line) => new TextEncoder().encode(line).length <= 75)).toBe(true);
-    expect(result).toContain('DESCRIPTION:A description the server folded\r\n on its own');
   });
 });

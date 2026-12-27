@@ -208,6 +208,8 @@
     "deleteConfirmMsg": "¿Estás seguro de que quieres eliminar este evento?",
     "errorCreateFailed": "No se pudo crear el evento",
     "errorUpdateFailed": "No se pudo actualizar el evento",
+    "seriesDaysKeptTitle": "Días de la serie sin cambios",
+    "seriesDaysKept": "La regla de repetición no puede seguir este cambio de día: solo se ha cambiado la hora. Para mover los días, edite la repetición.",
     "errorDeleteFailed": "No se pudo eliminar el evento",
     "errorDuplicateFailed": "No se pudo duplicar el evento",
     "alerts": "Avisos",

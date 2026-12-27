@@ -66,7 +66,7 @@ describe('moveEvent', () => {
         method: 'MOVE',
         headers: expect.objectContaining({
           Destination: 'https://cloud.example.com/remote.php/dav/calendars/john/work/uid-abc.ics',
-          Overwrite: 'T',
+          Overwrite: 'F',
         }),
       })
     );
@@ -75,6 +75,11 @@ describe('moveEvent', () => {
   it('treats 204 No Content as success', async () => {
     mockFetch.mockResolvedValue({ ok: false, status: 204 });
     await expect(moveEvent(account, fromHref, targetCalendar, 'uid-abc')).resolves.toBeUndefined();
+  });
+
+  it('refuses to replace an event that is already in the target calendar', async () => {
+    mockFetch.mockResolvedValue({ ok: false, status: 412, text: () => Promise.resolve('') });
+    await expect(moveEvent(account, fromHref, targetCalendar, 'uid-abc')).rejects.toMatchObject({ status: 409 });
   });
 
   it('throws on error status', async () => {

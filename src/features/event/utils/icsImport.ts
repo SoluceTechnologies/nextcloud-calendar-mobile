@@ -2,7 +2,7 @@ import ICAL from 'ical.js';
 import * as Crypto from 'expo-crypto';
 import * as FileSystem from 'expo-file-system/legacy';
 
-import { extractExtraVeventLines, parseIcsItem, parseIcsToJcal } from '@/utils/caldav-parse';
+import { parseIcsItem, parseIcsToJcal } from '@/utils/caldav-parse';
 import { parseRrule } from '@/features/calendar/utils/parseRrule';
 import type { InitialValues } from '@/features/event/components/EventForm';
 import type { CalendarEvent } from '@/types';
@@ -81,6 +81,22 @@ export function assignMissingUids(ics: string, createUid: () => string = Crypto.
   return calendar.toString();
 }
 
+export function detachLoneOccurrences(ics: string): string {
+  const calendar = new ICAL.Component(parseIcsToJcal(ics));
+  const vevents = calendar.getAllSubcomponents('vevent');
+  const seriesUids = new Set(
+    vevents.filter((vevent) => !vevent.hasProperty('recurrence-id')).map((vevent) => vevent.getFirstPropertyValue('uid')),
+  );
+  const lone = vevents.filter((vevent) => !seriesUids.has(vevent.getFirstPropertyValue('uid')));
+  if (lone.length === 0) return ics;
+  for (const vevent of lone) {
+    const slot = String(vevent.getFirstPropertyValue('recurrence-id')).replace(/[-:]/g, '');
+    vevent.updatePropertyWithValue('uid', `${vevent.getFirstPropertyValue('uid')}-${slot}`);
+    vevent.removeAllProperties('recurrence-id');
+  }
+  return calendar.toString();
+}
+
 export async function uploadIcsEvents(
   uids: string[],
   uploadOne: (uid: string) => Promise<void>,
@@ -117,32 +133,7 @@ export function splitIcsByUid(ics: string): Map<string, string> {
   return result;
 }
 
-export function extractOrganizerName(ics: string, uid: string): string | undefined {
-  try {
-    const comp = new ICAL.Component(parseIcsToJcal(ics));
-    const vevent = comp
-      .getAllSubcomponents('vevent')
-      .find((v: ICAL.Component) => {
-        if (v.getFirstPropertyValue('recurrence-id')) return false;
-        return v.getFirstPropertyValue('uid') === uid;
-      });
-    if (!vevent) return undefined;
-    const organizer = vevent.getFirstProperty('organizer');
-    if (!organizer) return undefined;
-    const cn = organizer.getParameter('cn') as string | undefined;
-    return cn?.trim() || undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-export function eventToFormValues(
-  event: CalendarEvent,
-  originalIcs: string,
-): InitialValues & { uid: string; extraLines: string[] } {
-  const rrule = parseRrule(event.rrule);
-  const extraLines = extractExtraVeventLines(originalIcs, event.uid);
-  if (event.rrule && !rrule) extraLines.unshift(event.rrule);
+export function eventToFormValues(event: CalendarEvent, originalIcs: string): InitialValues {
   return {
     summary: event.summary,
     allDay: event.allDay,
@@ -151,9 +142,11 @@ export function eventToFormValues(
     description: event.description,
     location: event.location,
     attendees: [...event.attendees],
-    rrule,
+    rrule: parseRrule(event.rrule),
     alarms: event.alarms,
+    transp: event.transp,
+    status: event.status,
     uid: event.uid,
-    extraLines,
+    imported: { ics: splitIcsByUid(originalIcs).get(event.uid) ?? originalIcs, event },
   };
 }

@@ -208,6 +208,8 @@
     "deleteConfirmMsg": "Are you sure you want to delete this event?",
     "errorCreateFailed": "Failed to create event",
     "errorUpdateFailed": "Failed to update event",
+    "seriesDaysKeptTitle": "Series days unchanged",
+    "seriesDaysKept": "The repeat rule cannot follow this change of day: only the time was changed. To move the days, edit the repeat rule.",
     "errorDeleteFailed": "Failed to delete event",
     "errorDuplicateFailed": "Failed to duplicate event",
     "alerts": "Alerts",

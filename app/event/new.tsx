@@ -32,8 +32,7 @@ export default function NewEventScreen() {
 
   async function handleSubmit(input: CreateEventInput) {
     if (!activeAccount) return;
-    await createMutation.mutateAsync(input);
-    goBackOrHome(router);
+    if ((await createMutation.mutateAsync(input)) === 'saved') goBackOrHome(router);
   }
 
   if (!activeAccount || calendars.length === 0) {

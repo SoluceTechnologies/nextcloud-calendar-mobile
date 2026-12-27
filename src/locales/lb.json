@@ -191,6 +191,8 @@
     "deleteConfirmMsg": "Wëlls du dëst Evenement wierklech läschen?",
     "errorCreateFailed": "Evenement konnt net erstallt ginn",
     "errorUpdateFailed": "Evenement konnt net aktualiséiert ginn",
+    "seriesDaysKeptTitle": "Deeg vun der Serie onverännert",
+    "seriesDaysKept": "D'Widderhuelungsregel kann dësem Dageswiessel net follegen: nëmmen d'Auerzäit gouf geännert. Fir d'Deeg ze réckelen, ännert d'Widderhuelung.",
     "errorDeleteFailed": "Evenement konnt net geläscht ginn",
     "alerts": "Erënnerungen",
     "availability": "Disponibilitéit",
