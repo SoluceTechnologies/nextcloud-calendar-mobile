@@ -336,7 +336,7 @@ export function alignUntilWithStart(rule: ICAL.Recur, start: ICAL.Time, tzid: st
   const { until } = rule;
   if (!until || until.isDate || until.zone !== ICAL.Timezone.utcTimezone || start.zone !== ICAL.Timezone.localTimezone) return;
   const instant = until.toJSDate();
-  rule.until = tzid ? wallTimeIn(tzid, instant) : ICAL.Time.fromJSDate(instant, false);
+  rule.until = tzid && isValidTimeZone(tzid) ? wallTimeIn(tzid, instant) : ICAL.Time.fromJSDate(instant, false);
 }
 
 function excludedInstants(vevent: ICAL.Component, fallbackTzid: string | undefined): Set<number> {
@@ -468,6 +468,205 @@ function parseVtodo(
 const EXPANSION_CHECKPOINT_MS = 8;
 const CHECKPOINT_EVERY_ITERATIONS = 64;
 
+function listsDates(vevent: ICAL.Component): boolean {
+  const lists = vevent.getAllProperties('rdate');
+  return lists.length > 0 && lists.every((list) => list.getValues().every((value) => value instanceof ICAL.Time && value.year > 0));
+}
+
+function* parseVevent(
+  vevent: ICAL.Component,
+  vevents: ICAL.Component[],
+  masterUids: Set<string>,
+  events: CalendarEvent[],
+  href: string,
+  meta: ParseCalMeta,
+  rangeStart?: Date,
+  rangeEnd?: Date,
+): Generator<void, void, void> {
+  const recurrenceProp = propTime(vevent.getFirstProperty('recurrence-id'));
+  const uid = vevent.getFirstPropertyValue('uid');
+  const orphanRecurrenceProp =
+    recurrenceProp && typeof uid === 'string' && !masterUids.has(uid) ? recurrenceProp : undefined;
+  if (recurrenceProp && !orphanRecurrenceProp) return;
+
+  const exceptions = orphanRecurrenceProp
+    ? []
+    : vevents.filter(
+        (component) => component.getFirstPropertyValue('recurrence-id') && component.getFirstPropertyValue('uid') === uid,
+      );
+  const icalEvent = new ICAL.Event(vevent, { strictExceptions: false, exceptions });
+  const tzid = eventTzid(vevent);
+  const endTzid = endTzidOf(vevent, tzid);
+
+  const attendees = readAttendees(vevent.getAllProperties('attendee'));
+
+  const location = icalEvent.location ?? appleLocationTitle(vevent) ?? undefined;
+  const talkUrl = location && TALK_URL_PATTERN.test(location) ? location : undefined;
+
+  const organizerEmail = organizerEmailOf(vevent);
+
+  const geo = geoOf(vevent);
+
+  const alarms = alarmMinutesList(vevent);
+
+  const attachments = readAttachments(vevent.getAllProperties('attach')).map((a) =>
+    stripInlineContent(a),
+  );
+
+  const rruleProp = vevent.getFirstProperty('rrule');
+  const isRecurring = !!rruleProp || listsDates(vevent);
+  const rruleStr: string | undefined = rruleProp
+    ? rruleProp.toICALString()
+    : undefined;
+
+  const base = {
+    uid: icalEvent.uid,
+    href,
+    calendarId: meta.calendarId,
+    accountId: meta.accountId,
+    summary: icalEvent.summary,
+    description: icalEvent.description ?? undefined,
+    location,
+    allDay: icalEvent.startDate.isDate,
+    color: meta.color,
+    attendees,
+    organizerEmail,
+    talkUrl,
+    geo,
+    isRecurring,
+    rrule: rruleStr,
+    alarms,
+    transp: enumProp(vevent, 'transp', EVENT_TRANSP_VALUES),
+    status: enumProp(vevent, 'status', EVENT_STATUS_VALUES),
+    eventColor: colorProp(vevent),
+    attachments,
+  };
+
+  if (isRecurring && (rangeStart || rangeEnd)) {
+    const endsInOtherZone = !icalEvent.startDate.isDate && endTzid !== tzid;
+    const durationMs = endsInOtherZone
+      ? resolveInstant(icalEvent.endDate, endTzid).getTime() - resolveInstant(icalEvent.startDate, tzid).getTime()
+      : icalEvent.endDate.toJSDate().getTime() - icalEvent.startDate.toJSDate().getTime();
+    const rangeStartMs = rangeStart?.getTime() ?? -Infinity;
+    const rangeEndMs = rangeEnd?.getTime() ?? Infinity;
+
+    const overrides: ICAL.Event[] = Object.values(icalEvent.exceptions ?? {});
+    const overriddenSlots = new Map(overrides.map((override) => {
+      const slot = propTime(override.component.getFirstProperty('recurrence-id'))!;
+      const isUtc = slot.time.zone === ICAL.Timezone.utcTimezone;
+      return [override, resolveInstant(slot.time, isUtc ? undefined : slot.tzid ?? tzid)];
+    }));
+    const overriddenTimes = new Set([...overriddenSlots.values()].map((instant) => instant.getTime()));
+    const excluded = excludedInstants(vevent, tzid);
+    const canPrefilter = icalEvent.rangeExceptions.length === 0;
+
+    const inRange = (start: Date, end: Date) =>
+      start.getTime() < rangeEndMs && end.getTime() > rangeStartMs;
+
+    const pushOccurrence = (slot: ICAL.Time, slotStart: Date, item: ICAL.Event | undefined, startDate: ICAL.Time, endDate: ICAL.Time) => {
+      const occTzid = occurrenceTzid(item, tzid);
+      const occStart = resolveInstant(startDate, occTzid);
+      const override = item && item.component !== vevent ? item.component : undefined;
+      const occEnd = !override && endsInOtherZone
+        ? new Date(occStart.getTime() + durationMs)
+        : resolveInstant(endDate, override ? endTzidOf(override, occTzid) : occTzid, true);
+
+      if (!inRange(occStart, occEnd)) return false;
+
+      const fieldOverrides = override ? exceptionFields(override) : {};
+      const occAttachments = (fieldOverrides.attachments ?? base.attachments)?.map((a) =>
+        stripInlineContent(a, true),
+      );
+
+      events.push({
+        ...base,
+        ...fieldOverrides,
+        attachments: occAttachments,
+        uid: `${icalEvent.uid}_occ_${slot.toUnixTime()}`,
+        href,
+        recurrenceId: slotStart,
+        dtstart: occStart,
+        dtend: occEnd,
+        allDay: startDate.isDate,
+      });
+      return true;
+    };
+
+    const rule = rruleProp?.getFirstValue();
+    if (rule instanceof ICAL.Recur) alignUntilWithStart(rule, icalEvent.startDate, tzid);
+    const iter = icalEvent.iterator();
+    let startOfDateList = rruleProp ? undefined : icalEvent.startDate;
+    const nextSlot = (): ICAL.Time => {
+      const listed = startOfDateList;
+      startOfDateList = undefined;
+      const slot = listed ?? iter.next();
+      return !rruleProp && !listed && slot?.compare(icalEvent.startDate) === 0 ? iter.next() : slot;
+    };
+    let emitted = 0;
+    let iterations = 0;
+    let nextTime: ICAL.Time;
+
+    const noExceptions = overrides.length === 0 && icalEvent.rangeExceptions.length === 0;
+    const seriesDuration = icalEvent.duration;
+
+    let checkpointAt = Date.now();
+    while ((nextTime = nextSlot()) && emitted < MAX_OCCURRENCES && iterations++ < MAX_ITERATIONS) {
+      const slotStart = resolveInstant(nextTime, tzid);
+      const slotMs = slotStart.getTime();
+
+      // A non-finite start (unresolvable TZID, corrupt DTSTART) can never
+      // be ordered — continuing would spin forever on an unbounded RRULE.
+      if (!Number.isFinite(slotMs) || slotMs >= rangeEndMs) break;
+
+      if (excluded.has(slotMs)) continue;
+
+      if (overriddenTimes.has(slotMs)) continue;
+
+      if (canPrefilter && slotMs + durationMs <= rangeStartMs) continue;
+
+      if (noExceptions) {
+        const endTime = nextTime.clone();
+        endTime.addDuration(seriesDuration);
+        if (pushOccurrence(nextTime, slotStart, undefined, nextTime, endTime)) emitted++;
+      } else {
+        const details = icalEvent.getOccurrenceDetails(nextTime);
+        if (pushOccurrence(nextTime, slotStart, details.item, details.startDate, details.endDate)) emitted++;
+      }
+
+      if ((iterations & (CHECKPOINT_EVERY_ITERATIONS - 1)) === 0
+          && Date.now() - checkpointAt >= EXPANSION_CHECKPOINT_MS) {
+        checkpointAt = Date.now();
+        yield;
+      }
+    }
+
+    for (const [override, slotStart] of overriddenSlots) {
+      if (emitted >= MAX_OCCURRENCES) break;
+      if (excluded.has(slotStart.getTime())) continue;
+      if (pushOccurrence(override.recurrenceId, slotStart, override, override.startDate, override.endDate)) emitted++;
+    }
+  } else {
+    const start = resolveInstant(icalEvent.startDate, tzid);
+    const end = resolveInstant(icalEvent.endDate, endTzid, true);
+    if (orphanRecurrenceProp && (rangeStart || rangeEnd)) {
+      const rangeStartMs = rangeStart?.getTime() ?? -Infinity;
+      const rangeEndMs = rangeEnd?.getTime() ?? Infinity;
+      if (!(start.getTime() < rangeEndMs && end.getTime() > rangeStartMs)) return;
+    }
+    events.push({
+      ...base,
+      ...(orphanRecurrenceProp
+        ? {
+            uid: `${icalEvent.uid}_occ_${orphanRecurrenceProp.time.toUnixTime()}`,
+            recurrenceId: resolveInstant(orphanRecurrenceProp.time, orphanRecurrenceProp.tzid ?? tzid),
+          }
+        : {}),
+      dtstart: start,
+      dtend: end,
+    });
+  }
+}
+
 function* parseIcsItemGen(
   item: { ics: string; href: string },
   meta: ParseCalMeta,
@@ -496,186 +695,10 @@ function* parseIcsItemGen(
     );
 
     for (const vevent of vevents) {
-      const recurrenceProp = propTime(vevent.getFirstProperty('recurrence-id'));
-      const uid = vevent.getFirstPropertyValue('uid');
-      const orphanRecurrenceProp =
-        recurrenceProp && typeof uid === 'string' && !masterUids.has(uid) ? recurrenceProp : undefined;
-      if (recurrenceProp && !orphanRecurrenceProp) continue;
-
-      const exceptions = orphanRecurrenceProp
-        ? []
-        : vevents.filter(
-            (component) => component.getFirstPropertyValue('recurrence-id') && component.getFirstPropertyValue('uid') === uid,
-          );
-      const icalEvent = new ICAL.Event(vevent, { strictExceptions: false, exceptions });
-      const tzid = eventTzid(vevent);
-      const endTzid = endTzidOf(vevent, tzid);
-
-      const attendees = readAttendees(vevent.getAllProperties('attendee'));
-
-      const location = icalEvent.location ?? appleLocationTitle(vevent) ?? undefined;
-      const talkUrl = location && TALK_URL_PATTERN.test(location) ? location : undefined;
-
-      const organizerEmail = organizerEmailOf(vevent);
-
-      const geo = geoOf(vevent);
-
-      const alarms = alarmMinutesList(vevent);
-
-      const attachments = readAttachments(vevent.getAllProperties('attach')).map((a) =>
-        stripInlineContent(a),
-      );
-
-      const rruleProp = vevent.getFirstProperty('rrule');
-      const isRecurring = icalEvent.isRecurring();
-      const rruleStr: string | undefined = rruleProp
-        ? rruleProp.toICALString()
-        : undefined;
-
-      const base = {
-        uid: icalEvent.uid,
-        href,
-        calendarId: meta.calendarId,
-        accountId: meta.accountId,
-        summary: icalEvent.summary,
-        description: icalEvent.description ?? undefined,
-        location,
-        allDay: icalEvent.startDate.isDate,
-        color: meta.color,
-        attendees,
-        organizerEmail,
-        talkUrl,
-        geo,
-        isRecurring,
-        rrule: rruleStr,
-        alarms,
-        transp: enumProp(vevent, 'transp', EVENT_TRANSP_VALUES),
-        status: enumProp(vevent, 'status', EVENT_STATUS_VALUES),
-        eventColor: colorProp(vevent),
-        attachments,
-      };
-
-      if (isRecurring && (rangeStart || rangeEnd)) {
-        const endsInOtherZone = !icalEvent.startDate.isDate && endTzid !== tzid;
-        const durationMs = endsInOtherZone
-          ? resolveInstant(icalEvent.endDate, endTzid).getTime() - resolveInstant(icalEvent.startDate, tzid).getTime()
-          : icalEvent.endDate.toJSDate().getTime() - icalEvent.startDate.toJSDate().getTime();
-        const rangeStartMs = rangeStart?.getTime() ?? -Infinity;
-        const rangeEndMs = rangeEnd?.getTime() ?? Infinity;
-
-        const overrides: ICAL.Event[] = Object.values(icalEvent.exceptions ?? {});
-        const overriddenSlots = new Map(overrides.map((override) => {
-          const slot = propTime(override.component.getFirstProperty('recurrence-id'))!;
-          const isUtc = slot.time.zone === ICAL.Timezone.utcTimezone;
-          return [override, resolveInstant(slot.time, isUtc ? undefined : slot.tzid ?? tzid)];
-        }));
-        const overriddenTimes = new Set([...overriddenSlots.values()].map((instant) => instant.getTime()));
-        const excluded = excludedInstants(vevent, tzid);
-        const canPrefilter = icalEvent.rangeExceptions.length === 0;
-
-        const inRange = (start: Date, end: Date) =>
-          start.getTime() < rangeEndMs && end.getTime() > rangeStartMs;
-
-        const pushOccurrence = (slot: ICAL.Time, slotStart: Date, item: ICAL.Event | undefined, startDate: ICAL.Time, endDate: ICAL.Time) => {
-          const occTzid = occurrenceTzid(item, tzid);
-          const occStart = resolveInstant(startDate, occTzid);
-          const override = item && item.component !== vevent ? item.component : undefined;
-          const occEnd = !override && endsInOtherZone
-            ? new Date(occStart.getTime() + durationMs)
-            : resolveInstant(endDate, override ? endTzidOf(override, occTzid) : occTzid, true);
-
-          if (!inRange(occStart, occEnd)) return false;
-
-          const fieldOverrides = override ? exceptionFields(override) : {};
-          const occAttachments = (fieldOverrides.attachments ?? base.attachments)?.map((a) =>
-            stripInlineContent(a, true),
-          );
-
-          events.push({
-            ...base,
-            ...fieldOverrides,
-            attachments: occAttachments,
-            uid: `${icalEvent.uid}_occ_${slot.toUnixTime()}`,
-            href,
-            recurrenceId: slotStart,
-            dtstart: occStart,
-            dtend: occEnd,
-            allDay: startDate.isDate,
-          });
-          return true;
-        };
-
-        const rule = rruleProp?.getFirstValue();
-        if (rule instanceof ICAL.Recur) alignUntilWithStart(rule, icalEvent.startDate, tzid);
-        const iter = icalEvent.iterator();
-        let startOfDateList = rruleProp ? undefined : icalEvent.startDate;
-        const nextSlot = (): ICAL.Time => {
-          const slot = startOfDateList ?? iter.next();
-          startOfDateList = undefined;
-          return slot;
-        };
-        let emitted = 0;
-        let iterations = 0;
-        let nextTime: ICAL.Time;
-
-        const noExceptions = overrides.length === 0 && icalEvent.rangeExceptions.length === 0;
-        const seriesDuration = icalEvent.duration;
-
-        let checkpointAt = Date.now();
-        while ((nextTime = nextSlot()) && emitted < MAX_OCCURRENCES && iterations++ < MAX_ITERATIONS) {
-          const slotStart = resolveInstant(nextTime, tzid);
-          const slotMs = slotStart.getTime();
-
-          // A non-finite start (unresolvable TZID, corrupt DTSTART) can never
-          // be ordered — continuing would spin forever on an unbounded RRULE.
-          if (!Number.isFinite(slotMs) || slotMs >= rangeEndMs) break;
-
-          if (excluded.has(slotMs)) continue;
-
-          if (overriddenTimes.has(slotMs)) continue;
-
-          if (canPrefilter && slotMs + durationMs <= rangeStartMs) continue;
-
-          if (noExceptions) {
-            const endTime = nextTime.clone();
-            endTime.addDuration(seriesDuration);
-            if (pushOccurrence(nextTime, slotStart, undefined, nextTime, endTime)) emitted++;
-          } else {
-            const details = icalEvent.getOccurrenceDetails(nextTime);
-            if (pushOccurrence(nextTime, slotStart, details.item, details.startDate, details.endDate)) emitted++;
-          }
-
-          if ((iterations & (CHECKPOINT_EVERY_ITERATIONS - 1)) === 0
-              && Date.now() - checkpointAt >= EXPANSION_CHECKPOINT_MS) {
-            checkpointAt = Date.now();
-            yield;
-          }
-        }
-
-        for (const [override, slotStart] of overriddenSlots) {
-          if (emitted >= MAX_OCCURRENCES) break;
-          if (excluded.has(slotStart.getTime())) continue;
-          if (pushOccurrence(override.recurrenceId, slotStart, override, override.startDate, override.endDate)) emitted++;
-        }
-      } else {
-        const start = resolveInstant(icalEvent.startDate, tzid);
-        const end = resolveInstant(icalEvent.endDate, endTzid, true);
-        if (orphanRecurrenceProp && (rangeStart || rangeEnd)) {
-          const rangeStartMs = rangeStart?.getTime() ?? -Infinity;
-          const rangeEndMs = rangeEnd?.getTime() ?? Infinity;
-          if (!(start.getTime() < rangeEndMs && end.getTime() > rangeStartMs)) continue;
-        }
-        events.push({
-          ...base,
-          ...(orphanRecurrenceProp
-            ? {
-                uid: `${icalEvent.uid}_occ_${orphanRecurrenceProp.time.toUnixTime()}`,
-                recurrenceId: resolveInstant(orphanRecurrenceProp.time, orphanRecurrenceProp.tzid ?? tzid),
-              }
-            : {}),
-          dtstart: start,
-          dtend: end,
-        });
+      try {
+        yield* parseVevent(vevent, vevents, masterUids, events, href, meta, rangeStart, rangeEnd);
+      } catch (error) {
+        console.warn(`[caldav-parse] failed to parse an event (${href}):`, error);
       }
     }
   } catch (error) {

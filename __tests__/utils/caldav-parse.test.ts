@@ -1462,6 +1462,19 @@ describe('extra occurrences', () => {
   });
 });
 
+describe('an event that cannot be read', () => {
+  it.each(['RDATE;VALUE=PERIOD:20270108T100000Z/PT1H', 'RDATE:', 'DTSTART:nonsense'])('does not hide the others of its file (%s)', (line) => {
+    const event = (uid: string, ...lines: string[]) =>
+      ['BEGIN:VEVENT', `UID:${uid}`, `SUMMARY:${uid}`, 'DTSTART:20270106T100000Z', 'DTEND:20270106T110000Z', ...lines, 'END:VEVENT'];
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', ...event('A'), ...event('B', line), ...event('C'), 'END:VCALENDAR', ''].join('\r\n');
+    const events = parseIcsObjects(
+      [{ ics, href: '/c/feed.ics' }], { calendarId: 'c', accountId: 'a', color: '#111111' },
+      new Date('2027-01-01T00:00:00Z'), new Date('2027-03-01T00:00:00Z'),
+    );
+    expect(events.map(({ uid }) => uid.split('_occ_')[0])).toEqual(expect.arrayContaining(['A', 'C']));
+  });
+});
+
 describe('an occurrence changed from another time zone', () => {
   it.each([
     ['UTC', 'RECURRENCE-ID:20270113T223000Z'],
