@@ -33,7 +33,7 @@ async function runSync(now: Date): Promise<void> {
             .filter((event) => !widgetDisabledCalendarIds.includes(event.calendarId));
         const {language: locale, timeFormat} = useSettingsStore.getState();
         // Outside React, the global i18n may still sit at the init/default language.
-        i18n.changeLanguage(locale);
+        if (i18n.language !== locale) i18n.changeLanguage(locale);
         const use24h = resolveUse24h(timeFormat, locale);
         const scheme = Appearance.getColorScheme() === 'dark' ? 'dark' : 'light';
 
