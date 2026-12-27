@@ -3,6 +3,10 @@ import { schemaMigrations, addColumns, unsafeExecuteSql } from '@nozbe/watermelo
 export const migrations = schemaMigrations({
   migrations: [
     {
+      toVersion: 18,
+      steps: [unsafeExecuteSql('UPDATE calendars SET expanded_center = NULL;')],
+    },
+    {
       toVersion: 17,
       steps: [
         addColumns({

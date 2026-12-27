@@ -378,6 +378,12 @@ function propTime(prop: ICAL.Property | null | undefined):
   return { time: value, tzid };
 }
 
+function endTzidOf(vevent: ICAL.Component, startTzid: string | undefined): string | undefined {
+  const end = propTime(vevent.getFirstProperty('dtend'));
+  if (!end) return startTzid;
+  return end.tzid ?? (end.time.zone === ICAL.Timezone.utcTimezone ? undefined : startTzid);
+}
+
 function parseVtodo(
   vtodo: ICAL.Component,
   meta: ParseCalMeta,
@@ -473,15 +479,28 @@ function* parseIcsItemGen(
       if (todo) events.push(todo);
     }
 
-    for (const vevent of vevents) {
-      if (vevent.getFirstPropertyValue('recurrence-id')) continue;
+    const masterUids = new Set(
+      vevents
+        .filter((component) => !component.getFirstPropertyValue('recurrence-id'))
+        .map((component) => component.getFirstPropertyValue('uid'))
+        .filter((uid): uid is string => typeof uid === 'string'),
+    );
 
+    for (const vevent of vevents) {
+      const recurrenceProp = propTime(vevent.getFirstProperty('recurrence-id'));
       const uid = vevent.getFirstPropertyValue('uid');
-      const exceptions = vevents.filter(
-        (v) => v.getFirstPropertyValue('recurrence-id') && v.getFirstPropertyValue('uid') === uid,
-      );
+      const orphanRecurrenceProp =
+        recurrenceProp && typeof uid === 'string' && !masterUids.has(uid) ? recurrenceProp : undefined;
+      if (recurrenceProp && !orphanRecurrenceProp) continue;
+
+      const exceptions = orphanRecurrenceProp
+        ? []
+        : vevents.filter(
+            (component) => component.getFirstPropertyValue('recurrence-id') && component.getFirstPropertyValue('uid') === uid,
+          );
       const icalEvent = new ICAL.Event(vevent, { strictExceptions: false, exceptions });
       const tzid = eventTzid(vevent);
+      const endTzid = endTzidOf(vevent, tzid);
 
       const attendees = readAttendees(vevent.getAllProperties('attendee'));
 
@@ -528,8 +547,10 @@ function* parseIcsItemGen(
       };
 
       if (isRecurring && (rangeStart || rangeEnd)) {
-        const durationMs =
-          icalEvent.endDate.toJSDate().getTime() - icalEvent.startDate.toJSDate().getTime();
+        const endsInOtherZone = !icalEvent.startDate.isDate && endTzid !== tzid;
+        const durationMs = endsInOtherZone
+          ? resolveInstant(icalEvent.endDate, endTzid).getTime() - resolveInstant(icalEvent.startDate, tzid).getTime()
+          : icalEvent.endDate.toJSDate().getTime() - icalEvent.startDate.toJSDate().getTime();
         const rangeStartMs = rangeStart?.getTime() ?? -Infinity;
         const rangeEndMs = rangeEnd?.getTime() ?? Infinity;
 
@@ -544,12 +565,14 @@ function* parseIcsItemGen(
         const pushOccurrence = (slot: ICAL.Time, item: ICAL.Event | undefined, startDate: ICAL.Time, endDate: ICAL.Time) => {
           const occTzid = occurrenceTzid(item, tzid);
           const occStart = resolveInstant(startDate, occTzid);
-          const occEnd = resolveInstant(endDate, occTzid, true);
+          const override = item && item.component !== vevent ? item.component : undefined;
+          const occEnd = !override && endsInOtherZone
+            ? new Date(occStart.getTime() + durationMs)
+            : resolveInstant(endDate, override ? endTzidOf(override, occTzid) : occTzid, true);
 
           if (!inRange(occStart, occEnd)) return false;
 
-          const fieldOverrides =
-            item && item.component !== vevent ? exceptionFields(item.component) : {};
+          const fieldOverrides = override ? exceptionFields(override) : {};
           const occAttachments = (fieldOverrides.attachments ?? base.attachments)?.map((a) =>
             stripInlineContent(a, true),
           );
@@ -613,10 +636,23 @@ function* parseIcsItemGen(
           if (pushOccurrence(ex.recurrenceId, ex, ex.startDate, ex.endDate)) emitted++;
         }
       } else {
+        const start = resolveInstant(icalEvent.startDate, tzid);
+        const end = resolveInstant(icalEvent.endDate, endTzid, true);
+        if (orphanRecurrenceProp && (rangeStart || rangeEnd)) {
+          const rangeStartMs = rangeStart?.getTime() ?? -Infinity;
+          const rangeEndMs = rangeEnd?.getTime() ?? Infinity;
+          if (!(start.getTime() < rangeEndMs && end.getTime() > rangeStartMs)) continue;
+        }
         events.push({
           ...base,
-          dtstart: resolveInstant(icalEvent.startDate, tzid),
-          dtend: resolveInstant(icalEvent.endDate, tzid, true),
+          ...(orphanRecurrenceProp
+            ? {
+                uid: `${icalEvent.uid}_occ_${orphanRecurrenceProp.time.toUnixTime()}`,
+                recurrenceId: resolveInstant(orphanRecurrenceProp.time, orphanRecurrenceProp.tzid ?? tzid),
+              }
+            : {}),
+          dtstart: start,
+          dtend: end,
         });
       }
     }
@@ -671,7 +707,7 @@ export function extractDtstartDtend(ics: string): { dtstart: Date; dtend: Date }
     const tzid = eventTzid(master);
     return {
       dtstart: resolveInstant(icalEvent.startDate, tzid),
-      dtend: resolveInstant(icalEvent.endDate, tzid, true),
+      dtend: resolveInstant(icalEvent.endDate, endTzidOf(master, tzid), true),
     };
   } catch {
     return undefined;

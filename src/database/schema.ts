@@ -1,7 +1,7 @@
 import { appSchema, tableSchema } from '@nozbe/watermelondb';
 
 export const mySchema = appSchema({
-  version: 17,
+  version: 18,
   tables: [
     tableSchema({
       name: 'events',

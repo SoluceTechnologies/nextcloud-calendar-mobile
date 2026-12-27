@@ -179,6 +179,159 @@ END:VCALENDAR`;
   });
 });
 
+describe('orphan RECURRENCE-ID overrides', () => {
+  const calMeta = { calendarId: 'cal-1', accountId: 'acc-1', color: '#0082c9' };
+  const rangeStart = new Date('2026-07-27T00:00:00Z');
+  const rangeEnd = new Date('2026-08-24T00:00:00Z');
+
+  const orphanOnly = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0',
+    'BEGIN:VEVENT',
+    'UID:series-x',
+    'SUMMARY:Moved occurrence',
+    'RECURRENCE-ID:20260729T133000Z',
+    'DTSTART:20260805T150000Z',
+    'DTEND:20260805T154500Z',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+
+  it('emits an override-only object instead of dropping it silently', () => {
+    const events = parseIcsObjects([{ ics: orphanOnly, href: '/cal/x.ics' }], calMeta, rangeStart, rangeEnd);
+
+    expect(events.length).toBe(1);
+    expect(events[0].summary).toBe('Moved occurrence');
+    expect(events[0].uid).toBe('series-x_occ_1785331800');
+    expect(events[0].recurrenceId?.toISOString()).toBe('2026-07-29T13:30:00.000Z');
+    expect(events[0].dtstart.toISOString()).toBe('2026-08-05T15:00:00.000Z');
+    expect(events[0].dtend.toISOString()).toBe('2026-08-05T15:45:00.000Z');
+  });
+
+  it('drops a recovered occurrence outside the requested range', () => {
+    const events = parseIcsObjects(
+      [{ ics: orphanOnly, href: '/cal/x.ics' }],
+      calMeta,
+      new Date('2027-01-01T00:00:00Z'),
+      new Date('2027-02-01T00:00:00Z'),
+    );
+
+    expect(events.length).toBe(0);
+  });
+
+  it('resolves an explicit end time zone independently from the start', () => {
+    const zonedOrphan = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:series-x',
+      'SUMMARY:Moved occurrence',
+      'RECURRENCE-ID:20260729T133000Z',
+      'DTSTART;TZID=America/New_York:20260805T140000',
+      'DTEND;TZID=America/Los_Angeles:20260805T170000',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    const events = parseIcsObjects([{ ics: zonedOrphan, href: '/cal/x.ics' }], calMeta, rangeStart, rangeEnd);
+
+    expect(events[0].dtstart.toISOString()).toBe('2026-08-05T18:00:00.000Z');
+    expect(events[0].dtend.toISOString()).toBe('2026-08-06T00:00:00.000Z');
+  });
+
+  it('keeps an explicit UTC end instead of reading it in the start time zone', () => {
+    const utcEndOrphan = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:series-x',
+      'SUMMARY:Moved occurrence',
+      'RECURRENCE-ID:20260729T133000Z',
+      'DTSTART;TZID=America/New_York:20260805T140000',
+      'DTEND:20260805T190000Z',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    const events = parseIcsObjects([{ ics: utcEndOrphan, href: '/cal/x.ics' }], calMeta, rangeStart, rangeEnd);
+
+    expect(events[0].dtend.toISOString()).toBe('2026-08-05T19:00:00.000Z');
+  });
+
+  it('does not duplicate an override whose master is in the same object', () => {
+    const masterAndOverride = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0',
+      'BEGIN:VEVENT',
+      'UID:series-x',
+      'SUMMARY:Series',
+      'DTSTART:20260729T133000Z',
+      'DTEND:20260729T140000Z',
+      'RRULE:FREQ=WEEKLY;COUNT=2',
+      'END:VEVENT',
+      'BEGIN:VEVENT',
+      'UID:series-x',
+      'SUMMARY:Moved occurrence',
+      'RECURRENCE-ID:20260729T133000Z',
+      'DTSTART:20260805T150000Z',
+      'DTEND:20260805T154500Z',
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+
+    const events = parseIcsObjects([{ ics: masterAndOverride, href: '/cal/x.ics' }], calMeta, rangeStart, rangeEnd);
+
+    expect(events.filter((event) => event.uid === 'series-x_occ_1785331800').length).toBe(1);
+  });
+});
+
+describe('recurring expansion — end in another time zone', () => {
+  const calMeta = { calendarId: 'cal-1', accountId: 'acc-1', color: '#0082c9' };
+
+  const flightSeries = (extra: string[] = []) => [
+    'BEGIN:VCALENDAR', 'VERSION:2.0',
+    'BEGIN:VEVENT',
+    'UID:flight',
+    'SUMMARY:Paris to New York',
+    'DTSTART;TZID=Europe/Paris:20260710T100000',
+    'DTEND;TZID=America/New_York:20260710T123000',
+    'RRULE:FREQ=WEEKLY;COUNT=2',
+    'END:VEVENT',
+    ...extra,
+    'END:VCALENDAR',
+  ].join('\r\n');
+
+  const boundsOf = (ics: string, start = '2026-07-01T00:00:00Z') =>
+    parseIcsObjects([{ ics, href: '/cal/flight.ics' }], calMeta, new Date(start), new Date('2026-08-01T00:00:00Z'))
+      .map((event) => [event.dtstart.toISOString(), event.dtend.toISOString()])
+      .sort();
+
+  it('keeps the real duration of every occurrence', () => {
+    expect(boundsOf(flightSeries())).toEqual([
+      ['2026-07-10T08:00:00.000Z', '2026-07-10T16:30:00.000Z'],
+      ['2026-07-17T08:00:00.000Z', '2026-07-17T16:30:00.000Z'],
+    ]);
+  });
+
+  it('keeps an occurrence still running when the range starts', () => {
+    expect(boundsOf(flightSeries(), '2026-07-17T15:00:00Z')).toEqual([
+      ['2026-07-17T08:00:00.000Z', '2026-07-17T16:30:00.000Z'],
+    ]);
+  });
+
+  it('reads the end of a moved occurrence in its own time zone', () => {
+    const moved = [
+      'BEGIN:VEVENT',
+      'UID:flight',
+      'SUMMARY:Paris to New York',
+      'RECURRENCE-ID;TZID=Europe/Paris:20260717T100000',
+      'DTSTART;TZID=Europe/Paris:20260718T100000',
+      'DTEND;TZID=America/New_York:20260718T130000',
+      'END:VEVENT',
+    ];
+    expect(boundsOf(flightSeries(moved))).toEqual([
+      ['2026-07-10T08:00:00.000Z', '2026-07-10T16:30:00.000Z'],
+      ['2026-07-18T08:00:00.000Z', '2026-07-18T17:00:00.000Z'],
+    ]);
+  });
+});
+
 describe('recurring expansion — moved occurrences (RECURRENCE-ID overrides)', () => {
   const calMeta = { calendarId: 'cal-1', accountId: 'acc-1', color: '#0082c9' };
   const rangeStart = new Date('2026-07-27T00:00:00Z');
@@ -437,6 +590,14 @@ describe('extractDtstartDtend', () => {
   it('returns undefined for unparseable input rather than guessing', () => {
     expect(extractDtstartDtend('not an ics')).toBeUndefined();
     expect(extractDtstartDtend('')).toBeUndefined();
+  });
+
+  it('reads the end in its own time zone when it differs from the start', () => {
+    const bounds = extractDtstartDtend(
+      ics(['DTSTART;TZID=Europe/Paris:20260710T100000', 'DTEND;TZID=America/New_York:20260710T123000']),
+    );
+    expect(bounds?.dtstart.toISOString()).toBe('2026-07-10T08:00:00.000Z');
+    expect(bounds?.dtend.toISOString()).toBe('2026-07-10T16:30:00.000Z');
   });
 });
 
