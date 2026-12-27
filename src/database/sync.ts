@@ -506,7 +506,7 @@ async function collectByHref(events: Collection<Event>, accountId: string, hrefs
 }
 
 
-export async function syncCalendarDelta(account: Account, calendar: CalendarMeta): Promise<void> {
+export async function syncCalendarDelta(account: Account, calendar: CalendarMeta, full = false): Promise<void> {
     const db = getDatabaseInstance();
     const events = db.get<Event>('events');
     const calendars = db.get<Calendar>('calendars');
@@ -520,7 +520,7 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
             .fetch()
     )[0];
     const storedToken = row?.syncToken;
-    const forceFull = needsHorizonReset(row?.expandedCenter, now);
+    const forceFull = full || needsHorizonReset(row?.expandedCenter, now);
 
     let result: SyncCollectionResult = await syncCollection(
         account, calendar, forceFull ? '' : storedToken,

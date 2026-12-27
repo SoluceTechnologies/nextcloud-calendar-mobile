@@ -1,5 +1,6 @@
-import { deleteEvent, moveEvent, syncCollection, fetchEvents, fetchEventsByHrefs, fetchCalendars, putEvent, validateCredentials, MULTIGET_BATCH, buildEventHref, findFileHrefById } from '../../src/services/nextcloud/caldav';
+import { deleteEvent, fetchEventResource, moveEvent, updateEvent, syncCollection, fetchEvents, fetchEventsByHrefs, fetchCalendars, putEvent, validateCredentials, MULTIGET_BATCH, buildEventHref, findFileHrefById } from '../../src/services/nextcloud/caldav';
 import type { Account, CalendarMeta } from '../../src/types';
+import { clearSubscriptionFeedCache } from '../../src/services/nextcloud/subscriptionFeedCache';
 
 const account: Account = {
   id: 'acc-1',
@@ -25,6 +26,7 @@ const mockFetch = jest.fn();
 
 beforeEach(() => {
   jest.clearAllMocks();
+  clearSubscriptionFeedCache();
 });
 
 describe('deleteEvent', () => {
@@ -992,6 +994,125 @@ describe('fetchEvents — subscribed feed with unstable UIDs', () => {
     const [, init] = mockFetch.mock.calls.at(-1)!;
     expect(init.headers?.Authorization).toBeUndefined();
   });
+
+  const feedResponse = (
+    status: number,
+    body: string,
+    headers: Record<string, string> = {},
+  ) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => body,
+    headers: {
+      forEach: (callback: (value: string, key: string) => void) => {
+        for (const [key, value] of Object.entries(headers)) callback(value, key);
+      },
+    },
+  });
+
+  it('replays validators and reuses the cached feed on a 304', async () => {
+    mockFetch.mockResolvedValueOnce(feedResponse(200, feed('c1'), {
+      etag: '"feed-1"',
+      'last-modified': 'Tue, 01 Dec 2026 10:00:00 GMT',
+    }));
+    const first = await fetchEvents(account, subscribed, range.s, range.e);
+
+    mockFetch.mockResolvedValueOnce(feedResponse(304, ''));
+    const second = await fetchEvents(account, subscribed, range.s, range.e);
+
+    const [, conditionalInit] = mockFetch.mock.calls[1];
+    expect(conditionalInit.headers).toEqual(expect.objectContaining({
+      'If-None-Match': '"feed-1"',
+      'If-Modified-Since': 'Tue, 01 Dec 2026 10:00:00 GMT',
+    }));
+    expect(second.map((event) => event.uid)).toEqual(first.map((event) => event.uid));
+    expect(second.map((event) => event.summary)).toEqual(first.map((event) => event.summary));
+  });
+
+  it('replaces the validators after a full 200 response', async () => {
+    mockFetch.mockResolvedValueOnce(feedResponse(200, feed('c1'), { etag: '"feed-1"' }));
+    await fetchEvents(account, subscribed, range.s, range.e);
+
+    mockFetch.mockResolvedValueOnce(feedResponse(200, feed('c2'), { etag: '"feed-2"' }));
+    const refreshed = await fetchEvents(account, subscribed, range.s, range.e);
+
+    mockFetch.mockResolvedValueOnce(feedResponse(304, ''));
+    const reused = await fetchEvents(account, subscribed, range.s, range.e);
+
+    const [, secondInit] = mockFetch.mock.calls[1];
+    const [, thirdInit] = mockFetch.mock.calls[2];
+    expect(secondInit.headers['If-None-Match']).toBe('"feed-1"');
+    expect(thirdInit.headers['If-None-Match']).toBe('"feed-2"');
+    expect(reused.map((event) => event.summary)).toEqual(refreshed.map((event) => event.summary));
+  });
+
+  it('stops caching a feed that answers with no-store', async () => {
+    mockFetch.mockResolvedValueOnce(feedResponse(200, feed('c1'), { etag: '"feed-1"' }));
+    await fetchEvents(account, subscribed, range.s, range.e);
+
+    mockFetch.mockResolvedValueOnce(feedResponse(200, feed('c2'), {
+      etag: '"feed-2"',
+      'cache-control': 'private, no-store',
+    }));
+    await fetchEvents(account, subscribed, range.s, range.e);
+
+    mockFetch.mockResolvedValueOnce(feedResponse(200, feed('c3'), { etag: '"feed-3"' }));
+    await fetchEvents(account, subscribed, range.s, range.e);
+
+    const [, secondInit] = mockFetch.mock.calls[1];
+    const [, thirdInit] = mockFetch.mock.calls[2];
+    expect(secondInit.headers['If-None-Match']).toBe('"feed-1"');
+    expect(thirdInit.headers['If-None-Match']).toBeUndefined();
+    expect(thirdInit.headers['If-Modified-Since']).toBeUndefined();
+  });
+
+  it('does not cache a body rejected as non-ICS', async () => {
+    mockFetch.mockResolvedValueOnce(feedResponse(200, '<!DOCTYPE html><html></html>', { etag: '"bad-feed"' }));
+    await expect(fetchEvents(account, subscribed, range.s, range.e)).rejects.toThrow(/fetchSubscribed/);
+
+    mockFetch.mockResolvedValueOnce(feedResponse(200, feed('fixed'), { etag: '"fixed-feed"' }));
+    await fetchEvents(account, subscribed, range.s, range.e);
+
+    const [, secondInit] = mockFetch.mock.calls[1];
+    expect(secondInit.headers['If-None-Match']).toBeUndefined();
+  });
+
+  it('does not cache a truncated feed', async () => {
+    mockFetch.mockResolvedValueOnce(feedResponse(200, feed('c1').replace('END:VCALENDAR', ''), { etag: '"cut"' }));
+    await fetchEvents(account, subscribed, range.s, range.e);
+
+    mockFetch.mockResolvedValueOnce(feedResponse(200, feed('c1'), { etag: '"full"' }));
+    await fetchEvents(account, subscribed, range.s, range.e);
+
+    const [, secondInit] = mockFetch.mock.calls[1];
+    expect(secondInit.headers['If-None-Match']).toBeUndefined();
+  });
+
+  it('does not share a same-origin feed cache between accounts', async () => {
+    const privateSource: CalendarMeta = {
+      ...subscribed,
+      sourceUrl: 'https://cloud.example.com/remote.php/dav/public-calendars/token?export',
+    };
+    const otherAccount: Account = {
+      ...account,
+      id: 'acc-2',
+      username: 'jane',
+    };
+
+    mockFetch.mockResolvedValueOnce(feedResponse(200, feed('p1'), { etag: '"private-1"' }));
+    await fetchEvents(account, privateSource, range.s, range.e);
+
+    mockFetch.mockResolvedValueOnce(feedResponse(200, feed('p2'), { etag: '"private-2"' }));
+    await fetchEvents(otherAccount, privateSource, range.s, range.e);
+
+    mockFetch.mockResolvedValueOnce(feedResponse(304, ''));
+    await fetchEvents(account, privateSource, range.s, range.e);
+
+    const [, otherAccountInit] = mockFetch.mock.calls[1];
+    const [, firstAccountAgainInit] = mockFetch.mock.calls[2];
+    expect(otherAccountInit.headers['If-None-Match']).toBeUndefined();
+    expect(firstAccountAgainInit.headers['If-None-Match']).toBe('"private-1"');
+  });
 });
 
 describe('buildEventHref', () => {
@@ -1076,5 +1197,33 @@ describe('findFileHrefById', () => {
       text: () => Promise.resolve('<?xml version="1.0"?><d:multistatus xmlns:d="DAV:"/>'),
     });
     await expect(findFileHrefById(account, '12')).resolves.toBeUndefined();
+  });
+});
+
+describe('conditional event writes', () => {
+  const href = 'https://cloud.example.com/remote.php/dav/calendars/john/personal/lunch.ics';
+  const headersOf = (headers: Record<string, string>) => new Map(Object.entries(headers));
+
+  it.each([
+    ['a strong ETag', '"v1"', '"v1"'],
+    ['a weak ETag', 'W/"v1"', undefined],
+    ['no ETag', undefined, undefined],
+  ])('reads an event with %s', async (_name, etag, expected) => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true, status: 200, text: async () => 'BEGIN:VCALENDAR', headers: headersOf(etag ? { etag } : {}),
+    });
+
+    await expect(fetchEventResource(account, href)).resolves.toEqual({ ics: 'BEGIN:VCALENDAR', etag: expected });
+    expect(mockFetch.mock.calls.at(-1)![1].headers['Accept-Encoding']).toBe('identity');
+  });
+
+  it('sends If-Match only when an ETag is known', async () => {
+    mockFetch.mockResolvedValue({ ok: true, status: 204, text: async () => '', headers: headersOf({}) });
+
+    await updateEvent(account, href, 'ICS', '"v1"');
+    expect(mockFetch.mock.calls.at(-1)![1].headers['If-Match']).toBe('"v1"');
+
+    await updateEvent(account, href, 'ICS');
+    expect(mockFetch.mock.calls.at(-1)![1].headers).not.toHaveProperty('If-Match');
   });
 });

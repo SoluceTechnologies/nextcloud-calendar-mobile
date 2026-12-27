@@ -9,6 +9,7 @@
     "errorGeneric": "Quicòm s'es mal passat. Tornatz ensajar.",
     "errorAuth": "L'autentificacion a pas capitat. Tornatz-vos connectar.",
     "errorNotFound": "Aqueste element existís pas mai sul servidor.",
+    "errorConflict": "Aqueste eveniment es estat modificat endacòm mai entretemps, doncas res es pas estat enregistrat. Tornar ensajar remplaçarà aquela modificacion.",
     "errorServer": "Lo servidor es temporàriament indisponible. Tornatz ensajar mai tard.",
     "errorRateLimited": "Tròp de requèstas. Esperatz un moment e tornatz ensajar.",
     "errorRateLimitedRetry": "Tròp de requèstas. Tornatz ensajar qu’aquí {{seconds}}s.",

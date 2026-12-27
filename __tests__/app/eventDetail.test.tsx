@@ -191,6 +191,21 @@ describe('EventDetailScreen response', () => {
     expect(mockRespond).toHaveBeenCalledWith({ event: mockEvent, ownAddress: 'alice@example.com', response: 'ACCEPTED' });
   });
 
+  it('lets the user answer a single occurrence of an unknown series but not edit or delete it', () => {
+    mockEvent = { ...invited('needs-action'), uid: 'e1_occ_1765098000', recurrenceId: new Date('2026-09-19T14:00:00Z') };
+    const { getByTestId, queryByTestId } = render(<EventDetailScreen />, { wrapper });
+    expect(getByTestId('event-detail-response-accepted')).toBeTruthy();
+    expect(queryByTestId('event-detail-edit')).toBeNull();
+    expect(queryByTestId('event-detail-delete')).toBeNull();
+  });
+
+  it('keeps an occurrence of a known series editable', () => {
+    mockEvent = event({ uid: 'e1_occ_1765098000', recurrenceId: new Date('2026-09-19T14:00:00Z'), isRecurring: true });
+    const { getByTestId } = render(<EventDetailScreen />, { wrapper });
+    expect(getByTestId('event-detail-edit')).toBeTruthy();
+    expect(getByTestId('event-detail-delete')).toBeTruthy();
+  });
+
   it('marks the current answer and does not send it again', () => {
     mockEvent = invited('tentative');
     const { getByTestId } = render(<EventDetailScreen />, { wrapper });

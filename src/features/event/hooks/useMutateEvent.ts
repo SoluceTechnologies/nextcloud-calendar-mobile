@@ -3,9 +3,9 @@ import { Alert } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import dayjs from 'dayjs';
 
-import { putEvent, updateEvent, deleteEvent, moveEvent, fetchEventIcs, buildEventHref } from '@/services/nextcloud/caldav';
+import { putEvent, updateEvent, deleteEvent, moveEvent, fetchEventIcs, fetchEventResource, buildEventHref } from '@/services/nextcloud/caldav';
 import { createTalkRoom } from '@/services/nextcloud/talk';
-import { describeMutationError } from '@/services/shared/errors';
+import { describeMutationError, HttpError } from '@/services/shared/errors';
 import { buildIcs, buildAllDayIcs, buildExceptionIcs, cloneEventIcs, injectExdate, truncateRruleUntil, shiftIcsDates, upsertOverride } from '@/utils/ics';
 import { parseIcsObjects, extractDtstartTzid, extractSequence, extractDtstartDtend, extractExtraVeventLines, dropLocationBoundLines } from '@/utils/caldav-parse';
 import { isValidTimeZone } from '@/utils/timezone';
@@ -22,8 +22,9 @@ import {
   shiftSeriesDates,
 } from '@/database/eventWrites';
 import { releasePending } from '@/database/pendingWrites';
-import { eventKey } from '@/database/sync';
+import { eventKey, syncCalendarDelta } from '@/database/sync';
 import { occurrenceSlot } from '@/features/event/occurrenceTarget';
+import { sameVersion, serverVersionOf } from '@/features/event/utils/serverConflict';
 import type { Account, CalendarMeta, CalendarEvent, CreateEventInput, RecurrenceEditScope } from '@/types';
 
 const TALK_URL_PATTERN = /\/call\//;
@@ -52,9 +53,24 @@ export function shiftedMasterInput(
   };
 }
 
-export function useAction<V>(run: (value: V) => Promise<void>): {
+const lastUpdateByHref = new Map<string, Promise<unknown>>();
+
+function afterPreviousUpdate<T>(href: string, update: () => Promise<T>): Promise<T> {
+  const previous = lastUpdateByHref.get(href) ?? Promise.resolve();
+  const current = previous.then(update, update);
+  lastUpdateByHref.set(href, current);
+  const forget = () => {
+    if (lastUpdateByHref.get(href) === current) lastUpdateByHref.delete(href);
+  };
+  current.then(forget, forget);
+  return current;
+}
+
+export type UpdateOutcome = 'saved' | 'conflict' | 'failed';
+
+export function useAction<V, R = void>(run: (value: V) => Promise<R>): {
   mutate: (value: V) => void;
-  mutateAsync: (value: V) => Promise<void>;
+  mutateAsync: (value: V) => Promise<R>;
   isPending: boolean;
 } {
   const [isPending, setIsPending] = useState(false);
@@ -62,7 +78,7 @@ export function useAction<V>(run: (value: V) => Promise<void>): {
     async (value: V) => {
       setIsPending(true);
       try {
-        await run(value);
+        return await run(value);
       } finally {
         setIsPending(false);
       }
@@ -278,7 +294,7 @@ export function useDuplicateEvent(account: Account, calendars: CalendarMeta[]) {
 }
 
 export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
-  return useAction<{ event: CalendarEvent; input: CreateEventInput; scope?: RecurrenceEditScope; datesOnly?: boolean }>(
+  return useAction<{ event: CalendarEvent; input: CreateEventInput; scope?: RecurrenceEditScope; datesOnly?: boolean }, UpdateOutcome>(
     useCallback(async ({ event, input, scope = 'all', datesOnly = false }) => {
       const base = seriesBaseUid(event.uid);
       const snapshot = await snapshotByBase(account.id, base);
@@ -288,6 +304,9 @@ export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
       const shiftsWholeSeries = event.isRecurring && scope === 'all';
       const calendarChanged = !event.isRecurring && input.calendarId !== event.calendarId;
       const targetCal = calendarChanged ? calendars.find((c) => c.id === input.calendarId) : undefined;
+
+      let outcome: UpdateOutcome;
+      let newerVersion: CalendarEvent | undefined;
 
       const nextLocation = input.location ?? event.location;
       const locationChanged = (nextLocation ?? '') !== (event.location ?? '');
@@ -324,84 +343,90 @@ export function useUpdateEvent(account: Account, calendars: CalendarMeta[]) {
           });
         }
 
-        const { location, description } = await resolveLocationAndDescription(account, input);
-        let timezone = resolveTimezone(account);
-        const scheduled = withServerOrganizer(input, event);
+        await afterPreviousUpdate(event.href, async () => {
+          const { ics: masterIcs, etag } = await fetchEventResource(account, event.href);
+          const serverEvent = serverVersionOf(event, masterIcs, scope);
+          if (!serverEvent || !sameVersion(event, serverEvent)) {
+            newerVersion = serverEvent;
+            throw new HttpError(412, 'useUpdateEvent');
+          }
 
-        if (!event.isRecurring || scope === 'all') {
-          if (datesOnly) {
-            const masterIcs = await fetchEventIcs(account, event.href);
-            const tz = extractDtstartTzid(masterIcs) ?? timezone;
-            const sequence = extractSequence(masterIcs) + 1;
-            let newStart = input.dtstart;
-            let newEnd = input.dtend;
-            if (event.isRecurring) {
-              const bounds = extractDtstartDtend(masterIcs);
-              if (!bounds) throw new Error('Cannot read the series master to shift it');
-              newStart = new Date(bounds.dtstart.getTime() + deltaStart);
-              newEnd = new Date(bounds.dtend.getTime() + deltaEnd);
-            }
-            await updateEvent(account, event.href, shiftIcsDates(masterIcs, newStart, newEnd, tz, input.allDay, sequence));
-          } else {
-            let uid = event.uid;
-            let masterInput = scheduled;
-            let sequence = 0;
-            let preserved: string[] = [];
-            if (event.isRecurring) {
-              const masterIcs = await fetchEventIcs(account, event.href);
-              timezone = extractDtstartTzid(masterIcs) ?? timezone;
-              sequence = extractSequence(masterIcs) + 1;
-              preserved = filterPreserved(extractExtraVeventLines(masterIcs));
-              const bounds = extractDtstartDtend(masterIcs);
-              if (!bounds) throw new Error('Cannot read the series master to shift it');
-              uid = seriesBaseUid(event.uid);
-              masterInput = shiftedMasterInput(scheduled, bounds, deltaStart, deltaEnd);
-            } else {
-              try {
-                const masterIcs = await fetchEventIcs(account, event.href);
-                sequence = extractSequence(masterIcs) + 1;
-                preserved = filterPreserved(extractExtraVeventLines(masterIcs));
-              } catch (error) {
-                console.warn('[useUpdateEvent] failed to fetch master ics for sequence/extra lines:', error);
+          const { location, description } = await resolveLocationAndDescription(account, input);
+          let timezone = resolveTimezone(account);
+          const scheduled = withServerOrganizer(input, event);
+
+          if (!event.isRecurring || scope === 'all') {
+            if (datesOnly) {
+              const tz = extractDtstartTzid(masterIcs) ?? timezone;
+              const sequence = extractSequence(masterIcs) + 1;
+              let newStart = input.dtstart;
+              let newEnd = input.dtend;
+              if (event.isRecurring) {
+                const bounds = extractDtstartDtend(masterIcs);
+                if (!bounds) throw new Error('Cannot read the series master to shift it');
+                newStart = new Date(bounds.dtstart.getTime() + deltaStart);
+                newEnd = new Date(bounds.dtend.getTime() + deltaEnd);
               }
+              await updateEvent(account, event.href, shiftIcsDates(masterIcs, newStart, newEnd, tz, input.allDay, sequence), etag);
+            } else {
+              let uid = event.uid;
+              let masterInput = scheduled;
+              const sequence = extractSequence(masterIcs) + 1;
+              const preserved = filterPreserved(extractExtraVeventLines(masterIcs));
+              if (event.isRecurring) {
+                timezone = extractDtstartTzid(masterIcs) ?? timezone;
+                const bounds = extractDtstartDtend(masterIcs);
+                if (!bounds) throw new Error('Cannot read the series master to shift it');
+                uid = seriesBaseUid(event.uid);
+                masterInput = shiftedMasterInput(scheduled, bounds, deltaStart, deltaEnd);
+              }
+              await updateEvent(account, event.href, buildIcsForInput(uid, masterInput, location, description, timezone, sequence, preserved), etag);
             }
-            await updateEvent(account, event.href, buildIcsForInput(uid, masterInput, location, description, timezone, sequence, preserved));
+            if (!event.isRecurring && input.calendarId !== event.calendarId) {
+              const cal = calendars.find((c) => c.id === input.calendarId);
+              if (!cal) throw new Error('Target calendar not found');
+              await moveEvent(account, event.href, cal, event.uid);
+            }
+          } else if (scope === 'this') {
+            const exIcs = buildExceptionIcs({
+              uid: seriesBaseUid(event.uid), summary: input.summary, description, location,
+              geo: input.geo,
+              dtstart: input.dtstart, dtend: input.dtend, allDay: input.allDay,
+              organizerEmail: scheduled.organizerEmail, organizerName: input.organizerName,
+              attendees: input.attendees, timezone, recurrenceId: occurrenceSlot(event),
+              alarms: resolveAlarms(input),
+              sequence: extractSequence(masterIcs) + 1,
+              status: input.status, transp: input.transp,
+              extraLines: filterPreserved(extractExtraVeventLines(masterIcs)),
+            });
+            // The override lives in the series resource (CalDAV refuses a second one with its UID).
+            await updateEvent(account, event.href, upsertOverride(masterIcs, exIcs), etag);
+          } else if (scope === 'thisAndFollowing') {
+            const oneDayBefore = dayjs(occurrenceSlot(event)).subtract(1, 'day').endOf('day').toDate();
+            await updateEvent(account, event.href, truncateRruleUntil(masterIcs, oneDayBefore), etag);
+            const cal = calendars.find((c) => c.id === event.calendarId) ?? calendars.find((c) => c.id === input.calendarId);
+            if (!cal) throw new Error('Calendar not found for new series');
+            const newUid = Crypto.randomUUID();
+            await putEvent(account, cal, newUid, buildIcsForInput(newUid, scheduled, location, description, timezone, 0, filterPreserved(extractExtraVeventLines(masterIcs))));
           }
-          if (!event.isRecurring && input.calendarId !== event.calendarId) {
-            const cal = calendars.find((c) => c.id === input.calendarId);
-            if (!cal) throw new Error('Target calendar not found');
-            await moveEvent(account, event.href, cal, event.uid);
-          }
-        } else if (scope === 'this') {
-          const masterIcs = await fetchEventIcs(account, event.href);
-          const exIcs = buildExceptionIcs({
-            uid: seriesBaseUid(event.uid), summary: input.summary, description, location,
-            geo: input.geo,
-            dtstart: input.dtstart, dtend: input.dtend, allDay: input.allDay,
-            organizerEmail: scheduled.organizerEmail, organizerName: input.organizerName,
-            attendees: input.attendees, timezone, recurrenceId: occurrenceSlot(event),
-            alarms: resolveAlarms(input),
-            sequence: extractSequence(masterIcs) + 1,
-            status: input.status, transp: input.transp,
-            extraLines: filterPreserved(extractExtraVeventLines(masterIcs)),
-          });
-          // The override lives in the series resource (CalDAV refuses a second one with its UID).
-          await updateEvent(account, event.href, upsertOverride(masterIcs, exIcs));
-        } else if (scope === 'thisAndFollowing') {
-          const masterIcs = await fetchEventIcs(account, event.href);
-          const oneDayBefore = dayjs(occurrenceSlot(event)).subtract(1, 'day').endOf('day').toDate();
-          await updateEvent(account, event.href, truncateRruleUntil(masterIcs, oneDayBefore));
-          const cal = calendars.find((c) => c.id === event.calendarId) ?? calendars.find((c) => c.id === input.calendarId);
-          if (!cal) throw new Error('Calendar not found for new series');
-          const newUid = Crypto.randomUUID();
-          await putEvent(account, cal, newUid, buildIcsForInput(newUid, scheduled, location, description, timezone, 0, filterPreserved(extractExtraVeventLines(masterIcs))));
-        }
+        });
+        outcome = 'saved';
       } catch (error) {
         await restoreSeries(account.id, base, snapshot);
         Alert.alert(i18n.t('event.errorUpdateFailed'), describeMutationError(error));
+        outcome = error instanceof HttpError && error.status === 412 ? 'conflict' : 'failed';
       } finally {
         releasePending(marked);
       }
+
+      const calendar = targetCal ?? calendars.find((candidate) => candidate.id === event.calendarId);
+      if (outcome === 'conflict') {
+        if (newerVersion?.uid === event.uid) await insertEvents([newerVersion], { trackPending: false });
+        if (calendar) await syncCalendarDelta(account, calendar, true).catch(() => undefined);
+      } else if (outcome === 'saved' && calendar && (event.isRecurring || input.rrule || input.withTalkRoom)) {
+        void syncCalendarDelta(account, calendar).catch(() => undefined);
+      }
+      return outcome;
     }, [account, calendars]),
   );
 }

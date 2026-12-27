@@ -9,6 +9,7 @@
     "errorGeneric": "Algo correu mal. Tente novamente.",
     "errorAuth": "Falha na autenticação. Inicie sessão novamente.",
     "errorNotFound": "Este item já não existe no servidor.",
+    "errorConflict": "Este evento foi alterado noutro local entretanto, pelo que nada foi guardado. Tentar novamente substituirá essa alteração.",
     "errorServer": "O servidor está temporariamente indisponível. Tente novamente mais tarde.",
     "errorRateLimited": "Demasiados pedidos. Aguarde um momento e tente novamente.",
     "errorRateLimitedRetry": "Demasiados pedidos. Tente novamente dentro de {{seconds}}s.",

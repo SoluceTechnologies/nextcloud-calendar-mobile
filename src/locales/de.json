@@ -9,6 +9,7 @@
     "errorGeneric": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.",
     "errorAuth": "Authentifizierung fehlgeschlagen. Bitte melden Sie sich erneut an.",
     "errorNotFound": "Dieses Element existiert nicht mehr auf dem Server.",
+    "errorConflict": "Dieser Termin wurde inzwischen an anderer Stelle geändert, daher wurde nichts gespeichert. Ein erneuter Versuch ersetzt diese Änderung.",
     "errorServer": "Der Server ist vorübergehend nicht verfügbar. Bitte später erneut versuchen.",
     "errorRateLimited": "Zu viele Anfragen. Bitte warten Sie kurz und versuchen Sie es erneut.",
     "errorRateLimitedRetry": "Zu viele Anfragen. Bitte in {{seconds}} s erneut versuchen.",

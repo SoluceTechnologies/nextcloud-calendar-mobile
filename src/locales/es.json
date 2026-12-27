@@ -9,6 +9,7 @@
     "errorGeneric": "Algo salió mal. Inténtalo de nuevo.",
     "errorAuth": "Error de autenticación. Vuelve a iniciar sesión.",
     "errorNotFound": "Este elemento ya no existe en el servidor.",
+    "errorConflict": "Este evento se ha modificado en otro lugar mientras tanto, así que no se ha guardado nada. Si lo intentas de nuevo, se reemplazará ese cambio.",
     "errorServer": "El servidor no está disponible temporalmente. Inténtalo más tarde.",
     "errorRateLimited": "Demasiadas solicitudes. Espera un momento e inténtalo de nuevo.",
     "errorRateLimitedRetry": "Demasiadas solicitudes. Inténtalo de nuevo en {{seconds}} s.",

@@ -7,6 +7,7 @@ import { getAccounts, refreshAccounts } from '@/hooks/useAccounts';
 import { revokeAppPassword } from '@/services/nextcloud/nextcloud';
 import type { Account } from '@/types';
 import { setCachedContacts, getCachedContacts } from '@/services/nextcloud/contactCache';
+import { readSubscriptionFeedCache, writeSubscriptionFeedCache } from '@/services/nextcloud/subscriptionFeedCache';
 import { storage } from '@/storage';
 import { writeAgendaTimeline, readAgendaSnapshot } from '@/features/widget/storage/widgetStore';
 import { scheduleEventAlerts } from '@/features/notifications/scheduleAlerts';
@@ -90,6 +91,15 @@ describe('useDeleteAccount', () => {
     expect(clearDb).toHaveBeenCalledWith('acc1');
     expect(getCachedContacts('acc1')).toBeNull();
     expect(storage.getString('avatar:acc1')).toBeUndefined();
+  });
+
+  it('forgets the subscribed feeds kept in memory', async () => {
+    writeSubscriptionFeedCache('feed', 'BEGIN:VCALENDAR', { etag: '"v1"' });
+
+    const { result } = renderHook(() => useDeleteAccount());
+    await act(async () => { await result.current.mutateAsync('acc1'); });
+
+    expect(readSubscriptionFeedCache('feed')).toBeUndefined();
   });
 
   it('clears widget snapshots when the deleted account was the active one', async () => {

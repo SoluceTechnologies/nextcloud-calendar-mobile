@@ -173,6 +173,18 @@ describe('syncCalendarDelta — non-destructive guards', () => {
     expect(batch).toHaveBeenCalled();
   });
 
+  it('ignores the stored token when a full sync is requested', async () => {
+    mockSyncCollection.mockResolvedValue({ changed: [], deleted: [], newToken: 't2', reset: false });
+    mockFetchEvents.mockResolvedValue([evt('h1')]);
+    const { db } = makeDb({ calendarRow: tokenRow(), eventRows: [] });
+    mockGetDb.mockReturnValue(db);
+
+    await syncCalendarDelta(account, calendar, true);
+
+    expect(mockSyncCollection).toHaveBeenCalledWith(account, calendar, '');
+    expect(mockFetchEvents).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the multiget path for a token-backed delta sync', async () => {
     mockSyncCollection.mockResolvedValue({ changed: ['h1'], deleted: [], newToken: 't2', reset: false });
     mockFetchByHrefs.mockResolvedValue({ events: [evt('h1')], returnedHrefs: new Set(['h1']) });

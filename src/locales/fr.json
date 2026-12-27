@@ -9,6 +9,7 @@
     "errorGeneric": "Une erreur s'est produite. Veuillez réessayer.",
     "errorAuth": "Échec de l'authentification. Veuillez vous reconnecter.",
     "errorNotFound": "Cet élément n'existe plus sur le serveur.",
+    "errorConflict": "Cet événement a été modifié ailleurs entre-temps, rien n'a donc été enregistré. Réessayer remplacera cette modification.",
     "errorServer": "Le serveur est temporairement indisponible. Réessayez plus tard.",
     "errorRateLimited": "Trop de requêtes. Patientez un instant puis réessayez.",
     "errorRateLimitedRetry": "Trop de requêtes. Réessayez dans {{seconds}} s.",

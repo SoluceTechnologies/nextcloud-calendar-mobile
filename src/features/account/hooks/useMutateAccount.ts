@@ -3,6 +3,7 @@ import {useCallback} from 'react';
 import {saveAccount, deleteAccount} from '@/services/nextcloud/auth';
 import {validateCredentials} from '@/services/nextcloud/caldav';
 import {clearCachedContacts} from '@/services/nextcloud/contactCache';
+import {clearSubscriptionFeedCache} from '@/services/nextcloud/subscriptionFeedCache';
 import {getAccounts, refreshAccounts} from '@/hooks/useAccounts';
 import {revokeAppPassword} from '@/services/nextcloud/nextcloud';
 import {useAsyncAction} from '@/hooks/useAsyncAction';
@@ -73,6 +74,7 @@ export function useDeleteAccount() {
             if (account?.ownsAppPassword) await revokeAppPassword(account).catch(() => undefined);
             await deleteAccount(id);
             clearCachedContacts(id);
+            clearSubscriptionFeedCache();
             storage.remove(`avatar:${id}`);
             if (wasActive) clearWidgetSnapshots();
             await scheduleEventAlerts().catch(() => undefined);
