@@ -140,6 +140,7 @@ const tokenRow = () => ({ syncToken: 'tok', expandedCenter: Date.now(), prepareU
 beforeEach(() => {
   jest.clearAllMocks();
   storage.clearAll();
+  storage.set(`expansion_zone|${account.id}|${calendar.id}`, Intl.DateTimeFormat().resolvedOptions().timeZone);
   while (pendingKeys().size > 0) releasePending([...pendingKeys()]);
 });
 
@@ -171,6 +172,18 @@ describe('syncCalendarDelta — non-destructive guards', () => {
     expect(rangeEnd.getTime() - rangeStart.getTime()).toBeGreaterThan(300 * 24 * 3600 * 1000);
     expect(prepareCreate).toHaveBeenCalledTimes(2);
     expect(batch).toHaveBeenCalled();
+  });
+
+  it('ignores the stored token when a full sync is requested', async () => {
+    mockSyncCollection.mockResolvedValue({ changed: [], deleted: [], newToken: 't2', reset: false });
+    mockFetchEvents.mockResolvedValue([evt('h1')]);
+    const { db } = makeDb({ calendarRow: tokenRow(), eventRows: [] });
+    mockGetDb.mockReturnValue(db);
+
+    await syncCalendarDelta(account, calendar, true);
+
+    expect(mockSyncCollection).toHaveBeenCalledWith(account, calendar, '');
+    expect(mockFetchEvents).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the multiget path for a token-backed delta sync', async () => {

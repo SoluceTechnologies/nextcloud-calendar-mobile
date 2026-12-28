@@ -15,13 +15,18 @@ const keyOf = (r: Event) => eventKey(r.accountId, r.calendarId, r.uid);
 
 export { seriesBaseUid };
 
-function seriesRows(accountId: string, baseUid: string): Promise<Event[]> {
-  return events()
+export type EventRef = Pick<CalendarEvent, 'accountId' | 'calendarId' | 'uid'>;
+
+async function seriesRows({ accountId, calendarId, uid }: EventRef): Promise<Event[]> {
+  const baseUid = seriesBaseUid(uid);
+  const rows = await events()
     .query(
       Q.where('account_id', accountId),
+      Q.where('calendar_id', calendarId),
       Q.where('uid', Q.like(`${Q.sanitizeLikeString(baseUid)}%`)),
     )
     .fetch();
+  return rows.filter((row) => seriesBaseUid(row.uid) === baseUid);
 }
 
 function applyPatch(row: Event, patch: Partial<CalendarEvent>): void {
@@ -97,83 +102,56 @@ export async function insertEvents(
   return marked;
 }
 
-export async function patchByUid(
-  accountId: string,
-  uid: string,
-  patch: Partial<CalendarEvent>,
+export async function patchSeries(
+  series: EventRef,
+  patchOf: (event: CalendarEvent) => Partial<CalendarEvent> | undefined,
 ): Promise<string[]> {
   const db = getDatabaseInstance();
   const marked: string[] = [];
   await safeWrite(db, async () => {
-    const rows = await events()
-      .query(Q.where('account_id', accountId), Q.where('uid', uid))
-      .fetch();
-    for (const r of rows) marked.push(keyOf(r));
-    if (patch.calendarId !== undefined) marked.push(eventKey(accountId, patch.calendarId, uid));
-    if (marked.length > 0) markPending(marked);
-    await db.batch(rows.map((r) => r.prepareUpdate((row: Event) => applyPatch(row, patch))));
-  }, 15000, 'patchByUid');
+    const ops = [];
+    for (const row of await seriesRows(series)) {
+      const patch = patchOf(mapEventToShared(row));
+      if (!patch) continue;
+      marked.push(keyOf(row));
+      ops.push(row.prepareUpdate((record: Event) => applyPatch(record, patch)));
+    }
+    markPending(marked);
+    await db.batch(ops);
+  }, 15000, 'patchSeries');
   return marked;
 }
 
-export async function shiftSeriesDates(
-  accountId: string,
-  baseUid: string,
-  deltaStartMs: number,
-  deltaEndMs: number,
-  patch: Omit<Partial<CalendarEvent>, 'dtstart' | 'dtend'>,
+export function patchEvent(event: EventRef, patch: Partial<CalendarEvent>): Promise<string[]> {
+  return patchSeries(event, ({ uid }) => (uid === event.uid ? patch : undefined));
+}
+
+export async function snapshotSeries(series: EventRef): Promise<CalendarEvent[]> {
+  return (await seriesRows(series)).map(mapEventToShared);
+}
+
+export async function removeFromSeries(
+  series: EventRef,
+  predicate: (event: CalendarEvent) => boolean = () => true,
 ): Promise<string[]> {
   const db = getDatabaseInstance();
-  const marked: string[] = [];
+  let marked: string[] = [];
   await safeWrite(db, async () => {
-    const rows = await seriesRows(accountId, baseUid);
-    const target = rows.filter((r) => seriesBaseUid(r.uid) === baseUid);
-    for (const r of target) marked.push(keyOf(r));
-    if (marked.length > 0) markPending(marked);
-    await db.batch(
-      target.map((r) =>
-        r.prepareUpdate((row: Event) => {
-          applyPatch(row, patch);
-          row.start = row.start + deltaStartMs;
-          row.end = row.end + deltaEndMs;
-        })
-      )
-    );
-  }, 15000, 'shiftSeriesDates');
-  return marked;
-}
-
-export async function snapshotByBase(accountId: string, baseUid: string): Promise<CalendarEvent[]> {
-  const rows = await seriesRows(accountId, baseUid);
-  return rows.filter((r) => seriesBaseUid(r.uid) === baseUid).map(mapEventToShared);
-}
-
-export async function removeWhere(
-  accountId: string,
-  predicate: (e: CalendarEvent) => boolean,
-  opts?: { trackPending?: boolean },
-): Promise<CalendarEvent[]> {
-  const db = getDatabaseInstance();
-  let removed: CalendarEvent[] = [];
-  await safeWrite(db, async () => {
-    const rows = await events().query(Q.where('account_id', accountId)).fetch();
-    const target = rows.filter((r) => predicate(mapEventToShared(r)));
-    removed = target.map(mapEventToShared);
-    if (opts?.trackPending !== false) markPending(target.map(keyOf));
+    const target = (await seriesRows(series)).filter((row) => predicate(mapEventToShared(row)));
+    marked = target.map(keyOf);
+    markPending(marked);
     await db.batch(target.map((r) => r.prepareDestroyPermanently()));
-  }, 15000, 'removeWhere');
-  return removed;
+  }, 15000, 'removeFromSeries');
+  return marked;
 }
 
 export async function restoreSeries(
-  accountId: string,
-  baseUid: string,
+  series: EventRef,
   snapshot: CalendarEvent[],
 ): Promise<void> {
   const db = getDatabaseInstance();
   await safeWrite(db, async () => {
-    const rows = await seriesRows(accountId, baseUid);
-    const baseRows = rows.filter((r) => seriesBaseUid(r.uid) === baseUid);
+    const baseRows = await seriesRows(series);
     const byKey = new Map(baseRows.map((r) => [keyOf(r), r]));
     const snapKeys = new Set(snapshot.map((ev) => eventKey(ev.accountId, ev.calendarId, ev.uid)));
 

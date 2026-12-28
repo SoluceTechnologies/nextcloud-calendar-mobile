@@ -10,6 +10,7 @@ import {
   fetchEventsForCalendars,
 } from '../../src/services/nextcloud/caldav';
 import { getDatabaseInstance } from '../../src/database/DatabaseProvider';
+import { storage } from '../../src/storage';
 import type { Account, CalendarMeta, CalendarEvent } from '../../src/types';
 
 jest.mock('../../src/services/nextcloud/caldav');
@@ -103,6 +104,7 @@ async function flushMicrotasks(times = 12): Promise<void> {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  storage.set(`expansion_zone|${account.id}|${calendar.id}`, Intl.DateTimeFormat().resolvedOptions().timeZone);
   resetDeltaSyncThrottle();
   resetVisibleSyncCoordination();
   mockSyncCollection.mockResolvedValue({ changed: [], deleted: [], newToken: 't2', reset: false });

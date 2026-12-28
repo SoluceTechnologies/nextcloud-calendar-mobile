@@ -22,6 +22,11 @@ describe('getInitialWeekStartsOn', () => {
     expect(getInitialWeekStartsOn()).toBe(1);
   });
 
+  it('returns Sunday (0) for ja-JP', () => {
+    getLocales.mockReturnValue([{ languageTag: 'ja-JP', regionCode: 'JP' }]);
+    expect(getInitialWeekStartsOn()).toBe(0);
+  });
+
   it('defaults to Sunday (0) for an unknown region', () => {
     getLocales.mockReturnValue([{ languageTag: 'en-XX' }]);
     expect(getInitialWeekStartsOn()).toBe(0);

@@ -26,8 +26,10 @@ function Chip({
   return (
     <AnimatedPressable
       testID={testID}
+      accessibilityRole="button"
       accessibilityState={{ selected: active, disabled }}
       onPress={onPress}
+      hitSlop={{ top: 3, bottom: 3 }}
       disabled={disabled}
       animated={!disabled}
       style={[
@@ -45,7 +47,7 @@ function Chip({
     >
       {icon}
       {typeof children === 'string' ? (
-        <Typography variant={small ? 'caption' : 'body2'} align="center" nowrap color={active ? 'light' : 'secondary'}>
+        <Typography variant={small ? 'caption' : 'body2'} align="center" nowrap adjustsFontSizeToFit={fullWidth} color={active ? 'light' : colors.textSecondary}>
           {children}
         </Typography>
       ) : (

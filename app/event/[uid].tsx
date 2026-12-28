@@ -14,6 +14,8 @@ import { useTranslation } from 'react-i18next';
 import { useEventByUid } from '@/database/useEventByUid';
 import { parseRrule } from '@/features/calendar/utils/parseRrule';
 import { formatRecurrenceRule } from '@/features/event/utils/recurrencePattern';
+import { eventWhen } from '@/features/event/utils/eventWhen';
+import { isDetachedOccurrence } from '@/features/event/occurrenceTarget';
 import { useCalendars } from '@/hooks/useCalendars';
 import { useAccounts } from '@/hooks/useAccounts';
 import { useDeleteEvent, useDuplicateEvent } from '@/features/event/hooks/useMutateEvent';
@@ -61,7 +63,7 @@ const RESPONSES: { value: ParticipationResponse; labelKey: string }[] = [
 ];
 
 export default function EventDetailScreen() {
-  const { uid } = useLocalSearchParams<{ uid: string }>();
+  const { uid, calendar: calendarParam } = useLocalSearchParams<{ uid: string; calendar?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const theme = useTheme();
@@ -71,7 +73,7 @@ export default function EventDetailScreen() {
   const activeAccount = accounts.find((a) => a.id === activeAccountId) ?? null;
   const { data: calendars = [] } = useCalendars(activeAccount);
 
-  const event = useEventByUid(activeAccountId, uid);
+  const event = useEventByUid(activeAccountId, uid, calendarParam);
   const talkOpenMode = useSettingsStore((s) => s.talkOpenMode);
   const { formatTime } = useTimeFormat();
 
@@ -95,7 +97,8 @@ export default function EventDetailScreen() {
   const respondMutation = useRespondToEvent(activeAccount!);
   const ownAddress = useOwnAddress();
 
-  const canEdit = !calendar?.isReadOnly && !calendar?.isSubscribed && !event?.isTask;
+  const canEdit = !calendar?.isReadOnly && !calendar?.isSubscribed && !event?.isTask
+    && !(event && isDetachedOccurrence(event));
   const canToggleTask = !!event?.isTask && !event?.isRecurring && !calendar?.isReadOnly && !calendar?.isSubscribed;
   const respondingAttendee = event && !calendar?.isReadOnly && !calendar?.isSubscribed
     ? ownAttendeeOf(event, ownAddress)
@@ -133,18 +136,13 @@ export default function EventDetailScreen() {
 
   function handleEdit() {
     if (!event) return;
-    const decision = decideMoveEventScope(event);
-    if (decision.kind === 'commit') {
-      if (decision.scope === 'this') {
-        router.push({ pathname: `/event/edit/${uid}`, params: { scope: 'this' } });
-      } else {
-        router.push(`/event/edit/${uid}`);
-      }
-      return;
-    }
-    askRecurrenceScope(t('event.editEvent'), recurrenceScopeStrings, (scope) => {
-      router.push({ pathname: `/event/edit/${uid}`, params: { scope } });
+    const openForm = (scope: RecurrenceEditScope) => router.push({
+      pathname: '/event/edit/[uid]',
+      params: { uid: event.uid, calendar: event.calendarId, scope },
     });
+    const decision = decideMoveEventScope(event);
+    if (decision.kind === 'commit') openForm(decision.scope);
+    else askRecurrenceScope(t('event.editEvent'), recurrenceScopeStrings, openForm);
   }
 
   function handleDelete() {
@@ -247,11 +245,8 @@ export default function EventDetailScreen() {
     );
   }
 
-  const timeStr = event.allDay
-    ? (dayjs(event.dtstart).isSame(event.dtend, 'day')
-        ? t('event.allDayTime')
-        : `${dayjs(event.dtstart).format('ll')} – ${dayjs(event.dtend).format('ll')}`)
-    : `${dayjs(event.dtstart).format('ll')} ${formatTime(event.dtstart)} – ${formatTime(event.dtend)}`;
+  const when = eventWhen(event, formatTime);
+  const timeStr = event.allDay && dayjs(event.dtstart).isSame(event.dtend, 'day') ? `${when} · ${t('event.allDayTime')}` : when;
 
   const reminderLabel = (() => {
     if (event.alarms === undefined || event.alarms.length === 0) return null;

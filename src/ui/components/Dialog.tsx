@@ -60,7 +60,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: 24,
   },
-  card: { width: '86%', overflow: 'hidden' },
+  card: { width: '86%', alignSelf: 'center', overflow: 'hidden' },
   scroll: { flexShrink: 1 },
   content: { padding: 24, gap: 12, alignItems: 'center' },
 });

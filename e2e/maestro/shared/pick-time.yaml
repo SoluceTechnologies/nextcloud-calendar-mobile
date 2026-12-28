@@ -2,7 +2,6 @@ appId: com.soluce.nextcloudcalendar
 ---
 - tapOn:
     id: ${FIELD}
-- tapOn: "OK"
 - tapOn:
     id: android:id/toggle_mode
 # Tap the right edge: eraseText deletes behind the cursor, and a centre tap on a

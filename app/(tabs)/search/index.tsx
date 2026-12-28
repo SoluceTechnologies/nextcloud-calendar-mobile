@@ -84,7 +84,7 @@ export default function SearchScreen() {
 
   const openEvent = (event: CalendarEvent) => {
     remember();
-    navGuard(() => router.push(`/event/${encodeURIComponent(event.uid)}`));
+    navGuard(() => router.push({ pathname: '/event/[uid]', params: { uid: event.uid, calendar: event.calendarId } }));
   };
 
   const openHit = async (hit: ServerHit) => {

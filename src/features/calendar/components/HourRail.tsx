@@ -13,7 +13,7 @@ function HourRailImpl() {
     <View style={{ width: HOUR_RAIL_WIDTH, zIndex: 20, backgroundColor: colors.background }}>
       {HOURS.map((hour) => (
         <View key={hour} testID={`hour-block-${hour}`} style={{ flex: 1 }}>
-          <Text style={{ color: colors.textSecondary, fontSize: 12, textAlign: 'center' }}>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: colors.textSecondary, fontSize: 12, textAlign: 'center' }}>
             {formatHour(hour)}
           </Text>
         </View>

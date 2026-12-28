@@ -1,4 +1,4 @@
-import { trustedFetch, UntrustedCertError } from './trustedFetch';
+import { trustedFetch, UntrustedCertError, ClientCertRequiredError } from './trustedFetch';
 
 const PROBE_TIMEOUT_MS = 4000;
 
@@ -22,7 +22,7 @@ export async function maybeUpgradeToHttps(url: string): Promise<string> {
         const res = await trustedFetch(probeUrl, {method: 'GET', timeoutMs: PROBE_TIMEOUT_MS});
         if (res.ok) return `${candidate.origin}${basePath}`;
     } catch (e) {
-        if (e instanceof UntrustedCertError) throw e;
+        if (e instanceof UntrustedCertError || e instanceof ClientCertRequiredError) throw e;
     }
     return url;
 }

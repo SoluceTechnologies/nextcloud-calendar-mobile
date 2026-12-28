@@ -25,7 +25,8 @@ function IconButton({
   ...accessibility
 }: IconButtonProps) {
   const { colors, radius } = useTheme();
-  const onGlass = glass && isLiquidGlassAvailable();
+  const filled = variant === 'filled';
+  const onGlass = glass && !filled && isLiquidGlassAvailable();
   const borderRadius = round ? size / 2 : radius.md;
 
   return (
@@ -41,8 +42,8 @@ function IconButton({
         borderRadius,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: onGlass || variant === 'plain' ? 'transparent' : colors.surface,
-        borderWidth: onGlass || variant === 'plain' ? 0 : 1.5,
+        backgroundColor: filled ? colors.primary : onGlass || variant === 'plain' ? 'transparent' : colors.surface,
+        borderWidth: filled || onGlass || variant === 'plain' ? 0 : 1.5,
         borderColor: colors.border,
         opacity: disabled ? 0.4 : 1,
       }}

@@ -124,6 +124,12 @@ function TimeGridViewImpl({
   }, [headerHeight, scrollY, scrollRef]);
 
   const initialOffset = useRef({ x: 0, y: initialScrollHour * hourRowHeight }).current;
+  const hasShownInitialHour = useRef(false);
+  const showInitialHour = useCallback((_width: number, height: number) => {
+    if (hasShownInitialHour.current || height === 0) return;
+    hasShownInitialHour.current = true;
+    scrollRef.current?.scrollTo({ y: scrollY.value, animated: false });
+  }, [scrollRef, scrollY]);
 
   const pinchBase = useSharedValue(hourRowHeight);
   const pinchStartScrollY = useSharedValue(0);
@@ -259,6 +265,7 @@ function TimeGridViewImpl({
               paddingBottom: nativeTabsEnabled() ? safeInsets.bottom + 8 : 0,
             }}
             contentOffset={initialOffset}
+            onContentSizeChange={showInitialHour}
             onScroll={scrollHandler}
             scrollEventThrottle={16}
             showsVerticalScrollIndicator={false}

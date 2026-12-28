@@ -5,15 +5,16 @@ import { useTheme } from 'expo-router';
 
 function Toggle({ value, onValueChange, disabled, ...rest }: SwitchProps) {
   const { colors } = useTheme();
+  const offColor = `${colors.textTertiary}66`;
   return (
     <Switch
       {...rest}
       value={value}
       onValueChange={onValueChange}
       disabled={disabled}
-      trackColor={{ false: colors.border, true: colors.primary }}
+      trackColor={{ false: offColor, true: colors.primary }}
       thumbColor="#ffffff"
-      ios_backgroundColor={colors.border}
+      ios_backgroundColor={offColor}
     />
   );
 }

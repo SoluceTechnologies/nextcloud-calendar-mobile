@@ -39,6 +39,10 @@ function statusOf(error: unknown): number | undefined {
 }
 
 export function describeMutationError(error: unknown): string {
+  if (error instanceof Error && error.name === 'ClientCertRequiredError') {
+    return i18n.t('common.errorClientCert');
+  }
+
   const status = statusOf(error);
 
   switch (status) {
@@ -48,6 +52,8 @@ export function describeMutationError(error: unknown): string {
       return i18n.t('common.errorPermission');
     case 404:
       return i18n.t('common.errorNotFound');
+    case 412:
+      return i18n.t('common.errorConflict');
     case 429: {
       const retryAfter = error instanceof HttpError ? error.retryAfter : undefined;
       return retryAfter

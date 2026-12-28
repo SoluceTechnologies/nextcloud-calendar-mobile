@@ -1,9 +1,8 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter, useTheme } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { Check } from 'lucide-react-native';
 import { useEventByUid } from '@/database/useEventByUid';
 import { useCalendars } from '@/hooks/useCalendars';
 import { useAccounts } from '@/hooks/useAccounts';
@@ -12,23 +11,24 @@ import { resolveOrganizer } from '@/features/event/utils/organizer';
 import { parseRrule } from '@/features/calendar/utils/parseRrule';
 import { useAccountStore } from '@/stores/accountStore';
 import { EventForm, type EventFormHandle } from '@/features/event/components/EventForm';
+import { EventFormHeader } from '@/features/event/components/EventFormHeader';
+import { useLeaveConfirmation } from '@/features/event/hooks/useLeaveConfirmation';
 import {
-  ViewContainer, Stack, Typography, Button, IconButton, Spinner, ScreenHeader,
+  ViewContainer, Stack, Typography, Button, Spinner,
 } from '@/ui/components';
 import { goBackOrHome } from '@/utils/navigationGuard';
-import type { CreateEventInput, RecurrenceEditScope } from '@/types';
+import type { CalendarEvent, CreateEventInput, RecurrenceEditScope } from '@/types';
 
 export default function EditEventScreen() {
-  const { uid, scope: scopeParam } = useLocalSearchParams<{ uid: string; scope?: string }>();
+  const { uid, calendar, scope: scopeParam } = useLocalSearchParams<{ uid: string; calendar?: string; scope?: string }>();
   const router = useRouter();
   const { t } = useTranslation();
-  const { colors } = useTheme();
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
   const accounts = useAccounts();
   const activeAccount = accounts.find((a) => a.id === activeAccountId) ?? null;
   const { data: calendars = [] } = useCalendars(activeAccount);
 
-  const event = useEventByUid(activeAccountId, uid);
+  const event = useEventByUid(activeAccountId, uid, calendar);
 
   const eventsLoading = event === undefined;
 
@@ -39,11 +39,21 @@ export default function EditEventScreen() {
 
   const updateMutation = useUpdateEvent(activeAccount!, calendars);
   const formRef = useRef<EventFormHandle>(null);
+  const { setDirty, leaveAfterSave } = useLeaveConfirmation();
+  const openedEventRef = useRef<CalendarEvent | null>(null);
+  const [conflictCount, setConflictCount] = useState(0);
+  const adoptedConflictRef = useRef(0);
+  if (event && (!openedEventRef.current || adoptedConflictRef.current !== conflictCount)) {
+    openedEventRef.current = event;
+    adoptedConflictRef.current = conflictCount;
+  }
+  const openedEvent = openedEventRef.current;
 
   async function handleSubmit(input: CreateEventInput) {
-    if (!activeAccount || !event) return;
-    await updateMutation.mutateAsync({ event, input, scope });
-    goBackOrHome(router);
+    if (!activeAccount || !openedEventRef.current) return;
+    const outcome = await updateMutation.mutateAsync({ event: openedEventRef.current, input, scope });
+    if (outcome === 'saved') leaveAfterSave(() => goBackOrHome(router));
+    else if (outcome === 'conflict') setConflictCount((count) => count + 1);
   }
 
   const isLoading = eventsLoading;
@@ -58,7 +68,7 @@ export default function EditEventScreen() {
     );
   }
 
-  if (!event) {
+  if (!openedEvent) {
     return (
       <ViewContainer>
         <Stack flex vAlign="center" hAlign="center" gap={16}>
@@ -72,46 +82,35 @@ export default function EditEventScreen() {
   const { organizerEmail, organizerName } = resolveOrganizer(activeAccount);
 
   const initialValues = {
-    summary: event.summary,
-    calendarId: event.calendarId,
-    allDay: event.allDay,
-    dtstart: event.dtstart,
-    dtend: event.dtend,
-    description: event.description ?? '',
-    location: event.location ?? '',
-    attendees: event.attendees,
-    alarms: event.alarms,
-    rrule: parseRrule(event.rrule),
-    transp: event.transp,
-    status: event.status,
+    summary: openedEvent.summary,
+    calendarId: openedEvent.calendarId,
+    allDay: openedEvent.allDay,
+    dtstart: openedEvent.dtstart,
+    dtend: openedEvent.dtend,
+    description: openedEvent.description ?? '',
+    location: openedEvent.location ?? '',
+    attendees: openedEvent.attendees,
+    alarms: openedEvent.alarms,
+    rrule: parseRrule(openedEvent.rrule),
+    hasUnreadableRule: !!openedEvent.rrule && !parseRrule(openedEvent.rrule),
+    transp: openedEvent.transp,
+    status: openedEvent.status,
   };
 
   const scopeLabel =
-    scope === 'this' ? ` (${t('event.scopeThisOccurrence')})`
-    : scope === 'thisAndFollowing' ? ` (${t('event.scopeThisAndFollowing')})`
-    : '';
+    scope === 'this' ? t('event.scopeThisOccurrence')
+    : scope === 'thisAndFollowing' ? t('event.scopeThisAndFollowing')
+    : undefined;
 
   return (
-    <ViewContainer>
+    <ViewContainer centered>
       <SafeAreaView edges={['top', 'left', 'right']} style={styles.flex}>
-        <ScreenHeader
-          title={`${t('event.editEvent')}${scopeLabel}`}
-          onBack={() => router.back()}
-          right={
-            <IconButton
-              testID="event-form-save"
-              glass
-              round
-              size={40}
-              onPress={updateMutation.isPending ? undefined : () => formRef.current?.submit()}
-              accessibilityRole="button"
-              accessibilityLabel={updateMutation.isPending ? t('event.saving') : t('event.updateEvent')}
-            >
-              {updateMutation.isPending
-                ? <Spinner />
-                : <Check size={22} color={colors.primary} />}
-            </IconButton>
-          }
+        <EventFormHeader
+          subtitle={scopeLabel}
+          saveLabel={t('event.updateEvent')}
+          saving={updateMutation.isPending}
+          onClose={() => goBackOrHome(router)}
+          onSave={() => formRef.current?.submit()}
         />
         <EventForm
           ref={formRef}
@@ -119,8 +118,10 @@ export default function EditEventScreen() {
           organizerEmail={organizerEmail}
           organizerName={organizerName}
           onSubmit={handleSubmit}
+          onDirtyChange={setDirty}
+          hideRecurrence={scope === 'this'}
           initialValues={initialValues}
-          disableCalendarChange={event.isRecurring}
+          disableCalendarChange={openedEvent.isRecurring}
           account={activeAccount}
         />
       </SafeAreaView>

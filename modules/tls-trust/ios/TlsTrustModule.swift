@@ -47,7 +47,9 @@ public class TlsTrustModule: Module {
         maxBodyBytes: maxBodyBytes,
         promise: promise
       )
-      let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
+      let configuration = URLSessionConfiguration.ephemeral
+      configuration.timeoutIntervalForResource = timeoutMs / 1000.0
+      let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
       session.dataTask(with: req).resume()
     }
   }

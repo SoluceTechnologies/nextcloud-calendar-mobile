@@ -1,16 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { useTheme } from 'expo-router';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import {
   ALL_DAY_ALERTS,
   TIMED_ALERTS,
-  allDayAlertLabelKey,
-  alertMinutesLabel,
-  timedAlertLabelKey,
-  type AllDayAlert,
-  type TimedAlert,
+  alarmLabel,
 } from './alerts';
 import { Button, Chip, Dialog, TextField, Typography } from '@/ui/components';
 
@@ -73,29 +68,18 @@ interface Props {
   onChange: (values: number[]) => void;
   allDay?: boolean;
   leading?: ReactNode;
+  wrap?: boolean;
   /** The row gets `${testIDPrefix}-row` and pills `${testIDPrefix}-${minutes}`, for E2E. */
   testIDPrefix?: string;
 }
 
-export function AlarmOffsetPicker({ values, onChange, allDay = false, leading, testIDPrefix }: Props) {
-  const theme = useTheme();
+export function AlarmOffsetPicker({ values, onChange, allDay = false, leading, wrap = false, testIDPrefix }: Props) {
   const { t } = useTranslation();
   const [customOpen, setCustomOpen] = useState(false);
 
   const presets: number[] = ((allDay ? ALL_DAY_ALERTS : TIMED_ALERTS) as (number | null)[]).filter(
     (v): v is number => v !== null,
   );
-
-  function labelOf(v: number): string {
-    if (allDay) {
-      return (ALL_DAY_ALERTS as number[]).includes(v)
-        ? t(allDayAlertLabelKey(v as AllDayAlert))
-        : t('settings.alerts.allDayOpts.custom', { value: v });
-    }
-    return (TIMED_ALERTS as number[]).includes(v)
-      ? t(timedAlertLabelKey(v as TimedAlert))
-      : alertMinutesLabel(v);
-  }
 
   function toggle(minutes: number) {
     onChange(
@@ -111,40 +95,26 @@ export function AlarmOffsetPicker({ values, onChange, allDay = false, leading, t
   return (
     <View>
       <ScrollView
-        horizontal
+        horizontal={!wrap}
+        scrollEnabled={!wrap}
         testID={testIDPrefix && `${testIDPrefix}-row`}
         showsHorizontalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={styles.pillRow}
+        contentContainerStyle={[styles.pillRow, wrap && styles.wrap]}
       >
         {leading}
-        {pills.map((minutes) => {
-          const active = values.includes(minutes);
-          return (
-            <TouchableOpacity
-              key={minutes}
-              testID={testIDPrefix && `${testIDPrefix}-${minutes}`}
-              accessibilityState={{ selected: active }}
-              style={[
-                styles.pill,
-                { backgroundColor: active ? theme.colors.primary : theme.colors.chip },
-              ]}
-              onPress={() => toggle(minutes)}
-            >
-              <Text style={[styles.pillText, { color: active ? '#fff' : theme.colors.textSecondary }]}>
-                {labelOf(minutes)}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-        <TouchableOpacity
-          style={[styles.pill, { backgroundColor: theme.colors.chip }]}
-          onPress={() => setCustomOpen(true)}
-        >
-          <Text style={[styles.pillText, { color: theme.colors.textSecondary }]}>
-            {t('settings.alerts.addCustom')}
-          </Text>
-        </TouchableOpacity>
+        {pills.map((minutes) => (
+          <Chip
+            key={minutes}
+            testID={testIDPrefix && `${testIDPrefix}-${minutes}`}
+            rounded
+            active={values.includes(minutes)}
+            onPress={() => toggle(minutes)}
+          >
+            {alarmLabel(minutes, allDay)}
+          </Chip>
+        ))}
+        <Chip rounded onPress={() => setCustomOpen(true)}>{t('settings.alerts.addCustom')}</Chip>
       </ScrollView>
       <CustomAlarmDialog
         visible={customOpen}
@@ -158,7 +128,6 @@ export function AlarmOffsetPicker({ values, onChange, allDay = false, leading, t
 
 const styles = StyleSheet.create({
   pillRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  pill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16 },
-  pillText: { fontSize: 14 },
+  wrap: { flexWrap: 'wrap' },
   unitRow: { flexDirection: 'row', gap: 8 },
 });

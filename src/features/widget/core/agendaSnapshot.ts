@@ -93,6 +93,8 @@ function toItem(event: CalendarEvent, locale: string | undefined, tz: string, us
     color: event.color || '#3b82f6',
     timeLabel: timeLabel(event, locale, tz, use24h),
     deepLink: eventDeepLink(event.uid),
+    isTask: event.isTask,
+    taskCompleted: event.taskCompleted,
   };
 }
 

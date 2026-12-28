@@ -1,13 +1,24 @@
 const OFFSET_FMT = new Map<string, Intl.DateTimeFormat>();
 
-export function isValidTimeZone(tz: string): boolean {
-  if (!tz) return false;
+const ZONE_VALIDITY = new Map<string, boolean>();
+
+function intlAccepts(tz: string): boolean {
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: tz });
     return true;
   } catch {
     return false;
   }
+}
+
+export function isValidTimeZone(tz: string): boolean {
+  if (!tz) return false;
+  let valid = ZONE_VALIDITY.get(tz);
+  if (valid === undefined) {
+    valid = intlAccepts(tz);
+    ZONE_VALIDITY.set(tz, valid);
+  }
+  return valid;
 }
 
 function offsetFormatter(tz: string): Intl.DateTimeFormat {

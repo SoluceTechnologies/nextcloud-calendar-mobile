@@ -26,6 +26,9 @@ jest.mock('@/services/shared/nativeTlsTrust', () => {
     TlsTrust: {
       setPins: jest.fn((map) => { pins = map; }),
       __getPins: () => pins,
+      setClientCertAliases: jest.fn(),
+      chooseClientCertificate: jest.fn(async () => null),
+      openCertificateInstaller: jest.fn(() => true),
       request: jest.fn(async ({ url, method, headers, bodyBase64 }) => {
         const body = bodyBase64
           ? Buffer.from(bodyBase64, 'base64').toString('utf8')
@@ -89,5 +92,8 @@ jest.mock('react-native-reanimated', () => {
     withTiming: (v) => v,
     withSpring: (v) => v,
     LinearTransition: {},
+    FadeIn: { duration: () => undefined },
+    FadeInRight: { duration: () => undefined },
+    FadeOutRight: { duration: () => undefined },
   };
 });

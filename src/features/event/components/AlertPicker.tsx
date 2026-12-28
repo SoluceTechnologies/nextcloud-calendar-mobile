@@ -1,58 +1,52 @@
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { useTheme } from 'expo-router';
+import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Bell } from 'lucide-react-native';
 
 import { AlarmOffsetPicker } from '@/features/notifications/AlarmOffsetPicker';
+import { alarmsSummary } from '@/features/notifications/alerts';
+import { useSettingsStore } from '@/stores/settingsStore';
+import { Chip } from '@/ui/components';
+
+import { FormRow } from './FormRow';
 
 interface Props {
-  /** undefined = "Default", [] = "None", otherwise explicit minute offsets. */
   value: number[] | undefined;
+  allDay: boolean;
   onChange: (value: number[] | undefined) => void;
 }
 
-export function AlertPicker({ value, onChange }: Props) {
-  const theme = useTheme();
+export const AlertPicker = memo(function AlertPicker({ value, allDay, onChange }: Props) {
   const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  const defaults = useSettingsStore((state) => (allDay ? state.allDayAlerts : state.timedAlerts));
 
-  const isDefault = value === undefined;
-  const isNone = value?.length === 0;
+  const summary = value === undefined
+    ? `${t('settings.alerts.useDefault')} (${alarmsSummary(defaults, allDay)})`
+    : alarmsSummary(value);
 
-  const exclusives: { id: string; label: string; active: boolean; select: () => void }[] = [
-    { id: 'default', label: t('settings.alerts.useDefault'), active: isDefault, select: () => onChange(undefined) },
-    { id: 'none', label: t('settings.alerts.none'), active: isNone, select: () => onChange([]) },
+  const exclusives = [
+    { id: 'default', label: t('settings.alerts.useDefault'), active: value === undefined, select: () => onChange(undefined) },
+    { id: 'none', label: t('settings.alerts.none'), active: value?.length === 0, select: () => onChange([]) },
   ];
 
   return (
-    <View style={styles.container}>
-      <Text style={[styles.sectionLabel, { color: theme.colors.textSecondary }]}>{t('event.alerts')}</Text>
+    <FormRow
+      testID="event-form-alert"
+      icon={<Bell />}
+      label={t('event.alerts')}
+      value={summary}
+      expanded={expanded}
+      onPress={() => setExpanded((open) => !open)}
+    >
       <AlarmOffsetPicker
+        wrap
         values={value ?? []}
-        onChange={(next) => onChange(next)}
+        onChange={onChange}
         testIDPrefix="event-form-alert"
         leading={exclusives.map(({ id, label, active, select }) => (
-          <TouchableOpacity
-            key={label}
-            testID={`event-form-alert-${id}`}
-            accessibilityState={{ selected: active }}
-            style={[
-              styles.pill,
-              { backgroundColor: active ? theme.colors.primary : theme.colors.chip },
-            ]}
-            onPress={select}
-          >
-            <Text style={[styles.pillText, { color: active ? '#fff' : theme.colors.textSecondary }]}>
-              {label}
-            </Text>
-          </TouchableOpacity>
+          <Chip key={id} testID={`event-form-alert-${id}`} rounded active={active} onPress={select}>{label}</Chip>
         ))}
       />
-    </View>
+    </FormRow>
   );
-}
-
-const styles = StyleSheet.create({
-  container: { marginTop: 16 },
-  sectionLabel: { fontSize: 13, fontWeight: '600', marginBottom: 8 },
-  pill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16 },
-  pillText: { fontSize: 14 },
 });

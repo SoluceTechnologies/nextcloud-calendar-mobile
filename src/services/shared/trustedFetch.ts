@@ -1,4 +1,4 @@
-import {TlsTrust, type NativeResult} from './nativeTlsTrust';
+import {TlsTrust, type NativeResult, type ClientCertRequiredReason} from './nativeTlsTrust';
 import {utf8ToBase64, base64ToBytes, base64ToUtf8} from './base64';
 import {parseRetryAfter} from './errors';
 import { isCleartextAllowed } from './cleartextConsent';
@@ -21,6 +21,18 @@ export class UntrustedCertError extends Error {
         this.issuer = d.issuer;
         this.notBefore = d.notBefore;
         this.notAfter = d.notAfter;
+    }
+}
+
+export class ClientCertRequiredError extends Error {
+    host: string;
+    reason: ClientCertRequiredReason;
+
+    constructor(d: Extract<NativeResult, { type: 'client_cert_required' }>) {
+        super(`Client certificate required by ${d.host}`);
+        this.name = 'ClientCertRequiredError';
+        this.host = d.host;
+        this.reason = d.reason;
     }
 }
 
@@ -81,6 +93,10 @@ function toRecord(h?: Record<string, string> | Headers): Record<string, string> 
         return o;
     }
     return h as Record<string, string>;
+}
+
+function wasNotProcessed(status: number): boolean {
+    return status === 429 || status === 503;
 }
 
 function isRetryableStatus(status: number): boolean {
@@ -154,6 +170,8 @@ export async function trustedFetch(url: string, init: Init = {}): Promise<Truste
     }
 
     const maxRetries = init.maxRetries ?? 0;
+    const headers = toRecord(init.headers);
+    const isConditionalWrite = 'If-Match' in headers || 'If-None-Match' in headers;
     let lastError: unknown;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -164,8 +182,12 @@ export async function trustedFetch(url: string, init: Init = {}): Promise<Truste
                 throw new UntrustedCertError(result);
             }
 
+            if (result.type === 'client_cert_required') {
+                throw new ClientCertRequiredError({...result, host: hostKeyFromUrl(url)});
+            }
+
             if (result.type === 'response') {
-                if (isRetryableStatus(result.status)) {
+                if (isRetryableStatus(result.status) && (!isConditionalWrite || wasNotProcessed(result.status))) {
                     if (attempt < maxRetries) {
                         const retryAfter = parseRetryAfter(result.headers['retry-after'] ?? null);
                         const delayMs = result.status === 429 && retryAfter != null
@@ -178,14 +200,14 @@ export async function trustedFetch(url: string, init: Init = {}): Promise<Truste
                 return buildResponse(result);
             }
         } catch (e) {
-            if (e instanceof UntrustedCertError) throw e;
+            if (e instanceof UntrustedCertError || e instanceof ClientCertRequiredError) throw e;
             if ((e as { code?: string }).code === 'RESPONSE_TOO_LARGE') {
                 throw new ResponseTooLargeError();
             }
 
             lastError = e;
 
-            if (attempt < maxRetries && isRetryableError(e)) {
+            if (attempt < maxRetries && isRetryableError(e) && !isConditionalWrite) {
                 await sleep(clampedBackoffMs(attempt));
                 continue;
             }

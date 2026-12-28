@@ -1,9 +1,15 @@
 import type { Account, CalendarMeta, CalendarEvent } from '@/types';
 import { parseIcsObjectsAsync } from '@/utils/caldav-parse';
 import { settleAll } from '@/utils/settle';
-import { httpErrorFrom } from '../shared/errors';
+import { HttpError, httpErrorFrom } from '../shared/errors';
 import { trustedFetch, type TrustedResponse } from '../shared/trustedFetch';
 import { basicAuth } from '../shared/basicAuth';
+import {
+  deleteSubscriptionFeedCache,
+  readSubscriptionFeedCache,
+  subscriptionFeedCacheKey,
+  writeSubscriptionFeedCache,
+} from './subscriptionFeedCache';
 
 
 function calUrl(account: Account, path = ''): string {
@@ -339,6 +345,12 @@ async function reportCalendarObjects(
   return parsed;
 }
 
+function hasNoStore(cacheControl: string | null): boolean {
+    return cacheControl
+        ?.split(',')
+        .some((directive) => directive.trim().split('=', 1)[0].toLowerCase() === 'no-store') ?? false;
+}
+
 function stableSubscriptionUid(e: CalendarEvent): string {
     const seed = [
         e.calendarId, e.dtstart.getTime(), e.dtend.getTime(), e.allDay ? 'd' : 't',
@@ -368,14 +380,39 @@ export async function fetchEvents(
         try {
             sameOrigin = new URL(sourceUrl).origin === new URL(account.baseUrl).origin;
         } catch { /* unparseable URL: anonymous fetch */ }
+        const cacheKey = subscriptionFeedCacheKey(account.id, sourceUrl, sameOrigin);
+        const cached = readSubscriptionFeedCache(cacheKey);
+        const headers: Record<string, string> = {};
+        if (sameOrigin) headers.Authorization = basicAuth(account.username, account.appPassword);
+        if (cached?.etag) headers['If-None-Match'] = cached.etag;
+        if (cached?.lastModified) headers['If-Modified-Since'] = cached.lastModified;
         const r = await trustedFetch(sourceUrl, {
             timeoutMs: 20000,
-            headers: sameOrigin ? { Authorization: basicAuth(account.username, account.appPassword) } : undefined,
+            headers: Object.keys(headers).length > 0 ? headers : undefined,
         });
-        if (!r.ok) throw new Error(`fetchSubscribed HTTP ${r.status}`);
-        const icsText = await r.text();
+        let icsText: string;
+        let freshResponse = false;
+        let validators: { etag?: string; lastModified?: string } | undefined;
+        if (r.status === 304 && cached) {
+            icsText = cached.body;
+            if (hasNoStore(r.headers.get('cache-control'))) deleteSubscriptionFeedCache(cacheKey);
+        } else {
+            freshResponse = true;
+            if (!r.ok) throw new Error(`fetchSubscribed HTTP ${r.status}`);
+            icsText = await r.text();
+            const etag = r.headers.get('etag') ?? undefined;
+            const lastModified = r.headers.get('last-modified') ?? undefined;
+            if (!hasNoStore(r.headers.get('cache-control')) && (etag || lastModified)) {
+                validators = { etag, lastModified };
+            }
+        }
         if (!icsText.replace(/^\uFEFF/, '').trimStart().toUpperCase().startsWith('BEGIN:VCALENDAR')) {
+            if (freshResponse) deleteSubscriptionFeedCache(cacheKey);
             throw new Error(`fetchSubscribed ${calendar.slug}: source is not an ICS feed`);
+        }
+        if (freshResponse) {
+            if (validators && /END:VCALENDAR\s*$/i.test(icsText)) writeSubscriptionFeedCache(cacheKey, icsText, validators);
+            else deleteSubscriptionFeedCache(cacheKey);
         }
         const parsed = await parseIcsObjectsAsync(
             [{ ics: icsText, href: calendar.sourceUrl }],
@@ -438,13 +475,21 @@ export async function fetchEventsForCalendars(
   };
 }
 
-export async function fetchEventIcs(account: Account, href: string): Promise<string> {
+export async function fetchEventResource(
+  account: Account,
+  href: string,
+): Promise<{ ics: string; etag?: string }> {
   const res = await davFetch(href, account, {
     method: 'GET',
-    headers: { Accept: 'text/calendar' },
+    headers: { Accept: 'text/calendar', 'Accept-Encoding': 'identity' },
   });
-  if (!res.ok) throw new Error(`fetchEventIcs HTTP ${res.status}`);
-  return res.text();
+  if (!res.ok) throw httpErrorFrom(res, 'fetchEventResource');
+  const etag = res.headers.get('etag');
+  return { ics: await res.text(), etag: etag?.startsWith('"') ? etag : undefined };
+}
+
+export async function fetchEventIcs(account: Account, href: string): Promise<string> {
+  return (await fetchEventResource(account, href)).ics;
 }
 
 export async function findFileHrefById(
@@ -476,12 +521,13 @@ export async function putEvent(
   account: Account,
   calendar: CalendarMeta,
   uid: string,
-  ics: string
+  ics: string,
+  { onlyIfNew = false } = {},
 ): Promise<void> {
   const url = buildEventHref(calendar, uid);
   const res = await davFetch(url, account, {
     method: 'PUT',
-    headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
+    headers: { 'Content-Type': 'text/calendar; charset=utf-8', ...(onlyIfNew && { 'If-None-Match': '*' }) },
     body: ics,
   });
   if (!res.ok) {
@@ -494,11 +540,12 @@ export async function putEvent(
 export async function updateEvent(
   account: Account,
   href: string,
-  ics: string
+  ics: string,
+  etag?: string,
 ): Promise<void> {
   const res = await davFetch(href, account, {
     method: 'PUT',
-    headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
+    headers: { 'Content-Type': 'text/calendar; charset=utf-8', ...(etag && { 'If-Match': etag }) },
     body: ics,
   });
   if (!res.ok) {
@@ -517,9 +564,10 @@ export async function moveEvent(
   const destination = buildEventHref(targetCalendar, uid);
   const res = await davFetch(fromHref, account, {
     method: 'MOVE',
-    headers: { Destination: destination, Overwrite: 'T' },
+    headers: { Destination: destination, Overwrite: 'F' },
   });
-  if (!res.ok && res.status !== 201 && res.status !== 204) {
+  if (res.status === 412) throw new HttpError(409, 'moveEvent');
+  if (!res.ok && res.status !== 404) {
     const body = await res.text().catch(() => '');
     console.error('[moveEvent] error body:', body.slice(0, 300));
     throw httpErrorFrom(res, 'moveEvent');

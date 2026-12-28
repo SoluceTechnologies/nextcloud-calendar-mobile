@@ -4,7 +4,8 @@ import { act, fireEvent, render, within } from '@testing-library/react-native';
 import { AccountReconnectForm } from '@/features/account/components/AccountReconnectForm';
 import i18n from '@/utils/i18n';
 import { AccountFieldError } from '@/features/account/utils/account';
-import { UntrustedCertError } from '@/services/shared/trustedFetch';
+import { ClientCertRequiredError, UntrustedCertError } from '@/services/shared/trustedFetch';
+import { TlsTrust } from '@/services/shared/nativeTlsTrust';
 import type { Account } from '@/types';
 
 import { ThemeWrapper } from '../../helpers/theme';
@@ -130,6 +131,21 @@ describe('AccountReconnectForm', () => {
     expect(mockLoginWithBrowser).toHaveBeenCalledTimes(1);
     expect(mockReconnect).toHaveBeenCalledTimes(2);
     expect(mockReconnect).toHaveBeenLastCalledWith({ appPassword: 'app-pw', username: 'alice', ownsAppPassword: true });
+    expect(screen.getByTestId('account-reconnect-success')).toBeTruthy();
+  });
+
+  it('keeps the saved password when only the client certificate was the problem', async () => {
+    mockLoginWithBrowser.mockRejectedValue(
+      new ClientCertRequiredError({ type: 'client_cert_required', host: 'cloud.example.com:443', reason: 'unavailable' }),
+    );
+    (TlsTrust.chooseClientCertificate as jest.Mock).mockResolvedValueOnce('phone');
+    const screen = render(form(true), { wrapper: ThemeWrapper });
+
+    await act(async () => { fireEvent.press(screen.getByTestId('account-reconnect-browser')); });
+    await act(async () => { fireEvent.press(screen.getByTestId('client-cert-choose')); });
+
+    expect(mockLoginWithBrowser).toHaveBeenCalledTimes(1);
+    expect(mockReconnect).toHaveBeenCalledWith({ appPassword: 'old', username: undefined, ownsAppPassword: false });
     expect(screen.getByTestId('account-reconnect-success')).toBeTruthy();
   });
 });

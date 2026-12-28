@@ -31,6 +31,21 @@ describe('Dialog', () => {
     expect(flat.maxHeight).toBeGreaterThan(0);
   });
 
+  it('centers the card, which is narrower than the screen', () => {
+    const { toJSON } = render(
+      <Dialog visible onClose={() => {}}>
+        <Text>x</Text>
+      </Dialog>,
+    );
+
+    const styles: { width?: string; alignSelf?: string }[] = [];
+    JSON.stringify(toJSON(), (key, value) => {
+      if (key === 'style') styles.push(StyleSheet.flatten(value));
+      return value;
+    });
+    expect(styles.find((style) => style?.width === '86%')?.alignSelf).toBe('center');
+  });
+
   it('pressing the backdrop calls onClose', () => {
     const onClose = jest.fn();
     const { getByTestId } = render(

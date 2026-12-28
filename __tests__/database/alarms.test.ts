@@ -1,4 +1,4 @@
-import { patchByUid } from '../../src/database/eventWrites';
+import { patchEvent } from '../../src/database/eventWrites';
 import { getDatabaseInstance } from '../../src/database/DatabaseProvider';
 import { serializeAlarms } from '../../src/database/sync';
 import { mapEventToShared } from '../../src/database/mappers/event';
@@ -48,12 +48,12 @@ describe('serializeAlarms', () => {
   });
 });
 
-describe('patchByUid alarms', () => {
+describe('patchEvent alarms', () => {
   it('stores the JSON list and mirrors the first offset in alarm_minutes', async () => {
     const row = makeRow('u1');
     mockGetDb.mockReturnValue(makeDb([row]));
 
-    await patchByUid(ACCOUNT_ID, 'u1', { alarms: [60, 0] });
+    await patchEvent({ accountId: ACCOUNT_ID, calendarId: 'c1', uid: 'u1' }, { alarms: [60, 0] });
 
     expect(row.alarms).toBe('[60,0]');
     expect(row.alarmMinutes).toBe(60);
@@ -64,7 +64,7 @@ describe('patchByUid alarms', () => {
     row.alarmMinutes = 15;
     mockGetDb.mockReturnValue(makeDb([row]));
 
-    await patchByUid(ACCOUNT_ID, 'u1', { alarms: [] });
+    await patchEvent({ accountId: ACCOUNT_ID, calendarId: 'c1', uid: 'u1' }, { alarms: [] });
 
     expect(row.alarms).toBe('[]');
     expect(row.alarmMinutes).toBeUndefined();
@@ -76,7 +76,7 @@ describe('patchByUid alarms', () => {
     row.alarmMinutes = 15;
     mockGetDb.mockReturnValue(makeDb([row]));
 
-    await patchByUid(ACCOUNT_ID, 'u1', { alarms: undefined });
+    await patchEvent({ accountId: ACCOUNT_ID, calendarId: 'c1', uid: 'u1' }, { alarms: undefined });
 
     expect(row.alarms).toBeUndefined();
     expect(row.alarmMinutes).toBeUndefined();
@@ -106,12 +106,12 @@ describe('mapEventToShared alarms', () => {
 });
 
 describe('transp/status columns', () => {
-  it('patchByUid writes set values and leaves unset ones alone', async () => {
+  it('patchEvent writes set values and leaves unset ones alone', async () => {
     const row = makeRow('u1');
     row.transp = 'opaque';
     mockGetDb.mockReturnValue(makeDb([row]));
 
-    await patchByUid(ACCOUNT_ID, 'u1', { status: 'cancelled' });
+    await patchEvent({ accountId: ACCOUNT_ID, calendarId: 'c1', uid: 'u1' }, { status: 'cancelled' });
 
     expect(row.status).toBe('cancelled');
     expect(row.transp).toBe('opaque');

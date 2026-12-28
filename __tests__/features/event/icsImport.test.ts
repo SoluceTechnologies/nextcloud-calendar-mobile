@@ -11,7 +11,7 @@ import {
   IcsImportError,
   sanitizeIcs,
   parseIcsToEvents,
-  extractOrganizerName,
+  detachLoneOccurrences,
   eventToFormValues,
   readIcsUri,
   splitIcsByUid,
@@ -73,41 +73,28 @@ describe('parseIcsToEvents', () => {
   });
 });
 
-describe('extractOrganizerName', () => {
-  it('returns the ORGANIZER CN parameter for the matching UID', () => {
-    expect(extractOrganizerName(sampleIcs, 'event-abc-123')).toBe('John Doe');
-  });
-
-  it('returns undefined when the event has no organizer', () => {
-    expect(extractOrganizerName(multiEventIcs, 'first-uid')).toBeUndefined();
+describe('eventToFormValues', () => {
+  it('carries the UID and the part of the file about this event', () => {
+    const events = parseIcsToEvents(multiEventIcs);
+    const form = eventToFormValues(events[1], splitIcsByUid(multiEventIcs).get(events[1].uid)!);
+    expect(form).toMatchObject({ uid: 'second-uid', summary: 'Second Event' });
+    expect(form.imported?.event).toBe(events[1]);
+    expect(form.imported?.ics).toContain('UID:second-uid');
+    expect(form.imported?.ics).not.toContain('UID:first-uid');
   });
 });
 
-describe('eventToFormValues', () => {
-  it('carries the UID and parsed extra lines', () => {
-    const [event] = parseIcsToEvents(sampleIcs);
-    const form = eventToFormValues(event, sampleIcs);
-    expect(form.uid).toBe('event-abc-123');
-    expect(form.extraLines).toContain('CATEGORIES:meeting');
-    expect(form.extraLines).toContain('EXDATE:20260608T140000Z');
-    expect(form.summary).toBe('Team Meeting');
-    expect(form.rrule).toBeUndefined();
+describe('detachLoneOccurrences', () => {
+  const lone = multiEventIcs.replace('UID:first-uid', 'UID:first-uid\r\nRECURRENCE-ID:20260601T090000Z');
+
+  it('turns an occurrence sent without its series into an event of its own', () => {
+    const detached = detachLoneOccurrences(lone);
+    expect(detached).not.toContain('RECURRENCE-ID');
+    expect(parseIcsToEvents(detached).map(({ uid }) => uid)).toEqual(['first-uid-20260601T090000Z', 'second-uid']);
   });
 
-  it('keeps the raw RRULE line when parseRrule cannot represent it', () => {
-    const byMonthDayIcs = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:monthly-uid\r\nSUMMARY:Monthly\r\nDTSTART:20260615T100000Z\r\nDTEND:20260615T110000Z\r\nRRULE:FREQ=MONTHLY;BYMONTHDAY=15\r\nEND:VEVENT\r\nEND:VCALENDAR`;
-    const [event] = parseIcsToEvents(byMonthDayIcs);
-    const form = eventToFormValues(event, byMonthDayIcs);
-    expect(form.rrule).toBeUndefined();
-    expect(form.extraLines).toContain('RRULE:FREQ=MONTHLY;BYMONTHDAY=15');
-  });
-
-  it('parses a supported RRULE instead of duplicating it in extraLines', () => {
-    const weeklyIcs = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:weekly-uid\r\nSUMMARY:Weekly\r\nDTSTART:20260601T100000Z\r\nDTEND:20260601T110000Z\r\nRRULE:FREQ=WEEKLY;BYDAY=MO\r\nEND:VEVENT\r\nEND:VCALENDAR`;
-    const [event] = parseIcsToEvents(weeklyIcs);
-    const form = eventToFormValues(event, weeklyIcs);
-    expect(form.rrule).toEqual({ freq: 'WEEKLY', byDay: ['MO'] });
-    expect(form.extraLines.some((l) => /^RRULE:/i.test(l))).toBe(false);
+  it('leaves files without such an occurrence as they are', () => {
+    expect(detachLoneOccurrences(multiEventIcs)).toBe(multiEventIcs);
   });
 });
 

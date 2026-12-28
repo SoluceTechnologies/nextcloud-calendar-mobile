@@ -56,6 +56,12 @@ export type RecurrenceRule = {
     byWeekNo?: number[];
 };
 
+export type ImportedEvent = {
+    ics: string;
+    event: CalendarEvent;
+    overwrite?: boolean;
+};
+
 export type RecurrenceEditScope = 'this' | 'thisAndFollowing' | 'all';
 
 export type EventAttachment = {
@@ -125,7 +131,7 @@ export type CreateEventInput = {
     rrule?: RecurrenceRule;
     alarms?: number[];
     uid?: string;
-    extraLines?: string[];
+    imported?: ImportedEvent;
     transp?: EventTransp;
     status?: EventStatus;
 };

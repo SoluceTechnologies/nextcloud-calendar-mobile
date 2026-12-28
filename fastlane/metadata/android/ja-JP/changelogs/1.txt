@@ -1,0 +1,1 @@
+リリースノートは https://github.com/SoluceTechnologies/nextcloud-calendar-mobile/releases をご覧ください

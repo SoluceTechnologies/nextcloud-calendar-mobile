@@ -8,6 +8,7 @@ import { useCalendarStore } from '@/stores/calendarStore';
 import { useActiveAccount } from '@/hooks/useAccounts';
 import { useCalendars } from '@/hooks/useCalendars';
 import { normalizeEvents } from '@/utils/normalizeEvent';
+import { isDetachedOccurrence } from '@/features/event/occurrenceTarget';
 import { monthRange } from '../utils/range';
 import type { AgendaRange } from '../utils/agendaSections';
 import type { CalendarEvent } from '@/types';
@@ -71,7 +72,7 @@ export function useCalendarData(date: Date, agendaRange: AgendaRange | null = nu
           (showCompletedTasks || !e.isTask || !e.taskCompleted),
       ),
     ).map((e) =>
-      nonEditableCalendarIds.has(e.calendarId) ? { ...e, readOnly: true } : e,
+      nonEditableCalendarIds.has(e.calendarId) || isDetachedOccurrence(e) ? { ...e, readOnly: true } : e,
     );
   }, [hiddenCalendarIds, showCompletedTasks, calendars]);
   const allEvents = useMemo(() => prepare(dbEvents), [prepare, dbEvents]);

@@ -11,6 +11,8 @@ import 'dayjs/locale/lb';
 import 'dayjs/locale/nl';
 import 'dayjs/locale/oc-lnc';
 import 'dayjs/locale/da';
+import 'dayjs/locale/ja';
+import 'dayjs/locale/uk';
 import en from '@/locales/en.json';
 import fr from '@/locales/fr.json';
 import de from '@/locales/de.json';
@@ -22,6 +24,8 @@ import lb from '@/locales/lb.json';
 import nl from '@/locales/nl.json';
 import oc from '@/locales/oc.json';
 import da from '@/locales/da.json';
+import ja from '@/locales/ja.json';
+import uk from '@/locales/uk.json';
 
 export const LANGUAGES = [
   { code: 'en', label: 'English', region: 'GB' },
@@ -35,6 +39,8 @@ export const LANGUAGES = [
   { code: 'nl', label: 'Nederlands', region: 'NL' },
   { code: 'oc', label: 'Occitan', region: 'FR' },
   { code: 'da', label: 'Dansk', region: 'DK' },
+  { code: 'ja', label: '日本語', region: 'JP' },
+  { code: 'uk', label: 'Українська', region: 'UA' },
 ] as const;
 
 export type AppLanguage = (typeof LANGUAGES)[number]['code'];
@@ -69,7 +75,7 @@ const MONDAY_START_REGIONS = new Set([
 ]);
 
 const SUNDAY_START_REGIONS = new Set([
-  'AE', 'AF', 'BH', 'DJ', 'DZ', 'IQ', 'IR', 'JO', 'KW', 'LY', 'OM', 'QA', 'SD', 'SS', 'SY', 'US', 'YE',
+  'AE', 'AF', 'BH', 'DJ', 'DZ', 'IQ', 'IR', 'JO', 'JP', 'KW', 'LY', 'OM', 'QA', 'SD', 'SS', 'SY', 'US', 'YE',
 ]);
 
 function getFirstDayOfWeek(languageTag: string, regionCode?: string | null): number {
@@ -107,8 +113,10 @@ i18n.use(initReactI18next).init({
     pt: { translation: pt },
     lb: { translation: lb },
     nl: { translation: nl },
-    oc: { translation: oc },    
+    oc: { translation: oc },
     da: { translation: da },
+    ja: { translation: ja },
+    uk: { translation: uk },
   },
   lng: 'en',
   fallbackLng: 'en',

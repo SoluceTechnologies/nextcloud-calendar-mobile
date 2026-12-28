@@ -1,5 +1,5 @@
 set dotenv-load := true
-set positional-arguments
+set positional-arguments := true
 
 export DEMO_URL := "http://localhost:8080"
 export DEMO_USER := "alex"
@@ -66,10 +66,10 @@ demo-gif input name:
     #!/usr/bin/env bash
     set -euo pipefail
     frames=$(mktemp -d)
-    ffmpeg -loglevel error -i "{{input}}" -vf "fps=20,scale=400:-1:flags=lanczos" "$frames/frame%04d.png"
-    gifski --quiet --width 400 --quality 80 --fps 20 -o ".github/assets/{{name}}.gif" "$frames"/frame*.png
-    size=$(stat -f%z ".github/assets/{{name}}.gif")
-    echo ".github/assets/{{name}}.gif: $size bytes"
+    ffmpeg -loglevel error -i "{{ input }}" -vf "fps=20,scale=400:-1:flags=lanczos" "$frames/frame%04d.png"
+    gifski --quiet --width 400 --quality 80 --fps 20 -o ".github/assets/{{ name }}.gif" "$frames"/frame*.png
+    size=$(stat -f%z ".github/assets/{{ name }}.gif")
+    echo ".github/assets/{{ name }}.gif: $size bytes"
     [ "$size" -le 2097152 ] || { echo "Over 2 MB: trim the recording or lower the fps" >&2; exit 1; }
 
 demo-banner:
@@ -115,3 +115,18 @@ e2e-all *args:
     adb wait-for-device
     until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
     just e2e "$@"
+
+prebuild *args:
+    npx expo prebuild --platform {{ args }}
+
+run *args:
+    npx expo run:{{ args }} --device
+
+build-apk:
+    eas build --platform android --profile apk --local
+
+build-aab:
+    eas build --platform android --profile production --local
+
+build-ipa:
+    eas build --platform ios --profile production --local

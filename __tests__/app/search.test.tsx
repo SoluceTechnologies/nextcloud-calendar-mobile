@@ -168,11 +168,11 @@ it('a calendar pill hides events from other calendars', async () => {
   expect(screen.getByTestId('result-event-lunch-work')).toBeTruthy();
 });
 
-it('opening a result saves a recent search and pushes /event/<uid>', async () => {
+it('opening a result saves a recent search and opens the copy that was pressed', async () => {
   renderScreen();
   fireEvent.changeText(input(), 'dentist');
   fireEvent.press(await screen.findByTestId('result-event-dentist'));
-  expect(router.push).toHaveBeenCalledWith('/event/dentist');
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/event/[uid]', params: { uid: 'dentist', calendar: expect.any(String) } });
   expect(recentTerms()).toEqual(['dentist']);
 });
 
