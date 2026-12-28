@@ -208,6 +208,8 @@
     "deleteConfirmMsg": "Weet je zeker dat je deze afspraak wilt verwijderen?",
     "errorCreateFailed": "Aanmaken van afspraak mislukt",
     "errorUpdateFailed": "Bijwerken van afspraak mislukt",
+    "seriesDaysKeptTitle": "Dagen van de reeks ongewijzigd",
+    "seriesDaysKept": "De herhalingsregel kan deze dagwijziging niet volgen: alleen de tijd is gewijzigd. Bewerk de herhaling om de dagen te verplaatsen.",
     "errorDeleteFailed": "Verwijderen van afspraak mislukt",
     "errorDuplicateFailed": "Dupliceren van afspraak mislukt",
     "alerts": "Herinneringen",

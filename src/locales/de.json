@@ -208,6 +208,8 @@
     "deleteConfirmMsg": "Möchten Sie dieses Ereignis wirklich löschen?",
     "errorCreateFailed": "Ereignis konnte nicht erstellt werden",
     "errorUpdateFailed": "Ereignis konnte nicht aktualisiert werden",
+    "seriesDaysKeptTitle": "Tage der Serie unverändert",
+    "seriesDaysKept": "Die Wiederholungsregel kann diesem Tageswechsel nicht folgen: Nur die Uhrzeit wurde geändert. Um die Tage zu verschieben, bearbeiten Sie die Wiederholung.",
     "errorDeleteFailed": "Ereignis konnte nicht gelöscht werden",
     "errorDuplicateFailed": "Ereignis konnte nicht dupliziert werden",
     "alerts": "Erinnerungen",

@@ -203,6 +203,8 @@
     "deleteConfirmMsg": "Volètz vertadièrament suprimir aqueste eveniment ?",
     "errorCreateFailed": "La creacion de l'eveniment a pas capitat",
     "errorUpdateFailed": "La mesa a jorn de l'eveniment a pas capitat",
+    "seriesDaysKeptTitle": "Jorns de la seria sens cambiament",
+    "seriesDaysKept": "La règla de repeticion pòt pas seguir aqueste cambiament de jorn : sonque l'ora es estada modificada. Per desplaçar los jorns, modificatz la repeticion.",
     "errorDeleteFailed": "La supression de l'eveniment a pas capitat",
     "errorDuplicateFailed": "La duplicacion de l'eveniment a pas capitat",
     "alerts": "Alèrtas",

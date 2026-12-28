@@ -1,7 +1,7 @@
 import type { Account, CalendarMeta, CalendarEvent } from '@/types';
 import { parseIcsObjectsAsync } from '@/utils/caldav-parse';
 import { settleAll } from '@/utils/settle';
-import { httpErrorFrom } from '../shared/errors';
+import { HttpError, httpErrorFrom } from '../shared/errors';
 import { trustedFetch, type TrustedResponse } from '../shared/trustedFetch';
 import { basicAuth } from '../shared/basicAuth';
 import {
@@ -521,12 +521,13 @@ export async function putEvent(
   account: Account,
   calendar: CalendarMeta,
   uid: string,
-  ics: string
+  ics: string,
+  { onlyIfNew = false } = {},
 ): Promise<void> {
   const url = buildEventHref(calendar, uid);
   const res = await davFetch(url, account, {
     method: 'PUT',
-    headers: { 'Content-Type': 'text/calendar; charset=utf-8' },
+    headers: { 'Content-Type': 'text/calendar; charset=utf-8', ...(onlyIfNew && { 'If-None-Match': '*' }) },
     body: ics,
   });
   if (!res.ok) {
@@ -563,9 +564,10 @@ export async function moveEvent(
   const destination = buildEventHref(targetCalendar, uid);
   const res = await davFetch(fromHref, account, {
     method: 'MOVE',
-    headers: { Destination: destination, Overwrite: 'T' },
+    headers: { Destination: destination, Overwrite: 'F' },
   });
-  if (!res.ok && res.status !== 201 && res.status !== 204) {
+  if (res.status === 412) throw new HttpError(409, 'moveEvent');
+  if (!res.ok && res.status !== 404) {
     const body = await res.text().catch(() => '');
     console.error('[moveEvent] error body:', body.slice(0, 300));
     throw httpErrorFrom(res, 'moveEvent');

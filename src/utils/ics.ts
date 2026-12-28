@@ -65,7 +65,7 @@ function localStamp(date: Date, timezone: string): string {
     return `${g('year')}${g('month')}${g('day')}T${g('hour')}${g('minute')}${g('second')}`;
 }
 
-function rruleLine(rule: RecurrenceRule, allDay = false): string {
+export function rruleLine(rule: RecurrenceRule, allDay = false): string {
     const parts: string[] = [`FREQ=${rule.freq}`];
     if (rule.interval && rule.interval > 1) parts.push(`INTERVAL=${rule.interval}`);
     if (rule.byMonth && rule.byMonth.length > 0) parts.push(`BYMONTH=${rule.byMonth.join(',')}`);
@@ -92,7 +92,7 @@ function textLines(
     ];
 }
 
-function alarmLines(alarms?: number[]): string[] {
+export function alarmLines(alarms?: number[]): string[] {
     if (alarms === undefined) return [];
     if (alarms.length === 0) return [`${NO_ALARM_PROP}:TRUE`];
     return [...new Set(alarms)]
@@ -121,9 +121,13 @@ function attendeeCalAddress(att: Attendee): string {
     return /^[a-z][a-z0-9+.-]*:/i.test(att.email) ? att.email : `mailto:${att.email}`;
 }
 
+export function organizerLine(name: string, email: string): string {
+    return `ORGANIZER;CN=${quoteParam(name)}:mailto:${email}`;
+}
+
 function schedulingLines(name: string, email: string, attendees: Attendee[]): string[] {
     if (attendees.length === 0) return [];
-    return [`ORGANIZER;CN=${quoteParam(name)}:mailto:${email}`, ...attendeeLines(attendees)];
+    return [organizerLine(name, email), ...attendeeLines(attendees)];
 }
 
 function hasAttendeeParams(att: Attendee): boolean {
@@ -137,7 +141,7 @@ function hasAttendeeParams(att: Attendee): boolean {
     );
 }
 
-function attendeeLines(attendees: Attendee[]): string[] {
+export function attendeeLines(attendees: Attendee[]): string[] {
     return attendees.map((att) => {
         const cn = att.displayName ? `;CN=${quoteParam(att.displayName)}` : '';
         const value = attendeeCalAddress(att);
@@ -178,9 +182,7 @@ function serialize(veventBody: string[]): string {
         .join('');
 }
 
-type ExtraLines = { extraLines?: string[] };
-
-export interface BuildIcsParams extends ExtraLines {
+export interface BuildIcsParams {
     uid: string;
     summary: string;
     description: string;
@@ -221,7 +223,6 @@ export function buildIcs(params: BuildIcsParams): string {
         sequence = 0,
         status,
         transp,
-        extraLines = []
     } = params;
 
     return serialize([
@@ -234,7 +235,6 @@ export function buildIcs(params: BuildIcsParams): string {
         ...geoLine(geo),
         ...(rrule ? [rruleLine(rrule)] : []),
         ...schedulingLines(organizerName, organizerEmail, attendees),
-        ...extraLines,
         ...alarmLines(alarms),
     ]);
 }
@@ -258,7 +258,6 @@ export function buildAllDayIcs(params: BuildAllDayIcsParams): string {
         sequence = 0,
         status,
         transp,
-        extraLines = []
     } = params;
     const endExclusive = new Date(dtend.getFullYear(), dtend.getMonth(), dtend.getDate() + 1);
 
@@ -272,124 +271,11 @@ export function buildAllDayIcs(params: BuildAllDayIcsParams): string {
         ...geoLine(geo),
         ...(rrule ? [rruleLine(rrule, true)] : []),
         ...schedulingLines(organizerName, organizerEmail, attendees),
-        ...extraLines,
-        ...alarmLines(alarms),
-    ]);
-}
-
-export function buildExceptionIcs(params: BuildIcsParams & { recurrenceId: Date; allDay?: boolean }): string {
-    const {
-        uid,
-        summary,
-        description,
-        location,
-        geo,
-        dtstart,
-        dtend,
-        organizerEmail,
-        organizerName,
-        attendees,
-        timezone,
-        recurrenceId,
-        allDay = false,
-        alarms,
-        sequence = 0,
-        status,
-        transp,
-        extraLines = []
-    } = params;
-    // RECURRENCE-ID must have the master DTSTART's value type: DATE for an all-day series.
-    const endExclusive = new Date(dtend.getFullYear(), dtend.getMonth(), dtend.getDate() + 1);
-    const dates = allDay
-        ? [
-            `RECURRENCE-ID;VALUE=DATE:${dateStamp(recurrenceId)}`,
-            `DTSTART;VALUE=DATE:${dateStamp(dtstart)}`,
-            `DTEND;VALUE=DATE:${dateStamp(endExclusive)}`,
-        ]
-        : [
-            `RECURRENCE-ID;TZID=${timezone}:${localStamp(recurrenceId, timezone)}`,
-            `DTSTART;TZID=${timezone}:${localStamp(dtstart, timezone)}`,
-            `DTEND;TZID=${timezone}:${localStamp(dtend, timezone)}`,
-        ];
-
-    return serialize([
-        `UID:${uid}`,
-        `DTSTAMP:${utcStamp(new Date())}`,
-        `SEQUENCE:${sequence}`,
-        ...dates,
-        ...textLines(summary, description, location),
-        ...(status ? [`STATUS:${status.toUpperCase()}`] : []),
-        ...(transp ? [`TRANSP:${transp.toUpperCase()}`] : []),
-        ...geoLine(geo),
-        ...schedulingLines(organizerName, organizerEmail, attendees),
-        ...extraLines,
         ...alarmLines(alarms),
     ]);
 }
 
 const VEVENT_BLOCK_RE = /^BEGIN:VEVENT\r?\n[\s\S]*?^END:VEVENT/gm;
-
-function editMasterVevent(ics: string, edit: (block: string) => string): string {
-    let edited = false;
-    return ics.replace(VEVENT_BLOCK_RE, (block) => {
-        if (edited || /^RECURRENCE-ID[;:]/m.test(block)) return block;
-        edited = true;
-        return edit(block);
-    });
-}
-
-export function shiftIcsDates(
-    masterIcs: string,
-    newStart: Date,
-    newEnd: Date,
-    timezone: string,
-    allDay: boolean,
-    sequence: number,
-): string {
-    const startLine = allDay
-        ? `DTSTART;VALUE=DATE:${dateStamp(newStart)}`
-        : `DTSTART;TZID=${timezone}:${localStamp(newStart, timezone)}`;
-    const endExclusive = new Date(newEnd.getFullYear(), newEnd.getMonth(), newEnd.getDate() + 1);
-    const endLine = allDay
-        ? `DTEND;VALUE=DATE:${dateStamp(endExclusive)}`
-        : `DTEND;TZID=${timezone}:${localStamp(newEnd, timezone)}`;
-
-    return editMasterVevent(masterIcs, (block) => {
-        const out = block
-            .replace(/^DTSTART[^\r\n]*/m, startLine)
-            .replace(/^DTEND[^\r\n]*/m, endLine);
-
-        return /^SEQUENCE:/m.test(out)
-            ? out.replace(/^SEQUENCE:[^\r\n]*/m, `SEQUENCE:${sequence}`)
-            : out.replace(/^(UID:[^\r\n]*\r?\n)/m, `$1SEQUENCE:${sequence}\r\n`);
-    });
-}
-
-export function injectExdate(masterIcs: string, occurrenceDtstart: Date, timezone: string): string {
-    const exdateLine = `EXDATE;TZID=${timezone}:${localStamp(occurrenceDtstart, timezone)}`;
-    return editMasterVevent(masterIcs, (block) =>
-        block.replace(/END:VEVENT$/, `${exdateLine}\r\nEND:VEVENT`));
-}
-
-/**
- * Puts the override VEVENT of `overrideIcs` into the series resource, replacing an earlier override
- * of the same occurrence. CalDAV keeps a series and its overrides in one resource: a second
- * resource with the same UID is refused (409 no-uid-conflict).
- */
-export function upsertOverride(masterIcs: string, overrideIcs: string): string {
-    const override = overrideIcs.match(/^BEGIN:VEVENT\r?\n[\s\S]*?^END:VEVENT\r?\n?/m)![0];
-    const recurrenceId = override.match(/^RECURRENCE-ID[^\r\n]*/m)![0];
-    const kept = masterIcs.replace(/^BEGIN:VEVENT\r?\n[\s\S]*?^END:VEVENT\r?\n?/gm, (block) =>
-        block.match(/^RECURRENCE-ID[^\r\n]*/m)?.[0] === recurrenceId ? '' : block);
-    return kept.replace(/END:VCALENDAR\s*$/, `${override.replace(/\r?\n?$/, '\r\n')}END:VCALENDAR\r\n`);
-}
-
-export function truncateRruleUntil(masterIcs: string, newUntil: Date): string {
-    return editMasterVevent(masterIcs, (block) =>
-        block
-            .replace(/(RRULE:[^\r\n]*);(UNTIL|COUNT)=[^\r\n;]*/g, '$1')
-            .replace(/(RRULE:[^\r\n]*)/, `$1;UNTIL=${utcStamp(newUntil)}`));
-}
 
 export function cloneEventIcs(ics: string, newUid: string, now: Date = new Date()): string {
     const stamp = utcStamp(now);
@@ -401,35 +287,3 @@ export function cloneEventIcs(ics: string, newUid: string, now: Date = new Date(
 }
 
 export type ParticipationResponse = 'ACCEPTED' | 'TENTATIVE' | 'DECLINED';
-
-function valueSeparatorIndex(line: string): number {
-    let quoted = false;
-    for (let index = 0; index < line.length; index++) {
-        if (line[index] === '"') quoted = !quoted;
-        else if (line[index] === ':' && !quoted) return index;
-    }
-    return -1;
-}
-
-export function setAttendeePartstat(ics: string, address: string, response: ParticipationResponse): string {
-    const ownValue = `mailto:${address.toLowerCase()}`;
-    const contentLines: string[][] = [];
-    for (const physicalLine of ics.split(/\r\n|\n/)) {
-        if (/^[ \t]/.test(physicalLine) && contentLines.length > 0) contentLines[contentLines.length - 1].push(physicalLine);
-        else contentLines.push([physicalLine]);
-    }
-    let alarmDepth = 0;
-    return contentLines.map((physicalLines) => {
-        const line = physicalLines[0] + physicalLines.slice(1).map((continuation) => continuation.slice(1)).join('');
-        if (/^BEGIN:VALARM/i.test(line)) alarmDepth++;
-        if (/^END:VALARM/i.test(line)) alarmDepth--;
-        const separator = valueSeparatorIndex(line);
-        const isOwnAttendee = alarmDepth === 0
-            && /^ATTENDEE[;:]/i.test(line)
-            && separator !== -1
-            && line.slice(separator + 1).trim().toLowerCase() === ownValue;
-        if (!isOwnAttendee) return physicalLines.join('\r\n');
-        const nameAndParams = line.slice(0, separator).replace(/;PARTSTAT=[^;]*/i, '');
-        return foldLine(`${nameAndParams};PARTSTAT=${response}${line.slice(separator)}`).slice(0, -2);
-    }).join('\r\n');
-}

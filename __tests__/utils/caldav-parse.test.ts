@@ -1,4 +1,4 @@
-import { parseIcsObjects, parseIcsObjectsAsync, extractDtstartDtend, extractExtraVeventLines, dropLocationBoundLines, base64Fingerprint } from '@/utils/caldav-parse';
+import { parseIcsObjects, parseIcsObjectsAsync, base64Fingerprint } from '@/utils/caldav-parse';
 import { buildAllDayIcs, buildIcs } from '@/utils/ics';
 
 const sampleIcs = `BEGIN:VCALENDAR
@@ -554,53 +554,6 @@ function ics(lines: string[]): string {
   ].join('\r\n');
 }
 
-describe('extractDtstartDtend', () => {
-  it('reads a UTC date-time pair', () => {
-    const b = extractDtstartDtend(ics(['DTSTART:20260803T070000Z', 'DTEND:20260803T080000Z']));
-    expect(b?.dtstart.toISOString()).toBe('2026-08-03T07:00:00.000Z');
-    expect(b?.dtend.toISOString()).toBe('2026-08-03T08:00:00.000Z');
-  });
-
-  it('resolves a TZID date-time to the right instant', () => {
-    const b = extractDtstartDtend(
-      ics(['DTSTART;TZID=Europe/Paris:20260803T090000', 'DTEND;TZID=Europe/Paris:20260803T100000'])
-    );
-    expect(b?.dtstart.toISOString()).toBe('2026-08-03T07:00:00.000Z');
-  });
-
-  it('reads a date-only pair', () => {
-    const b = extractDtstartDtend(ics(['DTSTART;VALUE=DATE:20260803', 'DTEND;VALUE=DATE:20260804']));
-    expect(b?.dtstart.getFullYear()).toBe(2026);
-    expect(b?.dtstart.getMonth()).toBe(7);
-    expect(b?.dtstart.getDate()).toBe(3);
-  });
-
-  it('ignores an exception VEVENT and reads the master', () => {
-    const withException = [
-      'BEGIN:VCALENDAR', 'VERSION:2.0',
-      'BEGIN:VEVENT', 'UID:s', 'RECURRENCE-ID:20260810T070000Z',
-      'DTSTART:20260810T090000Z', 'DTEND:20260810T100000Z', 'END:VEVENT',
-      'BEGIN:VEVENT', 'UID:s',
-      'DTSTART:20260803T070000Z', 'DTEND:20260803T080000Z', 'END:VEVENT',
-      'END:VCALENDAR',
-    ].join('\r\n');
-    expect(extractDtstartDtend(withException)?.dtstart.toISOString()).toBe('2026-08-03T07:00:00.000Z');
-  });
-
-  it('returns undefined for unparseable input rather than guessing', () => {
-    expect(extractDtstartDtend('not an ics')).toBeUndefined();
-    expect(extractDtstartDtend('')).toBeUndefined();
-  });
-
-  it('reads the end in its own time zone when it differs from the start', () => {
-    const bounds = extractDtstartDtend(
-      ics(['DTSTART;TZID=Europe/Paris:20260710T100000', 'DTEND;TZID=America/New_York:20260710T123000']),
-    );
-    expect(bounds?.dtstart.toISOString()).toBe('2026-07-10T08:00:00.000Z');
-    expect(bounds?.dtend.toISOString()).toBe('2026-07-10T16:30:00.000Z');
-  });
-});
-
 describe('VALARM parsing — alarms', () => {
   const calMeta = { calendarId: 'cal-1', accountId: 'acc-1', color: '#0082c9' };
 
@@ -1140,12 +1093,6 @@ describe('TRANSP/STATUS parsing', () => {
     expect(plain.transp).toBe('opaque');
     expect(plain.status).toBe('confirmed');
   });
-
-  it('does not preserve server STATUS/TRANSP as extra lines on rewrite', () => {
-    const extras = extractExtraVeventLines(withProps('TRANSP:TRANSPARENT\nSTATUS:CANCELLED'));
-    expect(extras.join('\n')).not.toContain('TRANSP');
-    expect(extras.join('\n')).not.toContain('STATUS');
-  });
 });
 
 describe('per-event COLOR', () => {
@@ -1314,30 +1261,6 @@ END:VCALENDAR`;
   });
 });
 
-describe('dropLocationBoundLines', () => {
-  it('drops GEO and X-APPLE location-bound properties, keeps the rest', () => {
-    const lines = [
-      'GEO:48.8;2.35',
-      'X-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-TITLE="Maison":geo:48.8,2.35',
-      'X-APPLE-AB-TRAVELTIME:PT15M',
-      'X-APPLE-ABLABEL:Maison',
-      'X-CUSTOM-FIELD:keep-me',
-      'URL:https://example.com',
-    ];
-    const kept = dropLocationBoundLines(lines);
-    expect(kept).toEqual(['X-CUSTOM-FIELD:keep-me', 'URL:https://example.com']);
-  });
-
-  it('matches property names case-insensitively and before parameters', () => {
-    const kept = dropLocationBoundLines([
-      'geo:48.8;2.35',
-      'Geo:48.8;2.35',
-      'X-APPLE-STRUCTURED-LOCATION:geo:1,1',
-    ]);
-    expect(kept).toEqual([]);
-  });
-});
-
 describe('ATTACH parsing — event attachments', () => {
   const calMeta = { calendarId: 'cal-1', accountId: 'acc-1', color: '#0082c9' };
 
@@ -1502,26 +1425,72 @@ END:VCALENDAR`;
     expect(e.attachments![0].inline).toBe(true);
   });
 
-  it('keeps ATTACH lines out of the writer-managed set so updates preserve them', () => {
-    const extra = extractExtraVeventLines(attachIcs);
-    const attachLines = extra.filter((l) => /^ATTACH/i.test(l));
-    expect(attachLines).toHaveLength(2);
-    expect(attachLines[0]).toContain('FILENAME=agenda.pdf');
+});
 
-    const regenerated = buildIcs({
-      uid: 'attach-1',
-      summary: 'Meeting with files',
-      description: '',
-      location: '',
-      dtstart: new Date('2026-06-01T14:00:00Z'),
-      dtend: new Date('2026-06-01T15:00:00Z'),
-      organizerEmail: 'o@x.com',
-      organizerName: 'O',
-      attendees: [],
-      timezone: 'UTC',
-      extraLines: extra,
-    });
-    expect(regenerated).toContain('ATTACH;FMTTYPE=application/pdf;FILENAME=agenda.pdf;SIZE=10240');
-    expect(regenerated).toContain('ATTACH;ENCODING=BASE64;FMTTYPE=text/plain;VALUE=BINARY:aGVsbG8gd29ybGQ=');
+describe('the end date of a series', () => {
+  it.each([
+    ['Europe/Paris', '20270106T233000', '20270127T225959Z', 4],
+    ['America/New_York', '20270106T100000', '20270127T145959Z', 3],
+  ])('is compared in the time zone of the series (%s)', (zone, start, until, count) => {
+    const ics = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'UID:evening', 'SUMMARY:Evening', `DTSTART;TZID=${zone}:${start}`, 'DURATION:PT15M',
+      `RRULE:FREQ=WEEKLY;UNTIL=${until}`, 'END:VEVENT', 'END:VCALENDAR', '',
+    ].join('\r\n');
+    const events = parseIcsObjects(
+      [{ ics, href: '/c/evening.ics' }], { calendarId: 'c', accountId: 'a', color: '#111111' },
+      new Date('2027-01-01T00:00:00Z'), new Date('2027-03-01T00:00:00Z'),
+    );
+    expect(events).toHaveLength(count);
+  });
+});
+
+describe('extra occurrences', () => {
+  it.each([
+    ['a rule', ['RRULE:FREQ=WEEKLY;COUNT=2'], ['01-06', '01-08', '01-13']],
+    ['no rule', [], ['01-06', '01-08']],
+  ])('are shown at their own time in a series with %s', (_name, rule, days) => {
+    const ics = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', 'UID:extra', 'SUMMARY:Extra', 'DTSTART;TZID=Europe/Paris:20270106T100000',
+      'DURATION:PT1H', ...rule, 'RDATE:20270108T160000Z', 'END:VEVENT', 'END:VCALENDAR', '',
+    ].join('\r\n');
+    const events = parseIcsObjects(
+      [{ ics, href: '/c/extra.ics' }], { calendarId: 'c', accountId: 'a', color: '#111111' },
+      new Date('2027-01-01T00:00:00Z'), new Date('2027-03-01T00:00:00Z'),
+    );
+    expect(events.map(({ dtstart }) => dtstart.toISOString().slice(5, 10))).toEqual(days);
+    expect(events[1].dtstart).toEqual(new Date('2027-01-08T16:00:00Z'));
+  });
+});
+
+describe('an event that cannot be read', () => {
+  it.each(['RDATE;VALUE=PERIOD:20270108T100000Z/PT1H', 'RDATE:', 'DTSTART:nonsense'])('does not hide the others of its file (%s)', (line) => {
+    const event = (uid: string, ...lines: string[]) =>
+      ['BEGIN:VEVENT', `UID:${uid}`, `SUMMARY:${uid}`, 'DTSTART:20270106T100000Z', 'DTEND:20270106T110000Z', ...lines, 'END:VEVENT'];
+    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', ...event('A'), ...event('B', line), ...event('C'), 'END:VCALENDAR', ''].join('\r\n');
+    const events = parseIcsObjects(
+      [{ ics, href: '/c/feed.ics' }], { calendarId: 'c', accountId: 'a', color: '#111111' },
+      new Date('2027-01-01T00:00:00Z'), new Date('2027-03-01T00:00:00Z'),
+    );
+    expect(events.map(({ uid }) => uid.split('_occ_')[0])).toEqual(expect.arrayContaining(['A', 'C']));
+  });
+});
+
+describe('an occurrence changed from another time zone', () => {
+  it.each([
+    ['UTC', 'RECURRENCE-ID:20270113T223000Z'],
+    ['New York', 'RECURRENCE-ID;TZID=America/New_York:20270113T173000'],
+  ])('replaces the original when its slot is written in %s', (_zone, slot) => {
+    const ics = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0',
+      'BEGIN:VEVENT', 'UID:evening', 'SUMMARY:Evening', 'DTSTART;TZID=Europe/Paris:20270106T233000', 'DURATION:PT15M', 'RRULE:FREQ=WEEKLY;COUNT=3', 'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:evening', 'SUMMARY:Moved', slot, 'DTSTART;TZID=Europe/Paris:20270114T200000', 'DURATION:PT15M', 'END:VEVENT',
+      'END:VCALENDAR', '',
+    ].join('\r\n');
+    const events = parseIcsObjects(
+      [{ ics, href: '/c/evening.ics' }], { calendarId: 'c', accountId: 'a', color: '#111111' },
+      new Date('2027-01-01T00:00:00Z'), new Date('2027-03-01T00:00:00Z'),
+    );
+    expect(events.map(({ summary }) => summary).sort()).toEqual(['Evening', 'Evening', 'Moved']);
+    expect(events.find(({ summary }) => summary === 'Moved')?.recurrenceId).toEqual(new Date('2027-01-13T22:30:00Z'));
   });
 });

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import {
   assignMissingUids,
+  detachLoneOccurrences,
   parseIcsToEvents,
   readIcsUri,
   sanitizeIcs,
@@ -44,9 +45,9 @@ export function useImportIcs(uri: string | undefined): UseImportIcsResult {
     }
 
     try {
-      const withUids = assignMissingUids(sanitized);
-      setEvents(parseIcsToEvents(withUids));
-      setOriginalIcs(withUids);
+      const importable = detachLoneOccurrences(assignMissingUids(sanitized));
+      setEvents(parseIcsToEvents(importable));
+      setOriginalIcs(importable);
     } catch {
       setError('parseError');
     }

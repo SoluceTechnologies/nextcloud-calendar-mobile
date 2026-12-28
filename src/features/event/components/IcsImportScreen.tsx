@@ -15,13 +15,13 @@ import { useImportIcs } from '@/features/event/hooks/useImportIcs';
 import { resolveOrganizer } from '@/features/event/utils/organizer';
 import {
   eventToFormValues,
-  extractOrganizerName,
   splitIcsByUid,
   uploadIcsEvents,
 } from '@/features/event/utils/icsImport';
 import { eventExists } from '@/database/eventWrites';
 import { syncCalendarDelta } from '@/database/sync';
 import { putEvent } from '@/services/nextcloud/caldav';
+import { HttpError } from '@/services/shared/errors';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { defaultWritableCalendarId, isWritableCalendar } from '@/utils/calendars';
 import { goBackOrHome } from '@/utils/navigationGuard';
@@ -90,19 +90,11 @@ export function IcsImportScreen({ uri }: Props) {
 
   const runImport = useCallback(
     async (input: CreateEventInput) => {
-      try {
-        await createMutation.mutateAsync(input);
-        const nextSaved = new Set(savedUids);
-        nextSaved.add(input.uid!);
-        setSavedUids(nextSaved);
-        const remaining = events.filter((e) => !nextSaved.has(e.uid));
-        if (remaining.length === 0) {
-          goBackOrHome(router);
-        } else {
-          setSelectedEvent(null);
-        }
-      } catch {
-      }
+      if ((await createMutation.mutateAsync(input)) !== 'saved') return;
+      const nextSaved = new Set(savedUids).add(input.uid!);
+      setSavedUids(nextSaved);
+      if (events.every(({ uid }) => nextSaved.has(uid))) goBackOrHome(router);
+      else setSelectedEvent(null);
     },
     [createMutation, events, router, savedUids],
   );
@@ -120,7 +112,7 @@ export function IcsImportScreen({ uri }: Props) {
           {
             text: t('import.overwrite'),
             style: 'destructive',
-            onPress: () => void runImport(input),
+            onPress: () => void runImport({ ...input, imported: input.imported && { ...input.imported, overwrite: true } }),
           },
         ]);
         return;
@@ -131,14 +123,18 @@ export function IcsImportScreen({ uri }: Props) {
   );
 
   const putAll = useCallback(
-    async (skipExisting: boolean) => {
+    async (existing: 'keep' | 'overwrite') => {
       if (!activeAccount || !targetCalendar) return;
       setImportingAll(true);
       const byUid = splitIcsByUid(originalIcs);
       const pending = visibleEvents.filter((event) => byUid.has(event.uid));
       const failed = await uploadIcsEvents(pending.map((event) => event.uid), async (uid) => {
-        if (skipExisting && (await eventExists(activeAccount.id, targetCalendar.id, uid))) return;
-        await putEvent(activeAccount, targetCalendar, uid, byUid.get(uid)!);
+        if (existing === 'keep' && (await eventExists(activeAccount.id, targetCalendar.id, uid))) return;
+        try {
+          await putEvent(activeAccount, targetCalendar, uid, byUid.get(uid)!, { onlyIfNew: existing === 'keep' });
+        } catch (error) {
+          if (!(error instanceof HttpError && error.status === 412)) throw error;
+        }
       });
       await syncCalendarDelta(activeAccount, targetCalendar).catch(() => undefined);
       setImportingAll(false);
@@ -157,13 +153,13 @@ export function IcsImportScreen({ uri }: Props) {
       visibleEvents.map((event) => eventExists(activeAccount.id, targetCalendar.id, event.uid)),
     );
     if (!existing.some(Boolean)) {
-      await putAll(false);
+      await putAll('keep');
       return;
     }
     Alert.alert(t('import.duplicateTitle'), t('import.duplicateAllMessage'), [
       { text: t('common.cancel'), style: 'cancel' },
-      { text: t('import.skipExisting'), onPress: () => void putAll(true) },
-      { text: t('import.overwrite'), style: 'destructive', onPress: () => void putAll(false) },
+      { text: t('import.skipExisting'), onPress: () => void putAll('keep') },
+      { text: t('import.overwrite'), style: 'destructive', onPress: () => void putAll('overwrite') },
     ]);
   }, [activeAccount, putAll, t, targetCalendar, visibleEvents]);
 
@@ -229,9 +225,6 @@ export function IcsImportScreen({ uri }: Props) {
 
   if (selectedEvent) {
     const { organizerEmail, organizerName } = resolveOrganizer(activeAccount);
-    const importedEmail = selectedEvent.organizerEmail ?? organizerEmail;
-    const importedName =
-      extractOrganizerName(originalIcs, selectedEvent.uid) ?? organizerName;
 
     return (
       <ViewContainer>
@@ -258,8 +251,8 @@ export function IcsImportScreen({ uri }: Props) {
             ref={formRef}
             account={activeAccount}
             calendars={calendars}
-            organizerEmail={importedEmail}
-            organizerName={importedName}
+            organizerEmail={organizerEmail}
+            organizerName={organizerName}
             onSubmit={handleSubmit}
             initialValues={eventToFormValues(selectedEvent, originalIcs)}
           />

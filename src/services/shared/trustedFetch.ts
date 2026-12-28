@@ -170,7 +170,8 @@ export async function trustedFetch(url: string, init: Init = {}): Promise<Truste
     }
 
     const maxRetries = init.maxRetries ?? 0;
-    const isConditionalWrite = 'If-Match' in toRecord(init.headers);
+    const headers = toRecord(init.headers);
+    const isConditionalWrite = 'If-Match' in headers || 'If-None-Match' in headers;
     let lastError: unknown;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {

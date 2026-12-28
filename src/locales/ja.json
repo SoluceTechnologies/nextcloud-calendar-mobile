@@ -208,6 +208,8 @@
     "deleteConfirmMsg": "このイベントを削除してもよろしいですか？",
     "errorCreateFailed": "イベントの作成に失敗しました",
     "errorUpdateFailed": "イベントの更新に失敗しました",
+    "seriesDaysKeptTitle": "繰り返しの日は変更されていません",
+    "seriesDaysKept": "繰り返しルールがこの日付の変更に対応できないため、時刻のみ変更されました。曜日や日付を移動するには、繰り返しの設定を編集してください。",
     "errorDeleteFailed": "イベントの削除に失敗しました",
     "errorDuplicateFailed": "イベントの複製に失敗しました",
     "alerts": "通知",

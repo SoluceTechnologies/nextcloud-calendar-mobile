@@ -191,6 +191,8 @@
     "deleteConfirmMsg": "Er du sikker på, at du vil slette denne begivenhed?",
     "errorCreateFailed": "Begivenheden kunne ikke oprettes",
     "errorUpdateFailed": "Begivenheden kunne ikke opdateres",
+    "seriesDaysKeptTitle": "Seriens dage er uændrede",
+    "seriesDaysKept": "Gentagelsesreglen kan ikke følge dette dagsskift: kun tidspunktet blev ændret. Rediger gentagelsen for at flytte dagene.",
     "errorDeleteFailed": "Begivenheden kunne ikke slettes",
     "alerts": "Påmindelser",
     "availability": "Tilgængelighed",

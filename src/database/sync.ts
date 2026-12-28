@@ -11,12 +11,13 @@ import {
 import type {Account, CalendarEvent, CalendarMeta} from '@/types';
 import type {SyncCollectionResult} from '@/services/nextcloud/caldav';
 import {expansionHorizon, needsHorizonReset} from '@/features/calendar/utils/horizon';
+import {storage} from '@/storage';
 import {settleAll} from '@/utils/settle';
 
 import {getDatabaseInstance} from './DatabaseProvider';
 import Calendar from './models/Calendar';
 import Event from './models/Event';
-import {pendingKeys} from './pendingWrites';
+import {confirmFullReread, fullRereadRequest, skipIfPending} from './pendingWrites';
 import {safeWrite} from './utils/safeTransaction';
 
 const QUERY_VALUE_CHUNK = 200;
@@ -283,7 +284,6 @@ export async function syncEvents(
             strayRows.push(...rows);
         }
 
-        const pending = pendingKeys();
 
         const inWindow = new Set(windowRows.map((r) => r.id));
         const byKey = new Map<string, Event>();
@@ -300,7 +300,7 @@ export async function syncEvents(
             const k = eventKey(ev.accountId, ev.calendarId, ev.uid);
             if (seen.has(k)) continue;
             seen.add(k);
-            if (pending.has(k)) continue;
+            if (skipIfPending(k)) continue;
             const found = byKey.get(k);
             if (!found) {
                 ops.push(prepareCreateEvent(events, ev));
@@ -315,7 +315,7 @@ export async function syncEvents(
             for (const [k, r] of byKey) {
                 if (seen.has(k)) continue;
                 if (!inWindow.has(r.id)) continue;
-                if (pending.has(k)) continue;
+                if (skipIfPending(k)) continue;
                 if (syncedIds.has(r.calendarId) || !knownIds.has(r.calendarId)) {
                     ops.push(r.prepareDestroyPermanently());
                 }
@@ -520,7 +520,13 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
             .fetch()
     )[0];
     const storedToken = row?.syncToken;
-    const forceFull = full || needsHorizonReset(row?.expandedCenter, now);
+    const rereadRequest = fullRereadRequest(account.id, calendar.id);
+    const zoneKey = `expansion_zone|${account.id}|${calendar.id}`;
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const forceFull = full
+        || rereadRequest !== undefined
+        || needsHorizonReset(row?.expandedCenter, now)
+        || storage.getString(zoneKey) !== zone;
 
     let result: SyncCollectionResult = await syncCollection(
         account, calendar, forceFull ? '' : storedToken,
@@ -542,7 +548,6 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
             const existing = await events
                 .query(Q.where('account_id', account.id), Q.where('calendar_id', calendar.id))
                 .fetch();
-            const pending = pendingKeys();
             const remoteByKey = new Map<string, CalendarEvent>();
             for (const remoteEvent of fetched) {
                 remoteByKey.set(eventKey(remoteEvent.accountId, remoteEvent.calendarId, remoteEvent.uid), remoteEvent);
@@ -550,7 +555,7 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
             const claimedKeys = new Set<string>();
             for (const localRow of existing) {
                 const key = rowKey(localRow);
-                if (pending.has(key)) continue;
+                if (skipIfPending(key)) continue;
                 const remote = remoteByKey.get(key);
                 if (!remote || claimedKeys.has(key)) {
                     if (localRow.start < endMs && localRow.end > startMs) {
@@ -565,14 +570,16 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
             }
             for (const remoteEvent of fetched) {
                 const key = eventKey(remoteEvent.accountId, remoteEvent.calendarId, remoteEvent.uid);
-                if (pending.has(key)) continue;
+                if (skipIfPending(key)) continue;
                 if (!claimedKeys.has(key) && remoteByKey.get(key) === remoteEvent) {
                     ops.push(prepareCreateEvent(events, remoteEvent));
                 }
             }
-            pushSyncTokenOp(ops, calendars, row, calendar, account, result.newToken, now);
+            pushSyncTokenOp(ops, calendars, row, calendar, account, result.newToken, now.getTime());
             if (ops.length > 0) await db.batch(ops);
         }, 30000, 'syncCalendarDelta');
+        confirmFullReread(account.id, calendar.id, rereadRequest);
+        storage.set(zoneKey, zone);
         return;
     }
 
@@ -593,7 +600,6 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
         const deletedSet = new Set(result.deleted);
         const touched = new Set<string>([...result.deleted, ...returnedHrefs]);
         const existing = await collectByHref(events, account.id, touched);
-        const pending = pendingKeys();
         const remoteByKey = new Map<string, CalendarEvent>();
         for (const ev of fetched) {
             remoteByKey.set(eventKey(ev.accountId, ev.calendarId, ev.uid), ev);
@@ -601,7 +607,7 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
 
         const claimedKeys = new Set<string>();
         for (const r of existing) {
-            if (pending.has(rowKey(r))) continue;
+            if (skipIfPending(rowKey(r))) continue;
             if (deletedSet.has(r.href)) {
                 ops.push(r.prepareDestroyPermanently());
                 continue;
@@ -620,12 +626,12 @@ export async function syncCalendarDelta(account: Account, calendar: CalendarMeta
 
         for (const ev of fetched) {
             const k = eventKey(ev.accountId, ev.calendarId, ev.uid);
-            if (pending.has(k)) continue;
+            if (skipIfPending(k)) continue;
             if (!claimedKeys.has(k) && remoteByKey.get(k) === ev) {
                 ops.push(prepareCreateEvent(events, ev));
             }
         }
-        pushSyncTokenOp(ops, calendars, row, calendar, account, result.newToken, now);
+        pushSyncTokenOp(ops, calendars, row, calendar, account, result.newToken, row?.expandedCenter);
 
         if (ops.length > 0) await db.batch(ops);
     }, 30000, 'syncCalendarDelta');
@@ -638,18 +644,18 @@ function pushSyncTokenOp(
     calendar: CalendarMeta,
     account: Account,
     newToken: string | undefined,
-    now: Date,
+    expandedCenter: number | undefined,
 ): void {
     if (row) {
         ops.push(row.prepareUpdate((r: Calendar) => {
             r.syncToken = newToken ?? r.syncToken;
-            r.expandedCenter = now.getTime();
+            r.expandedCenter = expandedCenter;
         }));
     } else {
         ops.push(calendars.prepareCreate((r: Calendar) => {
             writeCalendar(r, calendar, account.id);
             r.syncToken = newToken ?? undefined;
-            r.expandedCenter = now.getTime();
+            r.expandedCenter = expandedCenter;
         }));
     }
 }

@@ -28,6 +28,14 @@ appId: com.soluce.nextcloudcalendar
     visible: "Failed to create event"
     timeout: 30000
 - tapOn: "OK"
+- assertVisible:
+    id: event-form-title
+    text: ${TITLE}
+- back
+- extendedWaitUntil:
+    visible:
+      id: calendar-fab-new
+    timeout: 15000
 - assertNotVisible: ${TITLE}
 - setAirplaneMode: disabled
 - extendedWaitUntil:

@@ -15,7 +15,6 @@ jest.mock('@/services/nextcloud/auth', () => ({
 }));
 jest.mock('@/database/utils/initialization', () => ({ initializeDatabaseOnStartup: jest.fn(async () => undefined) }));
 jest.mock('@/database/sync', () => ({ syncCalendars: jest.fn(async () => []) }));
-jest.mock('@/services/nextcloud/nextcloud', () => ({ fetchCapabilities: jest.fn(async () => null) }));
 jest.mock('@/services/shared/network', () => ({ setupOnlineManager: () => () => undefined }));
 jest.mock('@/services/shared/certPins', () => ({ pushPinsToNative: jest.fn() }));
 jest.mock('@/storage', () => ({
