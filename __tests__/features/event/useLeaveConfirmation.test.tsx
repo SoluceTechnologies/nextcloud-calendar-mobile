@@ -65,4 +65,20 @@ describe('useLeaveConfirmation', () => {
     act(() => result.current.leaveAfterSave(leave));
     expect(leave).not.toHaveBeenCalled();
   });
+
+  it('goes back one step instead of closing the page', () => {
+    const stepBack = jest.fn();
+    const { result } = renderHook(() => useLeaveConfirmation(stepBack));
+    expect(mockPrevented).toBe(true);
+    mockLeave({ data: { action } });
+    expect(stepBack).toHaveBeenCalledTimes(1);
+    act(() => result.current.setDirty(true));
+    mockLeave({ data: { action } });
+    expect(stepBack).toHaveBeenCalledTimes(1);
+    alert.mock.calls[0][2][1].onPress();
+    expect(stepBack).toHaveBeenCalledTimes(2);
+    expect(mockDispatch).not.toHaveBeenCalled();
+    act(() => result.current.leaveAfterSave(() => mockLeave({ data: { action } })));
+    expect(mockDispatch).toHaveBeenCalledWith(action);
+  });
 });

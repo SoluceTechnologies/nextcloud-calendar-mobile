@@ -16,6 +16,7 @@ import type {
 
 import { AlertPicker } from './AlertPicker';
 import { AttendeesField, pendingAttendee } from './AttendeesField';
+import { CalendarRow } from './CalendarRow';
 import { DateTimeRow } from './DateTimeRow';
 import { FormRow, FormTextRow } from './FormRow';
 import { RecurrencePicker } from './RecurrencePicker';
@@ -188,16 +189,6 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
   const selectedCalendar = calendars.find((calendar) => calendar.id === calendarId);
   const isReadOnly = selectedCalendar?.isReadOnly ?? false;
 
-  const calendarLocked = disableCalendarChange || writableCalendars.length === 0;
-  const calendarHint = disableCalendarChange ? t('event.calendarLockedRecurring') : undefined;
-  const calendarProblem = calendarError ?? (writableCalendars.length === 0 ? t('event.noWritableCalendars') : undefined);
-
-  const calendarOptions = useMemo<SelectOption<string>[]>(() => writableCalendars.map((calendar) => ({
-    value: calendar.id,
-    label: calendar.displayName,
-    leading: () => <View style={[styles.dot, { backgroundColor: calendar.color }]} />,
-  })), [writableCalendars]);
-
   const availabilityOptions: SelectOption<EventTransp>[] = [
     { value: 'opaque', label: t('event.availabilityBusy') },
     { value: 'transparent', label: t('event.availabilityFree') },
@@ -242,23 +233,14 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
 
         <View onLayout={measure('calendar')}>
           <List>
-            <Select
+            <CalendarRow
               testID="event-form-calendar"
-              value={calendarId}
-              options={calendarOptions}
+              calendars={writableCalendars}
+              selected={selectedCalendar}
               onChange={(id) => { setCalendarId(id); setCalendarError(undefined); }}
-              accessibilityLabel={[t('event.calendar'), selectedCalendar?.displayName, calendarHint, calendarProblem].filter(Boolean).join(', ')}
-              disabled={calendarLocked}
-              trigger={
-                <FormRow
-                  icon={<CalendarDays color={selectedCalendar?.color} />}
-                  label={selectedCalendar?.displayName ?? t('event.calendar')}
-                  opensMenu
-                  disabled={calendarLocked}
-                  hint={calendarHint}
-                  error={calendarProblem}
-                />
-              }
+              disabled={disableCalendarChange}
+              hint={disableCalendarChange ? t('event.calendarLockedRecurring') : undefined}
+              error={calendarError}
             />
           </List>
         </View>
@@ -371,5 +353,4 @@ const styles = StyleSheet.create({
   title: { fontSize: 26, fontWeight: '700', marginHorizontal: 4, paddingHorizontal: 0, paddingVertical: 10 },
   titleError: { paddingHorizontal: 4, paddingBottom: 4 },
   description: { minHeight: 88, textAlignVertical: 'top' },
-  dot: { width: 14, height: 14, borderRadius: 7 },
 });

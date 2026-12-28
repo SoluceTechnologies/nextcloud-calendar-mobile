@@ -4,7 +4,7 @@ import { useNavigation } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { useTranslation } from 'react-i18next';
 
-export function useLeaveConfirmation() {
+export function useLeaveConfirmation(stepBack?: () => void) {
   const { t } = useTranslation();
   const navigation = useNavigation();
   const [isDirty, setDirty] = useState(false);
@@ -21,7 +21,9 @@ export function useLeaveConfirmation() {
     ]);
   }, [isDirty, t]);
 
-  usePreventRemove(isDirty, ({ data }) => confirmLeave(() => navigation.dispatch(data.action)));
+  usePreventRemove(isDirty || !!stepBack, ({ data }) => {
+    confirmLeave(stepBack && !canLeaveRef.current ? stepBack : () => navigation.dispatch(data.action));
+  });
 
   const leaveAfterSave = useCallback((leave: () => void) => {
     canLeaveRef.current = true;

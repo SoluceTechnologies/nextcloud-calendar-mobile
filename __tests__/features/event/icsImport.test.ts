@@ -76,7 +76,7 @@ describe('parseIcsToEvents', () => {
 describe('eventToFormValues', () => {
   it('carries the UID and the part of the file about this event', () => {
     const events = parseIcsToEvents(multiEventIcs);
-    const form = eventToFormValues(events[1], multiEventIcs);
+    const form = eventToFormValues(events[1], splitIcsByUid(multiEventIcs).get(events[1].uid)!);
     expect(form).toMatchObject({ uid: 'second-uid', summary: 'Second Event' });
     expect(form.imported?.event).toBe(events[1]);
     expect(form.imported?.ics).toContain('UID:second-uid');
