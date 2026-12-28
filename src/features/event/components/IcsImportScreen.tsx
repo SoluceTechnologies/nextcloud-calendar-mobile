@@ -3,14 +3,14 @@ import { Alert, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import dayjs from 'dayjs';
-import localizedFormat from 'dayjs/plugin/localizedFormat';
 
 import { useAccounts } from '@/hooks/useAccounts';
 import { useCalendars } from '@/hooks/useCalendars';
+import { useTimeFormat } from '@/hooks/useTimeFormat';
 import { useAccountStore } from '@/stores/accountStore';
 import { useCreateEvent } from '@/features/event/hooks/useMutateEvent';
 import { useImportIcs } from '@/features/event/hooks/useImportIcs';
+import { eventWhen } from '@/features/event/utils/eventWhen';
 import { resolveOrganizer } from '@/features/event/utils/organizer';
 import {
   eventToFormValues,
@@ -40,20 +40,13 @@ import {
 } from '@/ui/components';
 import type { CalendarEvent, CreateEventInput } from '@/types';
 
-dayjs.extend(localizedFormat);
-
 interface Props {
   uri: string;
 }
 
-function formatEventDate(event: CalendarEvent): string {
-  const start = dayjs(event.dtstart).format('lll');
-  const end = dayjs(event.dtend).format('lll');
-  return event.allDay ? dayjs(event.dtstart).format('LL') : `${start} – ${end}`;
-}
-
 export function IcsImportScreen({ uri }: Props) {
   const { t } = useTranslation();
+  const { formatTime } = useTimeFormat();
   const router = useRouter();
   const { colors } = useTheme();
   const formRef = useRef<EventFormHandle>(null);
@@ -269,7 +262,7 @@ export function IcsImportScreen({ uri }: Props) {
                 <Item
                   key={event.uid}
                   title={event.summary || t('import.untitledEvent')}
-                  description={formatEventDate(event)}
+                  description={eventWhen(event, formatTime)}
                   onPress={() => setSelectedEvent(event)}
                 />
               ))}
