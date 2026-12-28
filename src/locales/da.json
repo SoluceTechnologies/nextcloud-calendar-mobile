@@ -9,7 +9,7 @@
     "errorGeneric": "Noget gik galt. Prøv igen.",
     "errorAuth": "Godkendelsen mislykkedes. Log ind igen.",
     "errorNotFound": "Elementet findes ikke længere på serveren.",
-    "errorConflict": "Begivenheden er i mellemtiden blevet ændret et andet sted, så intet blev gemt. Hvis du prøver igen, erstattes den ændring.",
+    "errorConflict": "Begivenheden er i mellemtiden blevet ændret et andet sted, så der blev ikke gemt noget. Hvis du prøver igen, overskriver du den ændring.",
     "errorServer": "Serveren er midlertidigt utilgængelig. Prøv igen senere.",
     "errorRateLimited": "For mange forespørgsler. Vent et øjeblik, og prøv igen.",
     "errorRateLimitedRetry": "For mange forespørgsler. Prøv igen om {{seconds}} s.",
@@ -90,7 +90,7 @@
     "importIcs": "Importér .ics-fil",
     "workweek": "Arbejdsuge",
     "showCompletedTasks": "Vis fuldførte opgaver",
-    "authLostBanner": "Forbindelse mistet for denne konto — tryk for at genforbinde"
+    "authLostBanner": "Forbindelsen til denne konto er mistet – tryk for at forbinde igen"
   },
   "task": {
     "pending": "Opgave",
@@ -200,8 +200,8 @@
     "statusConfirmed": "Bekræftet",
     "statusTentative": "Foreløbig",
     "statusCancelled": "Aflyst",
-    "everyMasc": "Hver",
-    "everyFem": "Hver",
+    "everyMasc": "Interval:",
+    "everyFem": "Interval:",
     "intervalLabel": "Gentagelsesinterval",
     "unitDays_one": "dag",
     "unitDays_other": "dage",
@@ -216,10 +216,10 @@
     "errorDuplicateFailed": "Begivenheden kunne ikke duplikeres",
     "attachments": "Vedhæftede filer",
     "attachmentUntitled": "Vedhæftet fil",
-    "attachmentOpenError": "Kunne ikke åbne denne vedhæftede fil",
-    "attachmentTooLarge": "Denne vedhæftede fil er for stor til at blive åbnet",
+    "attachmentOpenError": "Den vedhæftede fil kunne ikke åbnes",
+    "attachmentTooLarge": "Den vedhæftede fil er for stor til at blive åbnet",
     "response": "Dit svar",
-    "responseAccept": "Accepter",
+    "responseAccept": "Acceptér",
     "responseMaybe": "Måske",
     "responseDecline": "Afvis"
   },
@@ -235,12 +235,12 @@
     "errorNoAccount": "Opsæt først en Nextcloud-konto.",
     "untitledEvent": "(Ingen titel)",
     "duplicateTitle": "Begivenheden findes allerede",
-    "duplicateMessage": "Der findes allerede en begivenhed med dette id i den valgte kalender. Import overskriver den.",
+    "duplicateMessage": "Der findes allerede en begivenhed med dette ID i den valgte kalender. Importen overskriver den.",
     "overwrite": "Overskriv",
     "importAll": "Importér alle ({{count}})",
     "duplicateAllMessage": "Nogle begivenheder findes allerede i den valgte kalender.",
     "skipExisting": "Spring eksisterende over",
-    "importAllFailedTitle": "Import ufuldstændig",
+    "importAllFailedTitle": "Ikke alt blev importeret",
     "importAllFailed": "{{count}} af {{total}} begivenheder kunne ikke importeres."
   },
   "settings": {
@@ -436,20 +436,20 @@
     "copied": "Kopieret"
   },
   "clientCert": {
-    "title": "Klientcertifikat påkrævet",
+    "title": "Klientcertifikat kræves",
     "body": "Serveren {{host}} beder om et klientcertifikat. Vælg et, der er installeret på denne enhed, for at oprette forbindelse.",
     "bodyUnavailable": "Klientcertifikatet, der er valgt til {{host}}, er ikke længere tilgængeligt på denne enhed. Vælg et andet for at oprette forbindelse.",
     "choose": "Vælg certifikat",
     "cancel": "Annuller",
-    "bodyRefused": "Serveren {{host}} afviste det klientcertifikat, der blev vist. Vælg et andet certifikat, eller bed serveradministratoren om at tillade dette.",
+    "bodyRefused": "Serveren {{host}} afviste det klientcertifikat, som appen sendte. Vælg et andet certifikat, eller bed serveradministratoren om at tillade det.",
     "notChosen": "Der blev ikke valgt et certifikat. Hvis listen var tom, skal du først installere dit certifikat (en .p12- eller .pfx-fil) og derefter vælge det.",
     "install": "Installer et certifikat",
     "accountTitle": "Klientcertifikat",
-    "accountHint": "Vises for {{host}}, når serveren beder om det.",
+    "accountHint": "Sendes til {{host}}, når serveren beder om et klientcertifikat.",
     "change": "Skift certifikat",
     "remove": "Fjern certifikat",
     "removeTitle": "Fjern klientcertifikat?",
-    "removeMsg": "Appen holder op med at vise “{{alias}}” for {{host}}. Hvis serveren kræver et certifikat, stopper synkroniseringen af denne konto, indtil du vælger et igen."
+    "removeMsg": "Appen holder op med at sende »{{alias}}« til {{host}}. Hvis serveren kræver et certifikat, stopper synkroniseringen af denne konto, indtil du vælger et igen."
   },
   "cleartext": {
     "title": "Ukrypteret forbindelse",
