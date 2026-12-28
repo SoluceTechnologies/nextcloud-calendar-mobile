@@ -32,6 +32,7 @@ appId: com.soluce.nextcloudcalendar
     id: event-form-title
     text: ${TITLE}
 - back
+- tapOn: "(?i)discard"
 - extendedWaitUntil:
     visible:
       id: calendar-fab-new

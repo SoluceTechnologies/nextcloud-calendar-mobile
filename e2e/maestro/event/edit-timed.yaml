@@ -19,7 +19,7 @@ appId: com.soluce.nextcloudcalendar
     env: { FIELD: event-form-title, TEXT: "${NEW_TITLE}" }
 - runFlow:
     file: ../shared/pick-time.yaml
-    env: { FIELD: event-form-end, HOUR: "12", MINUTE: "00", MERIDIEM: PM }
+    env: { FIELD: event-form-end-time, HOUR: "12", MINUTE: "00", MERIDIEM: PM }
 - scrollUntilVisible:
     element:
       id: event-form-save

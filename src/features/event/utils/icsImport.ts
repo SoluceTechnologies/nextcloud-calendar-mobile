@@ -133,7 +133,7 @@ export function splitIcsByUid(ics: string): Map<string, string> {
   return result;
 }
 
-export function eventToFormValues(event: CalendarEvent, originalIcs: string): InitialValues {
+export function eventToFormValues(event: CalendarEvent, ics: string): InitialValues {
   return {
     summary: event.summary,
     allDay: event.allDay,
@@ -143,10 +143,11 @@ export function eventToFormValues(event: CalendarEvent, originalIcs: string): In
     location: event.location,
     attendees: [...event.attendees],
     rrule: parseRrule(event.rrule),
+    hasUnreadableRule: !!event.rrule && !parseRrule(event.rrule),
     alarms: event.alarms,
     transp: event.transp,
     status: event.status,
     uid: event.uid,
-    imported: { ics: splitIcsByUid(originalIcs).get(event.uid) ?? originalIcs, event },
+    imported: { ics, event },
   };
 }

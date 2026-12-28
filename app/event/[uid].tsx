@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { useEventByUid } from '@/database/useEventByUid';
 import { parseRrule } from '@/features/calendar/utils/parseRrule';
 import { formatRecurrenceRule } from '@/features/event/utils/recurrencePattern';
+import { eventWhen } from '@/features/event/utils/eventWhen';
 import { isDetachedOccurrence } from '@/features/event/occurrenceTarget';
 import { useCalendars } from '@/hooks/useCalendars';
 import { useAccounts } from '@/hooks/useAccounts';
@@ -244,11 +245,8 @@ export default function EventDetailScreen() {
     );
   }
 
-  const timeStr = event.allDay
-    ? (dayjs(event.dtstart).isSame(event.dtend, 'day')
-        ? t('event.allDayTime')
-        : `${dayjs(event.dtstart).format('ll')} – ${dayjs(event.dtend).format('ll')}`)
-    : `${dayjs(event.dtstart).format('ll')} ${formatTime(event.dtstart)} – ${formatTime(event.dtend)}`;
+  const when = eventWhen(event, formatTime);
+  const timeStr = event.allDay && dayjs(event.dtstart).isSame(event.dtend, 'day') ? `${when} · ${t('event.allDayTime')}` : when;
 
   const reminderLabel = (() => {
     if (event.alarms === undefined || event.alarms.length === 0) return null;

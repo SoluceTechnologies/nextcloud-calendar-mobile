@@ -92,5 +92,8 @@ jest.mock('react-native-reanimated', () => {
     withTiming: (v) => v,
     withSpring: (v) => v,
     LinearTransition: {},
+    FadeIn: { duration: () => undefined },
+    FadeInRight: { duration: () => undefined },
+    FadeOutRight: { duration: () => undefined },
   };
 });

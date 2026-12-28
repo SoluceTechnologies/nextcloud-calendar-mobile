@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, ScrollView, StyleSheet } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
+import Reanimated, { FadeIn, FadeInRight, FadeOutRight } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useTheme } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { Check } from 'lucide-react-native';
-import dayjs from 'dayjs';
-import localizedFormat from 'dayjs/plugin/localizedFormat';
 
 import { useAccounts } from '@/hooks/useAccounts';
 import { useCalendars } from '@/hooks/useCalendars';
@@ -15,7 +13,6 @@ import { useImportIcs } from '@/features/event/hooks/useImportIcs';
 import { resolveOrganizer } from '@/features/event/utils/organizer';
 import {
   eventToFormValues,
-  splitIcsByUid,
   uploadIcsEvents,
 } from '@/features/event/utils/icsImport';
 import { eventExists } from '@/database/eventWrites';
@@ -26,6 +23,9 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { defaultWritableCalendarId, isWritableCalendar } from '@/utils/calendars';
 import { goBackOrHome } from '@/utils/navigationGuard';
 import { EventForm, type EventFormHandle } from '@/features/event/components/EventForm';
+import { EventFormHeader } from '@/features/event/components/EventFormHeader';
+import { ImportEventList } from '@/features/event/components/ImportEventList';
+import { useLeaveConfirmation } from '@/features/event/hooks/useLeaveConfirmation';
 import {
   ViewContainer,
   Stack,
@@ -33,31 +33,20 @@ import {
   Button,
   Spinner,
   ScreenHeader,
-  IconButton,
-  List,
-  Item,
-  Chip,
 } from '@/ui/components';
 import type { CalendarEvent, CreateEventInput } from '@/types';
 
-dayjs.extend(localizedFormat);
+const TRANSITION_MS = 200;
 
 interface Props {
   uri: string;
 }
 
-function formatEventDate(event: CalendarEvent): string {
-  const start = dayjs(event.dtstart).format('lll');
-  const end = dayjs(event.dtend).format('lll');
-  return event.allDay ? dayjs(event.dtstart).format('LL') : `${start} – ${end}`;
-}
-
 export function IcsImportScreen({ uri }: Props) {
   const { t } = useTranslation();
   const router = useRouter();
-  const { colors } = useTheme();
   const formRef = useRef<EventFormHandle>(null);
-  const { loading, error, events, originalIcs, reload } = useImportIcs(uri);
+  const { loading, error, events, originalIcs, icsByUid, reload } = useImportIcs(uri);
 
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
   const accounts = useAccounts();
@@ -65,6 +54,10 @@ export function IcsImportScreen({ uri }: Props) {
   const { data: calendars = [] } = useCalendars(activeAccount);
 
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
+  const openEvent = selectedEvent ?? (events.length === 1 ? events[0] : null);
+  const backToList = useCallback(() => setSelectedEvent(null), []);
+  const { setDirty, leaveAfterSave, confirmLeave } = useLeaveConfirmation(selectedEvent ? backToList : undefined);
+  const reduceMotion = useSettingsStore((state) => state.reduceMotion);
   const [savedUids, setSavedUids] = useState<Set<string>>(new Set());
   const [importingAll, setImportingAll] = useState(false);
   const writableCalendars = useMemo(() => calendars.filter(isWritableCalendar), [calendars]);
@@ -75,6 +68,14 @@ export function IcsImportScreen({ uri }: Props) {
   const targetCalendar =
     writableCalendars.find((c) => c.id === targetCalendarId) ??
     writableCalendars.find((c) => c.id === defaultWritableCalendarId(writableCalendars, storedDefault));
+
+  const formValues = useMemo(
+    () => (openEvent ? {
+      ...eventToFormValues(openEvent, icsByUid.get(openEvent.uid) ?? originalIcs),
+      calendarId: targetCalendar?.id,
+    } : undefined),
+    [openEvent, icsByUid, originalIcs, targetCalendar?.id],
+  );
 
   useEffect(() => {
     setSavedUids(new Set());
@@ -93,10 +94,13 @@ export function IcsImportScreen({ uri }: Props) {
       if ((await createMutation.mutateAsync(input)) !== 'saved') return;
       const nextSaved = new Set(savedUids).add(input.uid!);
       setSavedUids(nextSaved);
-      if (events.every(({ uid }) => nextSaved.has(uid))) goBackOrHome(router);
-      else setSelectedEvent(null);
+      if (events.every(({ uid }) => nextSaved.has(uid))) {
+        leaveAfterSave(() => goBackOrHome(router));
+      } else {
+        setSelectedEvent((current) => (current?.uid === input.uid ? null : current));
+      }
     },
-    [createMutation, events, router, savedUids],
+    [leaveAfterSave, createMutation, events, router, savedUids],
   );
 
   const handleSubmit = useCallback(
@@ -126,12 +130,11 @@ export function IcsImportScreen({ uri }: Props) {
     async (existing: 'keep' | 'overwrite') => {
       if (!activeAccount || !targetCalendar) return;
       setImportingAll(true);
-      const byUid = splitIcsByUid(originalIcs);
-      const pending = visibleEvents.filter((event) => byUid.has(event.uid));
+      const pending = visibleEvents.filter((event) => icsByUid.has(event.uid));
       const failed = await uploadIcsEvents(pending.map((event) => event.uid), async (uid) => {
         if (existing === 'keep' && (await eventExists(activeAccount.id, targetCalendar.id, uid))) return;
         try {
-          await putEvent(activeAccount, targetCalendar, uid, byUid.get(uid)!, { onlyIfNew: existing === 'keep' });
+          await putEvent(activeAccount, targetCalendar, uid, icsByUid.get(uid)!, { onlyIfNew: existing === 'keep' });
         } catch (error) {
           if (!(error instanceof HttpError && error.status === 412)) throw error;
         }
@@ -144,7 +147,7 @@ export function IcsImportScreen({ uri }: Props) {
       }
       goBackOrHome(router);
     },
-    [activeAccount, originalIcs, router, t, targetCalendar, visibleEvents],
+    [activeAccount, icsByUid, router, t, targetCalendar, visibleEvents],
   );
 
   const handleImportAll = useCallback(async () => {
@@ -163,89 +166,20 @@ export function IcsImportScreen({ uri }: Props) {
     ]);
   }, [activeAccount, putAll, t, targetCalendar, visibleEvents]);
 
-  const singleEvent = events.length === 1 ? events[0] : null;
-  useEffect(() => {
-    if (singleEvent) setSelectedEvent(singleEvent);
-  }, [singleEvent]);
+  const close = () => goBackOrHome(router);
 
-  if (!activeAccount) {
-    return (
-      <ViewContainer>
-        <SafeAreaView style={styles.flex}>
-          <ScreenHeader title={t('import.title')} onBack={() => goBackOrHome(router)} />
-          <Stack flex vAlign="center" hAlign="center" gap={16}>
-            <Typography variant="body1" color="secondary">{t('import.errorNoAccount')}</Typography>
-            <Button variant="primary" title={t('import.back')} onPress={() => goBackOrHome(router)} />
-          </Stack>
-        </SafeAreaView>
-      </ViewContainer>
-    );
-  }
-
-  if (loading) {
-    return (
-      <ViewContainer>
-        <SafeAreaView style={styles.flex}>
-          <ScreenHeader title={t('import.title')} onBack={() => goBackOrHome(router)} />
-          <Stack flex vAlign="center" hAlign="center">
-            <Spinner size="large" />
-          </Stack>
-        </SafeAreaView>
-      </ViewContainer>
-    );
-  }
-
-  if (error) {
-    return (
-      <ViewContainer>
-        <SafeAreaView style={styles.flex}>
-          <ScreenHeader title={t('import.title')} onBack={() => goBackOrHome(router)} />
-          <Stack padding={20} gap={16} vAlign="center" hAlign="center">
-            <Typography variant="body1" color="danger">{t(`import.${error}`)}</Typography>
-            <Button variant="primary" title={t('import.retry')} onPress={reload} />
-          </Stack>
-        </SafeAreaView>
-      </ViewContainer>
-    );
-  }
-
-  if (visibleEvents.length === 0) {
-    return (
-      <ViewContainer>
-        <SafeAreaView style={styles.flex}>
-          <ScreenHeader title={t('import.title')} onBack={() => goBackOrHome(router)} />
-          <Stack flex vAlign="center" hAlign="center" gap={16}>
-            <Typography variant="body1" color="secondary">{t('import.noEventsFound')}</Typography>
-            <Button variant="primary" title={t('import.back')} onPress={() => goBackOrHome(router)} />
-          </Stack>
-        </SafeAreaView>
-      </ViewContainer>
-    );
-  }
-
-  if (selectedEvent) {
+  let form = null;
+  if (activeAccount && !loading && !error && openEvent) {
     const { organizerEmail, organizerName } = resolveOrganizer(activeAccount);
-
-    return (
-      <ViewContainer>
+    form = (
+      <ViewContainer centered>
         <SafeAreaView style={styles.flex}>
-          <ScreenHeader
-            title={t('import.importEvent')}
-            onBack={() => (singleEvent ? goBackOrHome(router) : setSelectedEvent(null))}
-            right={
-              <IconButton
-                glass
-                round
-                size={40}
-                onPress={createMutation.isPending ? undefined : () => formRef.current?.submit()}
-                accessibilityRole="button"
-                accessibilityLabel={createMutation.isPending ? t('event.saving') : t('import.importEvent')}
-              >
-                {createMutation.isPending
-                  ? <Spinner />
-                  : <Check size={22} color={colors.primary} />}
-              </IconButton>
-            }
+          <EventFormHeader
+            subtitle={t('import.importEvent')}
+            saveLabel={t('import.importEvent')}
+            saving={createMutation.isPending}
+            onClose={() => (selectedEvent ? confirmLeave(backToList) : close())}
+            onSave={() => formRef.current?.submit()}
           />
           <EventForm
             ref={formRef}
@@ -254,66 +188,87 @@ export function IcsImportScreen({ uri }: Props) {
             organizerEmail={organizerEmail}
             organizerName={organizerName}
             onSubmit={handleSubmit}
-            initialValues={eventToFormValues(selectedEvent, originalIcs)}
+            onDirtyChange={setDirty}
+            initialValues={formValues}
           />
         </SafeAreaView>
       </ViewContainer>
     );
+    if (!selectedEvent) return form;
+  }
+
+  const back = { title: t('import.back'), onPress: close };
+  const notice = !activeAccount
+    ? { text: t('import.errorNoAccount'), button: back }
+    : error
+      ? { text: t(`import.${error}`), button: { title: t('import.retry'), onPress: reload } }
+      : events.length === 0
+        ? { text: t('import.noEventsFound'), button: back }
+        : null;
+
+  let body = (
+    <>
+      <ImportEventList
+        events={visibleEvents}
+        onSelect={setSelectedEvent}
+        calendars={calendars}
+        targetCalendar={targetCalendar}
+        onCalendarChange={setTargetCalendarId}
+      />
+      <Stack padding={[16, 12]}>
+        <Button
+          variant="primary"
+          testID="import-all"
+          title={t('import.importAll', { count: visibleEvents.length })}
+          loading={importingAll}
+          disabled={!targetCalendar}
+          onPress={() => void handleImportAll()}
+        />
+      </Stack>
+    </>
+  );
+  if (activeAccount && loading) {
+    body = <Stack flex vAlign="center" hAlign="center"><Spinner size="large" /></Stack>;
+  } else if (notice) {
+    body = (
+      <Stack flex padding={20} vAlign="center" hAlign="center" gap={16}>
+        <Typography variant="body1" color={activeAccount && error ? 'danger' : 'secondary'} align="center">{notice.text}</Typography>
+        <Button variant="primary" {...notice.button} />
+      </Stack>
+    );
   }
 
   return (
-    <ViewContainer>
-      <SafeAreaView style={styles.flex}>
-        <ScreenHeader title={t('import.title')} onBack={() => goBackOrHome(router)} />
-        <ScrollView contentContainerStyle={styles.scrollContent}>
-          <Stack padding={20} gap={16}>
-            <Typography variant="body1" color="secondary">
-              {t('import.selectEvent')}
-            </Typography>
-            <List>
-              {visibleEvents.map((event) => (
-                <Item
-                  key={event.uid}
-                  title={event.summary || t('import.untitledEvent')}
-                  description={formatEventDate(event)}
-                  onPress={() => setSelectedEvent(event)}
-                />
-              ))}
-            </List>
-          </Stack>
-        </ScrollView>
-        <Stack padding={20} gap={12} style={[styles.footer, { borderTopColor: colors.border }]}>
-          <Typography variant="body2" color="secondary">{t('event.calendar')}</Typography>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipRow}>
-            {writableCalendars.map((calendar) => (
-              <Chip
-                key={calendar.id}
-                rounded
-                active={targetCalendar?.id === calendar.id}
-                activeColor={calendar.color}
-                onPress={() => setTargetCalendarId(calendar.id)}
-              >
-                {calendar.displayName}
-              </Chip>
-            ))}
-          </ScrollView>
-          <Button
-            variant="primary"
-            testID="import-all"
-            title={t('import.importAll', { count: visibleEvents.length })}
-            loading={importingAll}
-            disabled={!targetCalendar}
-            onPress={() => void handleImportAll()}
-          />
-        </Stack>
-      </SafeAreaView>
-    </ViewContainer>
+    <View style={styles.flex}>
+      <ViewContainer
+        centered
+        accessibilityElementsHidden={!!form}
+        importantForAccessibility={form ? 'no-hide-descendants' : 'auto'}
+      >
+        <SafeAreaView style={styles.flex}>
+          <ScreenHeader title={t('import.title')} onBack={close} />
+          <Reanimated.View
+            key={loading ? 'loading' : 'ready'}
+            style={styles.flex}
+            entering={reduceMotion ? undefined : FadeIn.duration(TRANSITION_MS)}
+          >
+            {body}
+          </Reanimated.View>
+        </SafeAreaView>
+      </ViewContainer>
+      {form ? (
+        <Reanimated.View
+          style={StyleSheet.absoluteFill}
+          entering={reduceMotion ? undefined : FadeInRight.duration(TRANSITION_MS)}
+          exiting={reduceMotion ? undefined : FadeOutRight.duration(TRANSITION_MS)}
+        >
+          {form}
+        </Reanimated.View>
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  scrollContent: { paddingBottom: 8 },
-  footer: { borderTopWidth: StyleSheet.hairlineWidth },
-  chipRow: { gap: 8 },
 });

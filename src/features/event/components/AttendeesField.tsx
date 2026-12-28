@@ -1,43 +1,45 @@
-import { useState } from 'react';
-import { View, StyleSheet, ScrollView, LayoutChangeEvent } from 'react-native';
+import { memo } from 'react';
+import { View, StyleSheet, ScrollView } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from 'expo-router';
-import { X } from 'lucide-react-native';
+import { Plus, Users, X } from 'lucide-react-native';
 import { ContactAvatar } from './ContactAvatar';
 import { useContactSuggestions } from '@/features/event/hooks/useContactSuggestions';
 import { dedupeAttendees } from '@/utils/attendees';
-import { Stack, Typography, TextField, Button, IconButton, List, Item, Spinner } from '@/ui/components';
+import { Avatar, IconButton, Item, List, Spinner } from '@/ui/components';
 import type { Account, Attendee } from '@/types';
+
+import { FormTextRow } from './FormRow';
 
 interface Props {
   attendees: Attendee[];
   onChange: (attendees: Attendee[]) => void;
   account?: Pick<Account, 'id' | 'baseUrl' | 'username' | 'appPassword'> | null;
-  onInputLayout?: (event: LayoutChangeEvent) => void;
+  pendingEmail: string;
+  onPendingEmailChange: (email: string) => void;
   onInputFocus?: () => void;
 }
 
-export function AttendeesField({ attendees, onChange, account, onInputLayout, onInputFocus }: Props) {
+export function pendingAttendee(text: string): Attendee | null {
+  const email = text.trim();
+  return /^[^\s@]+@[^\s@]+$/.test(email) ? { email } : null;
+}
+
+export const AttendeesField = memo(function AttendeesField({
+  attendees, onChange, account, pendingEmail, onPendingEmailChange, onInputFocus,
+}: Props) {
   const theme = useTheme();
   const { t } = useTranslation();
 
-  const [attendeeInput, setAttendeeInput] = useState('');
   const { suggestions, loading: contactsLoading } = useContactSuggestions({
     account: account ?? null,
-    query: attendeeInput,
+    query: pendingEmail,
   });
 
-  function addAttendee(contact?: Attendee) {
-    if (contact?.email) {
-      onChange(dedupeAttendees([...attendees, contact]));
-      setAttendeeInput('');
-      return;
-    }
-
-    const email = attendeeInput.trim();
-    if (!email || !email.includes('@')) return;
-    onChange(dedupeAttendees([...attendees, { email }]));
-    setAttendeeInput('');
+  function addAttendee(attendee: Attendee | null = pendingAttendee(pendingEmail)) {
+    if (!attendee?.email) return;
+    onChange(dedupeAttendees([...attendees, attendee]));
+    onPendingEmailChange('');
   }
 
   function removeAttendee(email: string) {
@@ -45,45 +47,48 @@ export function AttendeesField({ attendees, onChange, account, onInputLayout, on
   }
 
   return (
-    <Stack gap={8}>
-      <Typography variant="body2" color="secondary">{t('event.attendees')}</Typography>
-      <View onLayout={onInputLayout}>
-        <Stack direction="horizontal" vAlign="center" gap={8}>
-          <View style={styles.grow}>
-            <TextField
-              testID="event-form-attendee-input"
-              value={attendeeInput}
-              onChangeText={setAttendeeInput}
-              placeholder={t('event.attendeePlaceholder')}
-              autoCapitalize="none"
-              keyboardType="email-address"
-              autoCorrect={false}
-              spellCheck={false}
-              autoComplete="email"
-              textContentType="emailAddress"
-              onSubmitEditing={() => addAttendee()}
-              onFocus={onInputFocus}
-            />
-          </View>
-          <Button testID="event-form-attendee-add" variant="primary" title={t('event.add')} onPress={() => addAttendee()} />
-        </Stack>
+    <View>
+      <View style={styles.inputRow}>
+        <View style={styles.grow}>
+          <FormTextRow
+            testID="event-form-attendee-input"
+            icon={<Users />}
+            label={t('event.attendees')}
+            placeholder={`${t('event.attendees')} (${t('event.attendeePlaceholder')})`}
+            value={pendingEmail}
+            onChangeText={onPendingEmailChange}
+            autoCapitalize="none"
+            keyboardType="email-address"
+            autoCorrect={false}
+            spellCheck={false}
+            autoComplete="email"
+            textContentType="emailAddress"
+            returnKeyType="done"
+            submitBehavior="submit"
+            onSubmitEditing={() => addAttendee()}
+            onFocus={onInputFocus}
+          />
+        </View>
+        <View style={styles.add}>
+          <IconButton
+            testID="event-form-attendee-add"
+            variant="plain"
+            size={44}
+            disabled={!pendingAttendee(pendingEmail)}
+            onPress={() => addAttendee()}
+            accessibilityRole="button"
+            accessibilityLabel={t('event.add')}
+          >
+            <Plus size={22} color={theme.colors.primary} />
+          </IconButton>
+        </View>
       </View>
 
-      {contactsLoading && (
-        <View style={styles.suggestionLoading}>
-          <Spinner size="small" color="secondary" />
-        </View>
-      )}
+      {contactsLoading && <View style={styles.loading}><Spinner size="small" color="secondary" /></View>}
 
       {!contactsLoading && suggestions.length > 0 && (
-        <ScrollView
-          style={styles.suggestionScroll}
-          contentContainerStyle={styles.suggestionScrollContent}
-          nestedScrollEnabled
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="none"
-        >
-          <List radius={12}>
+        <ScrollView style={styles.suggestions} nestedScrollEnabled keyboardShouldPersistTaps="handled" keyboardDismissMode="none">
+          <List radius={12} style={{ backgroundColor: theme.colors.background }}>
             {suggestions.map((contact) => (
               <Item
                 key={contact.id}
@@ -97,33 +102,33 @@ export function AttendeesField({ attendees, onChange, account, onInputLayout, on
         </ScrollView>
       )}
 
-      {attendees.map((att) => (
-        <Stack
-          key={att.email}
-          direction="horizontal" vAlign="center" bordered
-          gap={8} padding={[12, 8]}
-        >
-          <View>
-            <Typography variant="body2" color="primary">{att.displayName ?? att.email}</Typography>
-            {att.displayName ? (
-              <Typography variant="caption" color="secondary">{att.email}</Typography>
-            ) : null}
-          </View>
-          <View style={styles.pushRight}>
-            <IconButton variant="plain" size={32} onPress={() => removeAttendee(att.email)}>
-              <X size={18} color={theme.colors.textTertiary} />
+      {attendees.map(({ email, displayName }) => (
+        <Item
+          key={email}
+          leading={<Avatar name={displayName ?? email} size={32} />}
+          title={displayName ?? email}
+          description={displayName ? email : undefined}
+          trailing={
+            <IconButton
+              variant="plain"
+              size={44}
+              onPress={() => removeAttendee(email)}
+              accessibilityRole="button"
+              accessibilityLabel={`${t('common.remove')} ${displayName ?? email}`}
+            >
+              <X size={18} color={theme.colors.textSecondary} />
             </IconButton>
-          </View>
-        </Stack>
+          }
+        />
       ))}
-    </Stack>
+    </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   grow: { flex: 1 },
-  pushRight: { marginLeft: 'auto' },
-  suggestionScroll: { maxHeight: 220 },
-  suggestionScrollContent: { flexGrow: 1 },
-  suggestionLoading: { paddingVertical: 8, alignItems: 'center' },
+  inputRow: { flexDirection: 'row', alignItems: 'center' },
+  add: { paddingRight: 6 },
+  loading: { paddingVertical: 8, alignItems: 'center' },
+  suggestions: { maxHeight: 220, marginHorizontal: 12, marginBottom: 12 },
 });

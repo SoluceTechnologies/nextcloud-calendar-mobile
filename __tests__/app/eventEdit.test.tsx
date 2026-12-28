@@ -21,11 +21,15 @@ const opened = {
 let mockEvent: CalendarEvent | null = opened;
 let mockSubmit: (input: unknown) => Promise<void>;
 const mockUpdate = jest.fn();
+const mockLeaveAfterSave = jest.fn((leave: () => void) => leave());
 
 jest.mock('expo-router', () => ({
   ...jest.requireActual('expo-router'),
   useLocalSearchParams: () => ({ uid: 'lunch' }),
   useRouter: () => ({ back: jest.fn() }),
+}));
+jest.mock('../../src/features/event/hooks/useLeaveConfirmation', () => ({
+  useLeaveConfirmation: () => ({ setDirty: jest.fn(), leaveAfterSave: mockLeaveAfterSave, confirmLeave: jest.fn() }),
 }));
 jest.mock('../../src/utils/navigationGuard', () => ({ goBackOrHome: jest.fn() }));
 jest.mock('../../src/database/useEventByUid', () => ({ useEventByUid: () => mockEvent }));
@@ -59,6 +63,7 @@ describe('EditEventScreen', () => {
     await act(() => mockSubmit({ summary: 'Draft' }));
 
     expect(mockUpdate.mock.calls[0][0].event).toBe(opened);
+    expect(mockLeaveAfterSave).toHaveBeenCalledTimes(1);
     expect(goBackOrHome).toHaveBeenCalledTimes(1);
   });
 
@@ -68,6 +73,7 @@ describe('EditEventScreen', () => {
     const { rerender, getByText } = render(screen());
     await act(() => mockSubmit({ summary: 'Draft' }));
     expect(goBackOrHome).not.toHaveBeenCalled();
+    expect(mockLeaveAfterSave).not.toHaveBeenCalled();
     expect(getByText('draft')).toBeTruthy();
 
     mockEvent = { ...opened, summary: 'Changed a second time' };
