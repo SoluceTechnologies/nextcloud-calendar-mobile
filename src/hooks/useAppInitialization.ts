@@ -12,7 +12,6 @@ import { useAccountStore } from '@/stores/accountStore';
 import { useCalendarStore } from '@/stores/calendarStore';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { setAccounts } from '@/hooks/useAccounts';
-import { fetchCapabilities } from '@/services/nextcloud/nextcloud';
 import { setupOnlineManager } from '@/services/shared/network';
 import { initializeDatabaseOnStartup } from '@/database/utils/initialization';
 import { syncCalendars } from '@/database/sync';
@@ -28,7 +27,6 @@ const MAX_BOOT_ATTEMPTS = 3;
 export function useAppInitialization() {
   const [isAppReady, setIsAppReady] = useState(false);
   const setStoreAccountId = useAccountStore((s) => s.setActiveAccountId);
-  const setCapabilities = useAccountStore((s) => s.setCapabilities);
 
   useEffect(() => {
     const teardownOnline = setupOnlineManager();
@@ -82,13 +80,6 @@ export function useAppInitialization() {
             .catch((e) => {
               console.warn('[useAppInitialization] refreshAccountProfiles failed:', String(e));
             });
-          void fetchCapabilities(activeAccount)
-            .then((caps) => {
-              if (mounted && caps) setCapabilities(caps);
-            })
-            .catch((e) => {
-              console.warn('[useAppInitialization] fetchCapabilities failed:', String(e));
-            });
         }
         if (mounted) setIsAppReady(true);
       } catch (e) {
@@ -112,7 +103,7 @@ export function useAppInitialization() {
       mounted = false;
       sub.remove();
     };
-  }, [setStoreAccountId, setCapabilities]);
+  }, [setStoreAccountId]);
 
   return { isAppReady };
 }
