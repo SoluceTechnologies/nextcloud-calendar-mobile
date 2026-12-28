@@ -3,7 +3,6 @@ import { Alert, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useTheme } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { Check } from 'lucide-react-native';
 import dayjs from 'dayjs';
 import localizedFormat from 'dayjs/plugin/localizedFormat';
 
@@ -26,6 +25,8 @@ import { useSettingsStore } from '@/stores/settingsStore';
 import { defaultWritableCalendarId, isWritableCalendar } from '@/utils/calendars';
 import { goBackOrHome } from '@/utils/navigationGuard';
 import { EventForm, type EventFormHandle } from '@/features/event/components/EventForm';
+import { EventFormHeader } from '@/features/event/components/EventFormHeader';
+import { useLeaveConfirmation } from '@/features/event/hooks/useLeaveConfirmation';
 import {
   ViewContainer,
   Stack,
@@ -33,7 +34,6 @@ import {
   Button,
   Spinner,
   ScreenHeader,
-  IconButton,
   List,
   Item,
   Chip,
@@ -57,6 +57,7 @@ export function IcsImportScreen({ uri }: Props) {
   const router = useRouter();
   const { colors } = useTheme();
   const formRef = useRef<EventFormHandle>(null);
+  const { setDirty, leaveAfterSave, confirmLeave } = useLeaveConfirmation();
   const { loading, error, events, originalIcs, reload } = useImportIcs(uri);
 
   const activeAccountId = useAccountStore((s) => s.activeAccountId);
@@ -93,10 +94,13 @@ export function IcsImportScreen({ uri }: Props) {
       if ((await createMutation.mutateAsync(input)) !== 'saved') return;
       const nextSaved = new Set(savedUids).add(input.uid!);
       setSavedUids(nextSaved);
-      if (events.every(({ uid }) => nextSaved.has(uid))) goBackOrHome(router);
-      else setSelectedEvent(null);
+      if (events.every(({ uid }) => nextSaved.has(uid))) {
+        leaveAfterSave(() => goBackOrHome(router));
+      } else {
+        setSelectedEvent((current) => (current?.uid === input.uid ? null : current));
+      }
     },
-    [createMutation, events, router, savedUids],
+    [leaveAfterSave, createMutation, events, router, savedUids],
   );
 
   const handleSubmit = useCallback(
@@ -227,25 +231,14 @@ export function IcsImportScreen({ uri }: Props) {
     const { organizerEmail, organizerName } = resolveOrganizer(activeAccount);
 
     return (
-      <ViewContainer>
+      <ViewContainer centered>
         <SafeAreaView style={styles.flex}>
-          <ScreenHeader
-            title={t('import.importEvent')}
-            onBack={() => (singleEvent ? goBackOrHome(router) : setSelectedEvent(null))}
-            right={
-              <IconButton
-                glass
-                round
-                size={40}
-                onPress={createMutation.isPending ? undefined : () => formRef.current?.submit()}
-                accessibilityRole="button"
-                accessibilityLabel={createMutation.isPending ? t('event.saving') : t('import.importEvent')}
-              >
-                {createMutation.isPending
-                  ? <Spinner />
-                  : <Check size={22} color={colors.primary} />}
-              </IconButton>
-            }
+          <EventFormHeader
+            subtitle={t('import.importEvent')}
+            saveLabel={t('import.importEvent')}
+            saving={createMutation.isPending}
+            onClose={() => (singleEvent ? goBackOrHome(router) : confirmLeave(() => setSelectedEvent(null)))}
+            onSave={() => formRef.current?.submit()}
           />
           <EventForm
             ref={formRef}
@@ -254,6 +247,7 @@ export function IcsImportScreen({ uri }: Props) {
             organizerEmail={organizerEmail}
             organizerName={organizerName}
             onSubmit={handleSubmit}
+            onDirtyChange={setDirty}
             initialValues={eventToFormValues(selectedEvent, originalIcs)}
           />
         </SafeAreaView>

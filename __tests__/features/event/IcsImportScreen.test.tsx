@@ -17,6 +17,9 @@ jest.mock('react-native-safe-area-context', () => ({
   SafeAreaView: ({ children }: { children: React.ReactNode }) => children,
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
+jest.mock('@/features/event/hooks/useLeaveConfirmation', () => ({
+  useLeaveConfirmation: () => ({ setDirty: jest.fn(), leaveAfterSave: jest.fn(), confirmLeave: (leave: () => void) => leave() }),
+}));
 jest.mock('@/hooks/useAccounts', () => ({ useAccounts: () => [] }));
 jest.mock('@/hooks/useCalendars', () => ({ useCalendars: () => ({ data: [] }) }));
 jest.mock('@/features/event/hooks/useMutateEvent', () => ({

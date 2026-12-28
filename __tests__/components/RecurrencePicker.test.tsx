@@ -9,8 +9,11 @@ import { ThemeWrapper } from '../helpers/theme';
 
 dayjs.extend(isoWeek);
 
-const render = (ui: ReactElement, opts?: Parameters<typeof rtlRender>[1]) =>
-  rtlRender(ui, { wrapper: ThemeWrapper, ...opts });
+const render = (ui: ReactElement) => {
+  const screen = rtlRender(ui, { wrapper: ThemeWrapper });
+  fireEvent.press(screen.getByTestId('event-form-recurrence'));
+  return screen;
+};
 
 import { RecurrencePicker } from '@/features/event/components/RecurrencePicker';
 import i18n from '../../src/utils/i18n';
@@ -237,8 +240,7 @@ describe('RecurrencePicker frequency changes', () => {
     await i18n.changeLanguage('en');
   });
 
-  function selectFrequency(getByText: any, from: string, to: string) {
-    fireEvent.press(getByText(from));
+  function selectFrequency(getByText: any, to: string) {
     fireEvent.press(getByText(to));
   }
 
@@ -248,7 +250,7 @@ describe('RecurrencePicker frequency changes', () => {
       <Harness initial={{ freq: 'WEEKLY', count: 4 }} onChange={onChange} />
     );
 
-    selectFrequency(getByText, 'Weekly', 'Monthly');
+    selectFrequency(getByText, 'Monthly');
 
     expect(last(onChange)).toMatchObject({ freq: 'MONTHLY', count: 4 });
   });
@@ -258,7 +260,7 @@ describe('RecurrencePicker frequency changes', () => {
     const until = new Date(2026, 6, 1, 23, 59, 59);
     const { getByText } = render(<Harness initial={{ freq: 'DAILY', until }} onChange={onChange} />);
 
-    selectFrequency(getByText, 'Daily', 'Yearly');
+    selectFrequency(getByText, 'Yearly');
 
     expect(last(onChange)).toMatchObject({ freq: 'YEARLY', until });
   });
@@ -269,7 +271,7 @@ describe('RecurrencePicker frequency changes', () => {
       <Harness initial={{ freq: 'WEEKLY', byDay: ['MO'] }} onChange={onChange} />
     );
 
-    selectFrequency(getByText, 'Weekly', 'Monthly');
+    selectFrequency(getByText, 'Monthly');
 
     expect(last(onChange)!.byDay).toBeUndefined();
   });
@@ -280,7 +282,7 @@ describe('RecurrencePicker frequency changes', () => {
       <Harness initial={{ freq: 'WEEKLY', count: 4 }} onChange={onChange} />
     );
 
-    selectFrequency(getByText, 'Weekly', 'None');
+    selectFrequency(getByText, 'None');
 
     expect(last(onChange)).toBeUndefined();
   });
@@ -352,7 +354,6 @@ describe('RecurrencePicker interval', () => {
       <Harness initial={{ freq: 'WEEKLY', interval: 2 }} onChange={onChange} />
     );
 
-    fireEvent.press(getByText('Weekly'));
     fireEvent.press(getByText('Monthly'));
 
     expect(last(onChange)!.interval).toBe(1);
@@ -368,7 +369,6 @@ describe('RecurrencePicker advanced patterns', () => {
     const onChange = jest.fn();
     const { getByText } = render(<Harness onChange={onChange} />);
 
-    fireEvent.press(getByText('None'));
     fireEvent.press(getByText('Weekly'));
 
     expect(last(onChange)).toMatchObject({ freq: 'WEEKLY', byDay: ['MO'] });
@@ -378,7 +378,6 @@ describe('RecurrencePicker advanced patterns', () => {
     const onChange = jest.fn();
     const { getByText } = render(<Harness onChange={onChange} />);
 
-    fireEvent.press(getByText('None'));
     fireEvent.press(getByText('Monthly'));
     fireEvent.press(getByText('Same day of month'));
     fireEvent.press(getByText('On a weekday'));
@@ -392,7 +391,6 @@ describe('RecurrencePicker advanced patterns', () => {
     const onChange = jest.fn();
     const { getByText } = render(<Harness onChange={onChange} />);
 
-    fireEvent.press(getByText('None'));
     fireEvent.press(getByText('Yearly'));
     fireEvent.press(getByText('Same date'));
     fireEvent.press(getByText('On a weekday of a month'));
@@ -407,7 +405,6 @@ describe('RecurrencePicker advanced patterns', () => {
     const onChange = jest.fn();
     const { getByText } = render(<Harness onChange={onChange} />);
 
-    fireEvent.press(getByText('None'));
     fireEvent.press(getByText('Yearly'));
     fireEvent.press(getByText('Same date'));
     fireEvent.press(getByText('On a week number'));

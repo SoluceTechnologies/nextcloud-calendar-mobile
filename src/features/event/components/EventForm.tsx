@@ -1,24 +1,25 @@
-import { forwardRef, useCallback, useImperativeHandle, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, Platform, KeyboardAvoidingView, Keyboard, useWindowDimensions, LayoutChangeEvent } from 'react-native';
-import DateTimePicker, { DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { Keyboard, KeyboardAvoidingView, ScrollView, StyleSheet, TextInput, View, type LayoutChangeEvent } from 'react-native';
 import dayjs from 'dayjs';
-import localizedFormat from 'dayjs/plugin/localizedFormat';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from 'expo-router';
-import { TalkToggle } from './TalkToggle';
-import { AttendeesField } from './AttendeesField';
+import { AlignLeft, CalendarDays, Clock, EyeOff, Info, MapPin, SlidersHorizontal } from 'lucide-react-native';
+
+import { dedupeAttendees } from '@/utils/attendees';
 import { requestAlertPermission } from '@/features/notifications/scheduleAlerts';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { defaultWritableCalendarId, isWritableCalendar } from '@/utils/calendars';
-import { useTimeFormat } from '@/hooks/useTimeFormat';
-import { getNativePickerLocale } from '@/utils/i18n';
-import { AlertPicker } from './AlertPicker';
-import { RecurrencePicker } from './RecurrencePicker';
-import { Stack, Typography, TextField, DateField, Chip, Toggle, Select } from '@/ui/components';
-import type { SelectOption } from '@/ui/components';
-import type { CalendarMeta, Attendee, CreateEventInput, RecurrenceRule, TalkRoomType, Account, EventTransp, EventStatus, ImportedEvent } from '@/types';
+import { List, Select, Toggle, Typography, type SelectOption } from '@/ui/components';
+import type {
+  Account, Attendee, CalendarMeta, CreateEventInput, EventStatus, EventTransp, ImportedEvent, RecurrenceRule, TalkRoomType,
+} from '@/types';
 
-dayjs.extend(localizedFormat);
+import { AlertPicker } from './AlertPicker';
+import { AttendeesField, pendingAttendee } from './AttendeesField';
+import { DateTimeRow } from './DateTimeRow';
+import { FormRow, FormTextRow } from './FormRow';
+import { RecurrencePicker } from './RecurrencePicker';
+import { TalkToggle, useTalkEnabled } from './TalkToggle';
 
 export interface InitialValues {
   summary?: string;
@@ -30,6 +31,7 @@ export interface InitialValues {
   location?: string;
   attendees?: Attendee[];
   rrule?: RecurrenceRule;
+  hasUnreadableRule?: boolean;
   alarms?: number[];
   uid?: string;
   imported?: ImportedEvent;
@@ -43,8 +45,11 @@ interface Props {
   organizerEmail: string;
   organizerName: string;
   onSubmit: (input: CreateEventInput) => void;
+  onDirtyChange?: (dirty: boolean) => void;
   initialValues?: InitialValues;
   disableCalendarChange?: boolean;
+  hideRecurrence?: boolean;
+  autoFocusTitle?: boolean;
   account?: Pick<Account, 'id' | 'baseUrl' | 'username' | 'appPassword'> | null;
 }
 
@@ -52,170 +57,126 @@ export interface EventFormHandle {
   submit: () => void;
 }
 
-type AndroidPickerStep = null | { target: 'start' | 'end'; step: 'date' | 'time'; partial?: Date };
+const HOUR_MS = 3_600_000;
+
+type FieldKey = 'title' | 'when' | 'calendar' | 'location' | 'attendee' | 'description';
 
 export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
-  calendars, defaultDate, organizerEmail, organizerName, onSubmit,
-  initialValues, disableCalendarChange = false, account,
+  calendars, defaultDate, organizerEmail, organizerName, onSubmit, onDirtyChange,
+  initialValues, disableCalendarChange = false, hideRecurrence = false, autoFocusTitle = false, account,
 }: Props, ref) {
-  const theme = useTheme();
+  const { colors } = useTheme();
   const { t } = useTranslation();
-  const { use24h, timeFormat, formatTime } = useTimeFormat();
-  const language = useSettingsStore((s) => s.language);
-  const twoColDates = useWindowDimensions().width >= 600;
+  const talkEnabled = useTalkEnabled();
 
-  const iosPickerLocale = timeFormat === 'auto'
-    ? getNativePickerLocale(language)
-    : `${language}-${use24h ? 'GB' : 'US'}`;
-
-  const [summary, setSummary] = useState(initialValues?.summary ?? '');
-  const writableCalendars = calendars.filter(isWritableCalendar);
-  const storedDefault = useSettingsStore((s) =>
-    account ? s.defaultCalendarByAccount[account.id] : undefined,
+  const writableCalendars = useMemo(() => calendars.filter(isWritableCalendar), [calendars]);
+  const storedDefault = useSettingsStore((state) =>
+    account ? state.defaultCalendarByAccount[account.id] : undefined,
   );
 
-  const defaultCalendarId =
-    initialValues?.calendarId ?? defaultWritableCalendarId(writableCalendars, storedDefault);
-  const [calendarId, setCalendarId] = useState(defaultCalendarId);
+  const [summary, setSummary] = useState(initialValues?.summary ?? '');
+  const [calendarId, setCalendarId] = useState(
+    initialValues?.calendarId ?? defaultWritableCalendarId(writableCalendars, storedDefault),
+  );
   const [allDay, setAllDay] = useState(initialValues?.allDay ?? false);
   const [dtstart, setDtstart] = useState(initialValues?.dtstart ?? defaultDate ?? new Date());
   const [dtend, setDtend] = useState(
-    initialValues?.dtend ?? (defaultDate ? dayjs(defaultDate).add(1, 'hour').toDate() : dayjs().add(1, 'hour').toDate())
+    initialValues?.dtend ?? dayjs(defaultDate ?? undefined).add(1, 'hour').toDate(),
   );
   const [description, setDescription] = useState(initialValues?.description ?? '');
   const [location, setLocation] = useState(initialValues?.location ?? '');
   const [withTalkRoom, setWithTalkRoom] = useState(false);
   const [talkRoomType, setTalkRoomType] = useState<TalkRoomType>('private');
   const [attendees, setAttendees] = useState<Attendee[]>(initialValues?.attendees ?? []);
+  const [pendingEmail, setPendingEmail] = useState('');
   const [rrule, setRrule] = useState<RecurrenceRule | undefined>(initialValues?.rrule);
   const [alarms, setAlarms] = useState<number[] | undefined>(initialValues?.alarms);
   const [transp, setTransp] = useState<EventTransp>(initialValues?.transp ?? 'opaque');
   const [status, setStatus] = useState<EventStatus>(initialValues?.status ?? 'confirmed');
-  const [titleError, setTitleError] = useState<string | null>(null);
-  const [calendarError, setCalendarError] = useState<string | null>(null);
-  const [endError, setEndError] = useState<string | null>(null);
+  const [showMore, setShowMore] = useState(transp !== 'opaque' || status !== 'confirmed');
+  const [titleError, setTitleError] = useState<string>();
+  const [calendarError, setCalendarError] = useState<string>();
+  const [endError, setEndError] = useState<string>();
 
-  const [androidStep, setAndroidStep] = useState<AndroidPickerStep>(null);
+  const content = JSON.stringify([
+    summary, calendarId, allDay, dtstart, dtend, description, location, withTalkRoom, attendees, pendingEmail, rrule, alarms, transp, status,
+  ]);
+  const initialContent = useRef(content);
+  const isDirty = content !== initialContent.current;
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+    return () => onDirtyChange?.(false);
+  }, [isDirty, onDirtyChange]);
 
   const scrollRef = useRef<ScrollView>(null);
-  const inputOffsets = useRef<Record<string, number>>({});
+  const offsets = useRef<Partial<Record<FieldKey, number>>>({});
+  const scrollToField = useCallback((key: FieldKey) => {
+    const offset = offsets.current[key];
+    if (offset !== undefined) scrollRef.current?.scrollTo({ y: Math.max(0, offset - 80), animated: true });
+  }, []);
+  const focusAttendees = useCallback(() => scrollToField('attendee'), [scrollToField]);
+  const measure = (...keys: FieldKey[]) => ({ nativeEvent }: LayoutChangeEvent) => {
+    for (const key of keys) offsets.current[key] = nativeEvent.layout.y;
+  };
 
-  function scrollToField(key: string) {
-    const y = inputOffsets.current[key];
-    if (y != null) scrollRef.current?.scrollTo({ y: Math.max(0, y - 80), animated: true });
-  }
+  const latest = useRef({ dtstart, dtend, allDay });
+  latest.current = { dtstart, dtend, allDay };
+  const hasDates = useRef(!!initialValues);
 
-  function onFieldLayout(key: string, event: LayoutChangeEvent) {
-    inputOffsets.current[key] = event.nativeEvent.layout.y;
-  }
+  const changeStart = useCallback((start: Date) => {
+    const { dtstart: previous, dtend: end, allDay: wholeDay } = latest.current;
+    const followsStart = !hasDates.current || dayjs(end).isBefore(start, 'day');
+    hasDates.current = true;
+    setDtstart(start);
+    setDtend(wholeDay
+      ? followsStart ? start : end
+      : new Date(start.getTime() + (end > previous ? end.getTime() - previous.getTime() : HOUR_MS)));
+    setEndError(undefined);
+  }, []);
 
-  // iOS embeds the native compact pickers inline; only Android opens a picker.
-  function openStartPicker() {
-    setAndroidStep({ target: 'start', step: 'date' });
-  }
+  const changeEnd = useCallback((end: Date) => {
+    const { dtstart: start, dtend: previous, allDay: wholeDay } = latest.current;
+    hasDates.current = true;
+    const isInvalid = wholeDay ? dayjs(end).isBefore(start, 'day') : end <= start;
+    const cameBackToStartDay = !wholeDay && dayjs(end).isSame(start, 'day') && !dayjs(end).isSame(previous, 'day');
+    setDtend(isInvalid ? (wholeDay ? start : new Date(start.getTime() + HOUR_MS)) : end);
+    setEndError(isInvalid && !cameBackToStartDay ? t('event.errorEndAfterStart') : undefined);
+  }, [t]);
 
-  function openEndPicker() {
-    setAndroidStep({ target: 'end', step: 'date' });
-  }
-
-  const seeded = useRef(!!initialValues);
-
-  function applyStart(d: Date) {
-    if (!seeded.current) {
-      seeded.current = true;
-      setDtstart(d);
-      setDtend(allDay ? d : dayjs(d).add(1, 'hour').toDate());
-      return;
-    }
-
-    const duration = dtend.getTime() - dtstart.getTime();
-    setDtstart(d);
-    setDtend((prevEnd) => {
-      if (allDay) return dayjs(prevEnd).isBefore(dayjs(d), 'day') ? d : prevEnd;
-      return new Date(d.getTime() + (duration > 0 ? duration : 3_600_000));
-    });
-    setEndError(null);
-  }
-
-  function applyEnd(d: Date) {
-    seeded.current = true;
-    const invalid = allDay
-      ? dayjs(d).isBefore(dayjs(dtstart), 'day')
-      : d <= dtstart;
-    if (invalid) {
-      setDtend(allDay ? dtstart : dayjs(dtstart).add(1, 'hour').toDate());
-      setEndError(t('event.errorEndAfterStart'));
-    } else {
-      setDtend(d);
-      setEndError(null);
-    }
-  }
-
-  function handleIosStartChange(_: DateTimePickerEvent, d?: Date) {
-    if (d) applyStart(d);
-  }
-
-  function handleIosEndChange(_: DateTimePickerEvent, d?: Date) {
-    if (d) applyEnd(d);
-  }
-
-  function handleAndroidChange(event: DateTimePickerEvent, selected?: Date) {
-    if (!androidStep) return;
-
-    if (event.type === 'dismissed' || selected === undefined) {
-      setAndroidStep(null);
-      return;
-    }
-
-    const { target, step } = androidStep;
-
-    if (allDay || step === 'time') {
-      const base = step === 'time' && androidStep.partial ? androidStep.partial : selected;
-      let finalDate: Date;
-      if (step === 'time') {
-        const d = new Date(androidStep.partial!);
-        d.setHours(selected.getHours(), selected.getMinutes(), 0, 0);
-        finalDate = d;
-      } else {
-        finalDate = base;
-      }
-      if (target === 'start') applyStart(finalDate);
-      else applyEnd(finalDate);
-      setAndroidStep(null);
-    } else {
-      setAndroidStep({ target, step: 'time', partial: selected });
-    }
-  }
-
-  const androidChangeRef = useRef(handleAndroidChange);
-  androidChangeRef.current = handleAndroidChange;
-  const handleAndroidPickerChange = useCallback(
-    (event: DateTimePickerEvent, selected?: Date) => androidChangeRef.current(event, selected),
-    [],
-  );
+  const changeAllDay = (wholeDay: boolean) => {
+    setAllDay(wholeDay);
+    if (!wholeDay && dtend <= dtstart) setDtend(new Date(dtstart.getTime() + HOUR_MS));
+    setEndError(undefined);
+  };
 
   function handleSubmit() {
     Keyboard.dismiss();
-    setTitleError(null);
-    setCalendarError(null);
-    if (!summary.trim()) { setTitleError(t('event.errorTitleRequired')); return; }
-    if (!calendarId) { setCalendarError(t('event.errorSelectCalendar')); return; }
-    if (allDay) {
-      if (dayjs(dtend).startOf('day').isBefore(dayjs(dtstart).startOf('day'))) {
-        setEndError(t('event.errorEndAfterStart')); return;
-      }
-    } else if (dtend <= dtstart) {
-      setEndError(t('event.errorEndAfterStart')); return;
+    setTitleError(undefined);
+    setCalendarError(undefined);
+    if (!summary.trim()) {
+      setTitleError(t('event.errorTitleRequired'));
+      scrollToField('title');
+      return;
+    }
+    if (!calendarId) {
+      setCalendarError(t('event.errorSelectCalendar'));
+      scrollToField('calendar');
+      return;
+    }
+    if (allDay ? dayjs(dtend).isBefore(dtstart, 'day') : dtend <= dtstart) {
+      setEndError(t('event.errorEndAfterStart'));
+      scrollToField('when');
+      return;
     }
     const { timedAlerts, allDayAlerts } = useSettingsStore.getState();
-    const willAlert = alarms === undefined
-      ? (allDay ? allDayAlerts : timedAlerts).length > 0
-      : alarms.length > 0;
-    if (willAlert) void requestAlertPermission();
+    const effectiveAlarms = alarms ?? (allDay ? allDayAlerts : timedAlerts);
+    if (effectiveAlarms.length > 0) void requestAlertPermission();
 
+    const pending = pendingAttendee(pendingEmail);
     onSubmit({
       summary: summary.trim(), calendarId, dtstart, dtend, allDay,
-      description, location, attendees, withTalkRoom, talkRoomType,
+      description, location, withTalkRoom,
+      attendees: pending ? dedupeAttendees([...attendees, pending]) : attendees, talkRoomType,
       organizerEmail, organizerName, rrule, alarms, transp, status,
       uid: initialValues?.uid,
       imported: initialValues?.imported,
@@ -224,252 +185,191 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
 
   useImperativeHandle(ref, () => ({ submit: handleSubmit }));
 
-  const selectedCalendarIsReadOnly =
-    calendars.find((c) => c.id === calendarId)?.isReadOnly ?? false;
+  const selectedCalendar = calendars.find((calendar) => calendar.id === calendarId);
+  const isReadOnly = selectedCalendar?.isReadOnly ?? false;
 
-  const TRANSP_OPTIONS: SelectOption<EventTransp>[] = [
+  const calendarLocked = disableCalendarChange || writableCalendars.length === 0;
+  const calendarHint = disableCalendarChange ? t('event.calendarLockedRecurring') : undefined;
+  const calendarProblem = calendarError ?? (writableCalendars.length === 0 ? t('event.noWritableCalendars') : undefined);
+
+  const calendarOptions = useMemo<SelectOption<string>[]>(() => writableCalendars.map((calendar) => ({
+    value: calendar.id,
+    label: calendar.displayName,
+    leading: () => <View style={[styles.dot, { backgroundColor: calendar.color }]} />,
+  })), [writableCalendars]);
+
+  const availabilityOptions: SelectOption<EventTransp>[] = [
     { value: 'opaque', label: t('event.availabilityBusy') },
     { value: 'transparent', label: t('event.availabilityFree') },
   ];
-  const STATUS_OPTIONS: SelectOption<EventStatus>[] = [
+  const statusOptions: SelectOption<EventStatus>[] = [
     { value: 'confirmed', label: t('event.statusConfirmed') },
     { value: 'tentative', label: t('event.statusTentative') },
     { value: 'cancelled', label: t('event.statusCancelled') },
   ];
-
-  const startBlock = (
-    <View style={twoColDates ? styles.grow : undefined}>
-      {Platform.OS === 'ios' ? (
-        <View style={styles.iosPickerRow}>
-          <Typography variant="body2" color="secondary">{t('event.start')}</Typography>
-          <DateTimePicker
-            value={dtstart}
-            mode={allDay ? 'date' : 'datetime'}
-            display="compact"
-            accentColor={theme.colors.primary}
-            locale={iosPickerLocale}
-            onChange={handleIosStartChange}
-          />
-        </View>
-      ) : (
-        <DateField
-          testID="event-form-start"
-          label={t('event.start')}
-          value={dayjs(dtstart).format('ddd ll')}
-          time={allDay ? undefined : formatTime(dtstart)}
-          onPress={openStartPicker}
-        />
-      )}
-    </View>
-  );
-  const endBlock = (
-    <View style={twoColDates ? styles.grow : undefined}>
-      {Platform.OS === 'ios' ? (
-        <>
-          <View style={styles.iosPickerRow}>
-            <Typography variant="body2" color="secondary">{t('event.end')}</Typography>
-            <DateTimePicker
-              value={dtend}
-              mode={allDay ? 'date' : 'datetime'}
-              display="compact"
-              accentColor={theme.colors.primary}
-              locale={iosPickerLocale}
-              onChange={handleIosEndChange}
-            />
-          </View>
-          {endError ? (
-            <Typography variant="caption" color="danger">{endError}</Typography>
-          ) : null}
-        </>
-      ) : (
-        <DateField
-          testID="event-form-end"
-          label={t('event.end')}
-          value={dayjs(dtend).format('ddd ll')}
-          time={allDay ? undefined : formatTime(dtend)}
-          onPress={openEndPicker}
-          error={endError ?? undefined}
-        />
-      )}
-    </View>
-  );
-
-  const androidPickerMode = androidStep?.step === 'time' ? 'time' : 'date';
-  const androidPickerValue = androidStep?.step === 'time' && androidStep.partial
-    ? androidStep.partial
-    : androidStep?.target === 'start' ? dtstart : dtend;
+  const labelOf = <T,>(options: SelectOption<T>[], value: T) => options.find((option) => option.value === value)?.label;
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-    <ScrollView
-      ref={scrollRef}
-      style={styles.scroll}
-      contentContainerStyle={styles.scrollContent}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="none"
-      contentInsetAdjustmentBehavior="automatic"
-    >
-      <Stack gap={16}>
-        <View onLayout={(e) => onFieldLayout('title', e)}>
-          <TextField
+    <KeyboardAvoidingView style={styles.fill} behavior="padding">
+      <ScrollView
+        ref={scrollRef}
+        style={styles.fill}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="none"
+        contentInsetAdjustmentBehavior="automatic"
+      >
+        <View onLayout={measure('title')}>
+          <TextInput
             testID="event-form-title"
-            label={t('event.titleLabel')}
             value={summary}
-            onChangeText={(v) => { setSummary(v); if (titleError) setTitleError(null); }}
+            onChangeText={(text) => { setSummary(text.replace(/\s*\n\s*/g, ' ')); setTitleError(undefined); }}
             placeholder={t('event.titlePlaceholder')}
-            error={titleError ?? undefined}
-            onFocus={() => scrollToField('title')}
+            placeholderTextColor={colors.textTertiary}
+            accessibilityLabel={t('event.titleLabel')}
+            autoFocus={autoFocusTitle}
+            multiline
+            submitBehavior="blurAndSubmit"
+            returnKeyType="done"
+            style={[styles.title, { color: colors.text }]}
           />
+          {titleError ? (
+            <Typography testID="event-form-title-error" variant="caption" color="danger" accessibilityLiveRegion="polite" style={styles.titleError}>
+              {titleError}
+            </Typography>
+          ) : null}
         </View>
 
-        <Stack gap={8}>
-          <Typography variant="body2" color="secondary">{t('event.calendar')}</Typography>
-          {writableCalendars.length === 0 && (
-            <Typography variant="caption" color="danger">{t('event.noWritableCalendars')}</Typography>
-          )}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chipRow}>
-            {writableCalendars.map((cal) => (
-              <Chip
-                key={cal.id}
-                rounded
-                active={calendarId === cal.id}
-                activeColor={cal.color}
-                disabled={disableCalendarChange}
-                onPress={() => { setCalendarId(cal.id); if (calendarError) setCalendarError(null); }}
-              >
-                {cal.displayName}
-              </Chip>
-            ))}
-          </ScrollView>
-          {calendarError ? (
-            <Typography variant="caption" color="danger">{calendarError}</Typography>
-          ) : null}
-          {disableCalendarChange && (
-            <Typography variant="caption" color="secondary">{t('event.calendarLockedRecurring')}</Typography>
-          )}
-        </Stack>
+        <View onLayout={measure('calendar')}>
+          <List>
+            <Select
+              testID="event-form-calendar"
+              value={calendarId}
+              options={calendarOptions}
+              onChange={(id) => { setCalendarId(id); setCalendarError(undefined); }}
+              accessibilityLabel={[t('event.calendar'), selectedCalendar?.displayName, calendarHint, calendarProblem].filter(Boolean).join(', ')}
+              disabled={calendarLocked}
+              trigger={
+                <FormRow
+                  icon={<CalendarDays color={selectedCalendar?.color} />}
+                  label={selectedCalendar?.displayName ?? t('event.calendar')}
+                  opensMenu
+                  disabled={calendarLocked}
+                  hint={calendarHint}
+                  error={calendarProblem}
+                />
+              }
+            />
+          </List>
+        </View>
 
-        <Stack direction="horizontal" vAlign="center" hAlign="center">
-          <Typography variant="body2" color="secondary">{t('event.allDay')}</Typography>
-          <View style={styles.pushRight}>
-            <Toggle testID="event-form-all-day" value={allDay} onValueChange={(v) => { setAllDay(v); setEndError(null); }} />
-          </View>
-        </Stack>
+        <View onLayout={measure('when')}>
+          <List>
+            <FormRow
+              icon={<Clock />}
+              label={t('event.allDay')}
+              trailing={
+                <Toggle
+                  testID="event-form-all-day"
+                  accessibilityLabel={t('event.allDay')}
+                  value={allDay}
+                  onValueChange={changeAllDay}
+                />
+              }
+            />
+            <DateTimeRow testID="event-form-start" label={t('event.start')} value={dtstart} allDay={allDay} onChange={changeStart} />
+            <DateTimeRow testID="event-form-end" label={t('event.end')} value={dtend} allDay={allDay} error={endError} onChange={changeEnd} />
+            {hideRecurrence ? null : (
+              <RecurrencePicker
+                value={rrule}
+                onChange={setRrule}
+                dtstart={dtstart}
+                allDay={allDay}
+                hasUnreadableRule={initialValues?.hasUnreadableRule}
+              />
+            )}
+          </List>
+        </View>
 
-        <Stack direction={twoColDates ? 'horizontal' : 'vertical'} gap={twoColDates ? 12 : 16}>
-          {startBlock}
-          {endBlock}
-        </Stack>
+        <View onLayout={measure('location', 'attendee')}>
+          <List>
+            <FormTextRow
+              testID="event-form-location"
+              icon={<MapPin />}
+              label={t('event.location')}
+              value={location}
+              onChangeText={setLocation}
+              autoCapitalize="none"
+              autoCorrect={false}
+              spellCheck={false}
+              autoComplete="off"
+              textContentType="none"
+              onFocus={() => scrollToField('location')}
+            />
+            <AttendeesField attendees={attendees} onChange={setAttendees} account={account} pendingEmail={pendingEmail} onPendingEmailChange={setPendingEmail} onInputFocus={focusAttendees} />
+            {talkEnabled ? (
+              <TalkToggle value={withTalkRoom} onChange={setWithTalkRoom} roomType={talkRoomType} onRoomTypeChange={setTalkRoomType} />
+            ) : null}
+          </List>
+        </View>
 
-        {Platform.OS === 'android' && androidStep !== null && (
-          <DateTimePicker
-            key={`android-picker-${androidStep.target}-${androidStep.step}`}
-            value={androidPickerValue ?? new Date()}
-            mode={androidPickerMode}
-            is24Hour={use24h}
-            onChange={handleAndroidPickerChange}
+        <View onLayout={measure('description')}>
+          <List>
+            <FormTextRow
+              testID="event-form-description"
+              icon={<AlignLeft />}
+              label={t('event.description')}
+              value={description}
+              onChangeText={setDescription}
+              multiline
+              style={styles.description}
+              onFocus={() => scrollToField('description')}
+            />
+            <AlertPicker value={alarms} allDay={allDay} onChange={setAlarms} />
+          </List>
+        </View>
+
+        <List>
+          <FormRow
+            testID="event-form-more"
+            icon={<SlidersHorizontal />}
+            label={t('event.moreOptions')}
+            expanded={showMore}
+            onPress={() => setShowMore((open) => !open)}
           />
-        )}
-
-
-        <Stack
-          direction={twoColDates ? 'horizontal' : 'vertical'}
-          gap={twoColDates ? 12 : 16}
-          hAlign="stretch"
-        >
-          <View style={twoColDates ? styles.grow : undefined}>
-            <RecurrencePicker value={rrule} onChange={setRrule} dtstart={dtstart} allDay={allDay} />
-          </View>
-          <View style={twoColDates ? styles.grow : undefined}>
-            <AlertPicker value={alarms} onChange={setAlarms} />
-          </View>
-        </Stack>
-
-        <Stack
-          direction={twoColDates ? 'horizontal' : 'vertical'}
-          gap={twoColDates ? 12 : 16}
-          hAlign="stretch"
-        >
-          <View style={twoColDates ? styles.grow : undefined}>
-            <Text style={[styles.pickerLabel, { color: theme.colors.textSecondary }]}>{t('event.availability')}</Text>
+          {showMore ? (
             <Select
               testID="event-form-availability"
               value={transp}
-              options={TRANSP_OPTIONS}
+              options={availabilityOptions}
               onChange={setTransp}
-              accessibilityLabel={t('event.availability')}
-              disabled={selectedCalendarIsReadOnly}
+              accessibilityLabel={`${t('event.availability')}, ${labelOf(availabilityOptions, transp)}`}
+              disabled={isReadOnly}
+              trigger={<FormRow icon={<EyeOff />} label={t('event.availability')} value={labelOf(availabilityOptions, transp)} opensMenu disabled={isReadOnly} />}
             />
-          </View>
-          <View style={twoColDates ? styles.grow : undefined}>
-            <Text style={[styles.pickerLabel, { color: theme.colors.textSecondary }]}>{t('event.status')}</Text>
+          ) : null}
+          {showMore ? (
             <Select
               testID="event-form-status"
               value={status}
-              options={STATUS_OPTIONS}
+              options={statusOptions}
               onChange={setStatus}
-              accessibilityLabel={t('event.status')}
-              disabled={selectedCalendarIsReadOnly}
+              accessibilityLabel={`${t('event.status')}, ${labelOf(statusOptions, status)}`}
+              disabled={isReadOnly}
+              trigger={<FormRow icon={<Info />} label={t('event.status')} value={labelOf(statusOptions, status)} opensMenu disabled={isReadOnly} />}
             />
-          </View>
-        </Stack>
-
-        <View onLayout={(e) => onFieldLayout('location', e)}>
-          <TextField
-            testID="event-form-location"
-            label={t('event.location')}
-            value={location}
-            onChangeText={setLocation}
-            placeholder={t('event.locationPlaceholder')}
-            autoCapitalize="none"
-            autoCorrect={false}
-            spellCheck={false}
-            autoComplete="off"
-            textContentType="none"
-            onFocus={() => scrollToField('location')}
-          />
-        </View>
-
-        <View onLayout={(e) => onFieldLayout('description', e)}>
-          <TextField
-            label={t('event.description')}
-            value={description}
-            onChangeText={setDescription}
-            placeholder={t('event.descriptionPlaceholder')}
-            multiline
-            numberOfLines={3}
-            style={styles.multiline}
-            onFocus={() => scrollToField('description')}
-          />
-        </View>
-
-        <AttendeesField
-          attendees={attendees}
-          onChange={setAttendees}
-          account={account}
-          onInputLayout={(e) => onFieldLayout('attendee', e)}
-          onInputFocus={() => scrollToField('attendee')}
-        />
-
-        <TalkToggle
-          value={withTalkRoom}
-          onChange={setWithTalkRoom}
-          roomType={talkRoomType}
-          onRoomTypeChange={setTalkRoomType}
-        />
-      </Stack>
-    </ScrollView>
+          ) : null}
+        </List>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 });
 
 const styles = StyleSheet.create({
-  scroll: { flex: 1, padding: 20 },
-  scrollContent: { paddingBottom: 40 },
-  multiline: { height: 80, textAlignVertical: 'top' },
-  chipRow: { gap: 8 },
-  grow: { flex: 1 },
-  pickerLabel: { fontSize: 13, fontWeight: '600', marginBottom: 8 },
-  pushRight: { marginLeft: 'auto' },
-  iosPickerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
+  fill: { flex: 1 },
+  content: { paddingHorizontal: 16, paddingBottom: 40, gap: 12 },
+  title: { fontSize: 26, fontWeight: '700', marginHorizontal: 4, paddingHorizontal: 0, paddingVertical: 10 },
+  titleError: { paddingHorizontal: 4, paddingBottom: 4 },
+  description: { minHeight: 88, textAlignVertical: 'top' },
+  dot: { width: 14, height: 14, borderRadius: 7 },
 });

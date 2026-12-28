@@ -143,6 +143,7 @@ export function eventToFormValues(event: CalendarEvent, originalIcs: string): In
     location: event.location,
     attendees: [...event.attendees],
     rrule: parseRrule(event.rrule),
+    hasUnreadableRule: !!event.rrule && !parseRrule(event.rrule),
     alarms: event.alarms,
     transp: event.transp,
     status: event.status,

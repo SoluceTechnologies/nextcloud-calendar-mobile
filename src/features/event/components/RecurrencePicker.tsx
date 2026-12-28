@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from 'expo-router';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import dayjs from 'dayjs';
-import { DateField, Select, TextField } from '@/ui/components';
+import { Repeat } from 'lucide-react-native';
+import { Chip, DateField, Select, TextField } from '@/ui/components';
 import { useSettingsStore } from '@/stores/settingsStore';
 import { getNativePickerLocale } from '@/utils/i18n';
 import type { RecurrenceFreq, RecurrenceRule } from '@/types';
 import {
   formatByDay,
+  formatRecurrenceRule,
   hasPositionInByDay,
   isoWeekNumber,
   monthFromDate,
@@ -24,6 +26,7 @@ import {
   type Weekday,
   type YearlyMode,
 } from '@/features/event/utils/recurrencePattern';
+import { FormRow } from './FormRow';
 
 type EndMode = 'never' | 'count' | 'until';
 
@@ -41,6 +44,7 @@ interface Props {
   onChange: (rule: RecurrenceRule | undefined) => void;
   dtstart: Date;
   allDay?: boolean;
+  hasUnreadableRule?: boolean;
 }
 
 const INTERVAL_UNITS: Record<RecurrenceFreq, { key: string; fem: boolean }> = {
@@ -50,10 +54,14 @@ const INTERVAL_UNITS: Record<RecurrenceFreq, { key: string; fem: boolean }> = {
   YEARLY: { key: 'event.unitYears', fem: true },
 };
 
-export function RecurrencePicker({ value, onChange, dtstart, allDay = false }: Props) {
+export const RecurrencePicker = memo(function RecurrencePicker({
+  value, onChange, dtstart, allDay = false, hasUnreadableRule = false,
+}: Props) {
   const theme = useTheme();
   const { t, i18n } = useTranslation();
   const pickerLocale = getNativePickerLocale(useSettingsStore((s) => s.language));
+  const weekStartsOn = useSettingsStore((state) => state.weekStartsOn);
+  const [expanded, setExpanded] = useState(false);
   const [showUntilPicker, setShowUntilPicker] = useState(false);
   const [countText, setCountText] = useState<string | null>(null);
   const [weekNoText, setWeekNoText] = useState<string | null>(null);
@@ -115,6 +123,9 @@ export function RecurrencePicker({ value, onChange, dtstart, allDay = false }: P
   ];
 
   const selectedFreq = value?.freq ?? null;
+  const summary = value
+    ? formatRecurrenceRule(value, dtstart, t, i18n.language) ?? t('event.recurring')
+    : t(hasUnreadableRule ? 'event.recurring' : 'event.freqNone');
   const endMode: EndMode = value?.count ? 'count' : value?.until ? 'until' : 'never';
   const untilDate = value?.until ?? untilAnchor(dayjs(dtstart).add(1, 'month').toDate(), allDay);
 
@@ -279,7 +290,7 @@ export function RecurrencePicker({ value, onChange, dtstart, allDay = false }: P
   ) {
     return (
       <View>
-        <Text style={[styles.subLabel, { color: theme.colors.textTertiary }]}>{label}</Text>
+        <Text style={[styles.subLabel, { color: theme.colors.textSecondary }]}>{label}</Text>
         <Select
           value={activeValue}
           options={options}
@@ -291,21 +302,31 @@ export function RecurrencePicker({ value, onChange, dtstart, allDay = false }: P
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={[styles.sectionLabel, { color: theme.colors.textSecondary }]}>{t('event.repeat')}</Text>
-      <View style={styles.grow}>
-        <Select
-          testID="event-form-recurrence"
-          value={selectedFreq}
-          options={FREQS}
-          onChange={handleFreqSelect}
-          accessibilityLabel={t('event.repeat')}
-        />
+    <FormRow
+      testID="event-form-recurrence"
+      icon={<Repeat />}
+      label={t('event.repeat')}
+      value={summary}
+      expanded={expanded}
+      onPress={() => setExpanded((open) => !open)}
+    >
+      <View style={styles.pillRow}>
+        {FREQS.filter(({ value: freq }) => freq || value || !hasUnreadableRule).map(({ label, value: freq }) => (
+          <Chip
+            key={label}
+            testID={`event-form-recurrence-${freq}`}
+            rounded
+            active={selectedFreq === freq}
+            onPress={() => { if (selectedFreq !== freq) handleFreqSelect(freq); }}
+          >
+            {label}
+          </Chip>
+        ))}
       </View>
 
       {value?.freq && (
         <View>
-          <Text style={[styles.subLabel, { color: theme.colors.textTertiary }]}>
+          <Text style={[styles.subLabel, { color: theme.colors.textSecondary }]}>
             {t(INTERVAL_UNITS[value.freq].fem ? 'event.everyFem' : 'event.everyMasc')}
           </Text>
           <View style={styles.endDetail}>
@@ -328,13 +349,16 @@ export function RecurrencePicker({ value, onChange, dtstart, allDay = false }: P
 
       {value?.freq === 'WEEKLY' && (
         <View>
-          <Text style={[styles.subLabel, { color: theme.colors.textTertiary }]}>{t('event.onDays')}</Text>
+          <Text style={[styles.subLabel, { color: theme.colors.textSecondary }]}>{t('event.onDays')}</Text>
           <View style={styles.dayRow}>
-            {WEEKDAY_OPTIONS.map(({ label, value: day }) => {
+            {[...WEEKDAY_OPTIONS.slice(weekStartsOn), ...WEEKDAY_OPTIONS.slice(0, weekStartsOn)].map(({ label, value: day }) => {
               const active = value.byDay?.includes(day) ?? false;
               return (
                 <TouchableOpacity
                   key={day}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  hitSlop={3}
                   style={[
                     styles.dayChip,
                     { backgroundColor: active ? theme.colors.primary : theme.colors.chip },
@@ -455,25 +479,11 @@ export function RecurrencePicker({ value, onChange, dtstart, allDay = false }: P
 
       {value && (
         <View>
-          <Text style={[styles.subLabel, { color: theme.colors.textTertiary }]}>{t('event.ends')}</Text>
+          <Text style={[styles.subLabel, { color: theme.colors.textSecondary }]}>{t('event.ends')}</Text>
           <View style={styles.pillRow}>
-            {END_MODES.map(({ label, value: mode }) => {
-              const active = endMode === mode;
-              return (
-                <TouchableOpacity
-                  key={mode}
-                  style={[
-                    styles.pill,
-                    { backgroundColor: active ? theme.colors.primary : theme.colors.chip },
-                  ]}
-                  onPress={() => handleEndModeSelect(mode)}
-                >
-                  <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.pillText, { color: active ? '#fff' : theme.colors.textSecondary }]}>
-                    {label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
+            {END_MODES.map(({ label, value: mode }) => (
+              <Chip key={mode} rounded active={endMode === mode} onPress={() => handleEndModeSelect(mode)}>{label}</Chip>
+            ))}
           </View>
 
           {endMode === 'count' && (
@@ -528,19 +538,15 @@ export function RecurrencePicker({ value, onChange, dtstart, allDay = false }: P
           )}
         </View>
       )}
-    </View>
+    </FormRow>
   );
-}
+});
 
 const styles = StyleSheet.create({
-  container: { marginTop: 16 },
-  sectionLabel: { fontSize: 13, fontWeight: '600', marginBottom: 8 },
-  subLabel: { fontSize: 12, marginBottom: 6, marginTop: 8 },
+  subLabel: { fontSize: 13, marginBottom: 6 },
   pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  pill: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14 },
-  pillText: { fontSize: 13 },
-  dayRow: { flexDirection: 'row', gap: 8 },
-  dayChip: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  dayRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  dayChip: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   dayChipText: { fontSize: 12, fontWeight: '600' },
   patternRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' },
   patternLabel: { fontSize: 14 },

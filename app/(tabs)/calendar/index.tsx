@@ -36,6 +36,7 @@ import { isCalMode, type CalMode } from '@/features/calendar/constants';
 import { pageShowsDay } from '@/features/calendar/utils/grid';
 import { CalendarUnavailable } from '@/features/calendar/components/CalendarUnavailable';
 import { useUpdateEvent } from '@/features/event/hooks/useMutateEvent';
+import { nextHalfHour } from '@/features/event/utils/defaultStart';
 import { askRecurrenceScope } from '@/features/event/recurrenceScope';
 
 dayjs.extend(isoWeek);
@@ -269,9 +270,9 @@ export default function CalendarScreen() {
         onPress={() => navGuard(() => {
           const shown = viewMode === 'schedule' ? agendaVisibleDate : date;
           const now = new Date();
-          const start = new Date(
+          const start = nextHalfHour(new Date(
             shown.getFullYear(), shown.getMonth(), shown.getDate(), now.getHours(), now.getMinutes()
-          );
+          ));
           router.push({ pathname: '/event/new', params: { date: start.toISOString() } });
         })}
       />

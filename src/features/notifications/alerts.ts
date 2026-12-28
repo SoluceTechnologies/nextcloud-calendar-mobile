@@ -41,6 +41,22 @@ export function allDayAlertLabelKey(value: AllDayAlert): string {
   return `settings.alerts.allDayOpts.${value}`;
 }
 
+export function alarmLabel(value: number, inDays = false): string {
+  if (inDays) {
+    return (ALL_DAY_ALERTS as number[]).includes(value)
+      ? i18n.t(allDayAlertLabelKey(value as AllDayAlert))
+      : i18n.t('settings.alerts.allDayOpts.custom', { value });
+  }
+  return (TIMED_ALERTS as number[]).includes(value)
+    ? i18n.t(timedAlertLabelKey(value as TimedAlert))
+    : alertMinutesLabel(value);
+}
+
+export function alarmsSummary(values: number[], inDays = false): string {
+  if (values.length === 0) return i18n.t('settings.alerts.none');
+  return [...values].sort((first, second) => first - second).map((value) => alarmLabel(value, inDays)).join(', ');
+}
+
 export function minutesToTrigger(minutes: number): string {
   if (minutes === 0) return 'PT0S';
   const sign = minutes > 0 ? '-' : '';

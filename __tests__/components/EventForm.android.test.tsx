@@ -64,7 +64,7 @@ describe('EventForm Android pickers', () => {
     await i18n.changeLanguage('en');
   });
 
-  it('closes on cancel without opening the time step or changing the end', () => {
+  it('changes nothing when the picker is cancelled', () => {
     const { screen, picker, onSubmit, submit } = renderForm();
     fireEvent.press(screen.getByTestId('event-form-end'));
     act(() => picker().props.onChange(pickerEvent('dismissed', end), end));
@@ -74,10 +74,35 @@ describe('EventForm Android pickers', () => {
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ dtstart: start, dtend: end }));
   });
 
-  it('flags an end before the start picked through the date then time steps', () => {
+  it('changes the time without going through the date', () => {
+    const { screen, picker, onSubmit, submit } = renderForm();
+    fireEvent.press(screen.getByTestId('event-form-start-time'));
+    expect(picker().props.mode).toBe('time');
+    const picked = new Date(2030, 0, 1, 14, 15);
+    act(() => picker().props.onChange(pickerEvent('set', picked), picked));
+
+    expect(picker()).toBeUndefined();
+    submit();
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+      dtstart: new Date(2026, 5, 1, 14, 15), dtend: new Date(2026, 5, 1, 15, 15),
+    }));
+  });
+
+  it('changes the date and keeps the time', () => {
+    const { screen, picker, onSubmit, submit } = renderForm();
+    fireEvent.press(screen.getByTestId('event-form-start'));
+    expect(picker().props.mode).toBe('date');
+    const picked = new Date(2026, 5, 3, 0, 0);
+    act(() => picker().props.onChange(pickerEvent('set', picked), picked));
+    submit();
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+      dtstart: new Date(2026, 5, 3, 10, 0), dtend: new Date(2026, 5, 3, 11, 0),
+    }));
+  });
+
+  it('flags an end before the start', () => {
     const { screen, picker } = renderForm();
-    fireEvent.press(screen.getByTestId('event-form-end'));
-    act(() => picker().props.onChange(pickerEvent('set', end), end));
+    fireEvent.press(screen.getByTestId('event-form-end-time'));
     const earlier = new Date(2026, 5, 1, 9, 0);
     act(() => picker().props.onChange(pickerEvent('set', earlier), earlier));
 
