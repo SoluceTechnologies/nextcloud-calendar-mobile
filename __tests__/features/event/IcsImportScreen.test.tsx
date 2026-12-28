@@ -46,11 +46,11 @@ describe('IcsImportScreen', () => {
     useAccountStore.setState({ activeAccountId: null });
   });
 
-  it('goes to the calendar when opened from a file with nothing to go back to', () => {
+  it('goes home when opened from a file with nothing to go back to', () => {
     const { getByText } = render(<IcsImportScreen uri="content://downloads/invite.ics" />, { wrapper: ThemeWrapper });
     fireEvent.press(getByText(i18n.t('import.back')));
     expect(mockRouter.back).not.toHaveBeenCalled();
-    expect(mockRouter.replace).toHaveBeenCalledWith('/(tabs)/calendar');
+    expect(mockRouter.replace).toHaveBeenCalledWith('/');
   });
 
   it('goes back when there is a screen to return to', () => {
