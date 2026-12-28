@@ -662,6 +662,26 @@ describe('EventForm edge cases', () => {
     expect(submitted()).toMatchObject({ withTalkRoom: true, talkRoomType: 'private' });
   });
 
+  it('selects the default calendar when the calendars load after the form', () => {
+    const formRef = createRef<EventFormHandle>();
+    const onSubmit = jest.fn();
+    const onDirtyChange = jest.fn();
+    const form = (calendars: typeof baseProps.calendars) => (
+      <EventForm ref={formRef} {...baseProps} calendars={calendars} initialValues={{ summary: 'Lunch' }} onSubmit={onSubmit} onDirtyChange={onDirtyChange} />
+    );
+    const { rerender, queryByText } = render(form([]));
+    expect(queryByText(i18n.t('event.noWritableCalendars'))).toBeNull();
+    rerender(form(baseProps.calendars));
+    act(() => formRef.current!.submit());
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ calendarId: baseProps.calendars[0].id }));
+    expect(onDirtyChange).not.toHaveBeenCalledWith(true);
+  });
+
+  it('says when none of the calendars can be written to', () => {
+    const { getByText } = setup({ calendars: baseProps.calendars.map((calendar) => ({ ...calendar, isReadOnly: true })) });
+    expect(getByText(i18n.t('event.noWritableCalendars'))).toBeTruthy();
+  });
+
   it('puts a pasted title on one line', () => {
     const { getByTestId, submitted } = setup();
     fireEvent.changeText(getByTestId(title), 'Lunch\n  with Bob');

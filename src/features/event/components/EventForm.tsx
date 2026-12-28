@@ -76,9 +76,8 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
   );
 
   const [summary, setSummary] = useState(initialValues?.summary ?? '');
-  const [calendarId, setCalendarId] = useState(
-    initialValues?.calendarId ?? defaultWritableCalendarId(writableCalendars, storedDefault),
-  );
+  const [chosenCalendarId, setCalendarId] = useState(initialValues?.calendarId);
+  const calendarId = chosenCalendarId ?? defaultWritableCalendarId(writableCalendars, storedDefault);
   const [allDay, setAllDay] = useState(initialValues?.allDay ?? false);
   const [dtstart, setDtstart] = useState(initialValues?.dtstart ?? defaultDate ?? new Date());
   const [dtend, setDtend] = useState(
@@ -100,7 +99,7 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
   const [endError, setEndError] = useState<string>();
 
   const content = JSON.stringify([
-    summary, calendarId, allDay, dtstart, dtend, description, location, withTalkRoom, attendees, pendingEmail, rrule, alarms, transp, status,
+    summary, chosenCalendarId, allDay, dtstart, dtend, description, location, withTalkRoom, attendees, pendingEmail, rrule, alarms, transp, status,
   ]);
   const initialContent = useRef(content);
   const isDirty = content !== initialContent.current;
@@ -235,7 +234,7 @@ export const EventForm = forwardRef<EventFormHandle, Props>(function EventForm({
           <List>
             <CalendarRow
               testID="event-form-calendar"
-              calendars={writableCalendars}
+              calendars={calendars}
               selected={selectedCalendar}
               onChange={(id) => { setCalendarId(id); setCalendarError(undefined); }}
               disabled={disableCalendarChange}

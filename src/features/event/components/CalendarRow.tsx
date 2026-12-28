@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { CalendarDays } from 'lucide-react-native';
 
 import type { CalendarMeta } from '@/types';
+import { isWritableCalendar } from '@/utils/calendars';
 import { Select, type SelectOption } from '@/ui/components';
 
 import { FormRow } from './FormRow';
@@ -20,13 +21,13 @@ interface Props {
 
 export function CalendarRow({ calendars, selected, onChange, disabled = false, hint, error, testID }: Props) {
   const { t } = useTranslation();
-  const options = useMemo<SelectOption<string>[]>(() => calendars.map((calendar) => ({
+  const options = useMemo<SelectOption<string>[]>(() => calendars.filter(isWritableCalendar).map((calendar) => ({
     value: calendar.id,
     label: calendar.displayName,
     leading: () => <View style={[styles.dot, { backgroundColor: calendar.color }]} />,
   })), [calendars]);
-  const isLocked = disabled || calendars.length === 0;
-  const problem = error ?? (calendars.length === 0 ? t('event.noWritableCalendars') : undefined);
+  const isLocked = disabled || options.length === 0;
+  const problem = error ?? (calendars.length > 0 && options.length === 0 ? t('event.noWritableCalendars') : undefined);
 
   return (
     <Select

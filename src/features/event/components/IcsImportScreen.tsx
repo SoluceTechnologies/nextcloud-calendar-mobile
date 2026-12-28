@@ -211,7 +211,7 @@ export function IcsImportScreen({ uri }: Props) {
       <ImportEventList
         events={visibleEvents}
         onSelect={setSelectedEvent}
-        calendars={writableCalendars}
+        calendars={calendars}
         targetCalendar={targetCalendar}
         onCalendarChange={setTargetCalendarId}
       />
